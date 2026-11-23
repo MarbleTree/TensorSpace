@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TensorSpace.Core\TensorSpace.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <AssemblyName>TensorSpace.SignalProcessing</AssemblyName>
+    <RootNamespace>TensorSpace.SignalProcessing</RootNamespace>
+  </PropertyGroup>
+
+</Project>

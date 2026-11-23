@@ -35,5 +35,27 @@
 - Should missing observations remain represented by `double.NaN` in v0.1, or should TensorSpace adopt an explicit observation-mask type in a future milestone?
 - Should `InfiniteValuePolicy.AllowInfinity` remain supported in Core, or be removed/restricted to avoid undefined downstream numerical behavior?
 
+## 2026-11-23 — T1.1 preprocessing implementation
+- Added new project `TensorSpace.SignalProcessing` and test project `TensorSpace.SignalProcessing.Tests` with dependency boundary `SignalProcessing -> Core`.
+- Implemented T1.1 preprocessing APIs in `TensorSpace.SignalProcessing.Preprocessing`:
+  - `SignalPreprocessor.RemoveMean(...)`
+  - `SignalPreprocessor.DetrendLinear(...)`
+  - Result contracts: `MeanRemovalResult`, `LinearDetrendResult`
+  - Error contract constants: `PreprocessingErrorCodes`
+- Implemented numerically stable linear detrending using centered coordinates (without normal-equation inversion).
+- Added explicit diagnostics in results (sample count, sampling interval/unit, residual RMS, trend coefficients, centered-coordinate usage).
+- Enforced explicit failures for invalid axis kind, non-finite inputs, cancellation, and resource-budget limits.
+- Fixed synthetic fixture sample-interval validation before reusing fixtures for T1 tests.
+
+### T1.1 validation
+- Build: `dotnet build TensorSpace.slnx` ✅
+- Tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 15 passed
+  - Total: 49 passed, 0 failed
+
+### T1.1 status
+- Completed T1.1 only. Did not start T1.2 window functions.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

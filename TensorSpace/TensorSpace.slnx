@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/TensorSpace.Core/TensorSpace.Core.csproj" />
+    <Project Path="src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TensorSpace.Core.Tests/TensorSpace.Core.Tests.csproj" />
+    <Project Path="tests/TensorSpace.SignalProcessing.Tests/TensorSpace.SignalProcessing.Tests.csproj" />
   </Folder>
 </Solution>

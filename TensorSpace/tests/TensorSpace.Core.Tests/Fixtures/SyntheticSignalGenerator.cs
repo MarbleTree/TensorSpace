@@ -56,6 +56,16 @@ internal static class SyntheticSignalGenerator
             throw new ArgumentOutOfRangeException(nameof(bias), bias, "Bias must be finite.");
         }
 
+        if (sampleInterval <= 0 || double.IsNaN(sampleInterval) || double.IsInfinity(sampleInterval))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sampleInterval), sampleInterval, "Sample interval must be finite and greater than zero.");
+        }
+
+        if (string.IsNullOrWhiteSpace(sampleIntervalUnit))
+        {
+            throw new ArgumentException("Sample interval unit is required.", nameof(sampleIntervalUnit));
+        }
+
         double frequencyCyclesPerSample = frequencyUnit switch
         {
             SyntheticFrequencyUnit.CyclesPerSample => frequency,

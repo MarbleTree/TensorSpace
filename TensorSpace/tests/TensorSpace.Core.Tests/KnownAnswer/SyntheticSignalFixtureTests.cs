@@ -98,6 +98,8 @@ public class SyntheticSignalFixtureTests
         Assert.Throws<ArgumentOutOfRangeException>(() => SyntheticSignalGenerator.CreateCosine(0, 1, 0.1, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => SyntheticSignalGenerator.CreateCosine(2, 1, -0.1, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => SyntheticSignalGenerator.CreateCosine(2, 1, 0.51, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SyntheticSignalGenerator.CreateCosine(2, 1, 0.1, 0, sampleInterval: 0));
+        Assert.Throws<ArgumentException>(() => SyntheticSignalGenerator.CreateCosine(2, 1, 0.1, 0, sampleIntervalUnit: " "));
         Assert.Throws<ArgumentOutOfRangeException>(() => SyntheticSignalGenerator.CreateCosine(2, 1, 0.1, 0, frequencyUnit: (SyntheticFrequencyUnit)999));
     }
 }
