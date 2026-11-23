@@ -19,6 +19,25 @@ public sealed class SpectralEstimator
         WindowDefinition window,
         NumericContext context)
     {
+        return EstimateCore(input, window, context, inputAlreadyWindowed: false);
+    }
+
+    public NumericResult<SpectrumResult> Estimate(
+        WindowApplicationResult input,
+        NumericContext context)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(input.WindowedSeries);
+        ArgumentNullException.ThrowIfNull(input.Definition);
+        return EstimateCore(input.WindowedSeries, input.Definition, context, inputAlreadyWindowed: true);
+    }
+
+    private NumericResult<SpectrumResult> EstimateCore(
+        SampledSeries input,
+        WindowDefinition window,
+        NumericContext context,
+        bool inputAlreadyWindowed)
+    {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(context);
@@ -96,7 +115,7 @@ public sealed class SpectralEstimator
                 $"Estimated additional spectral memory {estimatedAdditionalBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
         }
 
-        double frequencyResolution = CalculateFrequencyResolution(sampleCount, sampleInterval);
+        double frequencyResolution = SpectralFrequencyResolution.Calculate(sampleCount, sampleInterval);
         if (!double.IsFinite(frequencyResolution) || frequencyResolution <= 0)
         {
             return NumericalFailure("Frequency resolution is not representable as a finite positive double.");
@@ -120,13 +139,13 @@ public sealed class SpectralEstimator
             }
 
             double coefficient = window.Coefficients[i];
-            double windowedSample = sample * coefficient;
+            double windowedSample = inputAlreadyWindowed ? sample : sample * coefficient;
             if (!double.IsFinite(coefficient) || !double.IsFinite(windowedSample))
             {
                 return NumericalFailure($"Windowed input at sample {i} is not finite.");
             }
 
-            if (sample != 0 && coefficient != 0 && windowedSample == 0)
+            if (!inputAlreadyWindowed && sample != 0 && coefficient != 0 && windowedSample == 0)
             {
                 return NumericalFailure($"Windowing underflowed a nonzero sample at index {i} to zero.");
             }
@@ -221,14 +240,6 @@ public sealed class SpectralEstimator
 
         finalCheck = CheckExecution(context, stopwatch, "spectrum result finalization");
         return finalCheck is null ? NumericResult<SpectrumResult>.Success(result) : Fail(finalCheck);
-    }
-
-    private static double CalculateFrequencyResolution(int sampleCount, double sampleInterval)
-    {
-        int intervalExponent = Math.ILogB(sampleInterval);
-        double intervalMantissa = Math.ScaleB(sampleInterval, -intervalExponent);
-        double scaledReciprocal = (1d / sampleCount) / intervalMantissa;
-        return Math.ScaleB(scaledReciprocal, -intervalExponent);
     }
 
     private static double CalculateMagnitude(double real, double imaginary)

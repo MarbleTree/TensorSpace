@@ -140,6 +140,41 @@ public class SpectralPeakDetectorTests
     }
 
     [Fact]
+    public void DetectPeaks_AcceptsPhysicalFrequencySeparationExactlyAtBoundary()
+    {
+        const int sampleCount = 32;
+        double resolution = 1d / sampleCount;
+        SpectrumResult spectrum = CreateSyntheticSpectrum(sampleCount,
+            [0, 0, 4, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+        PeakDetectionResult result = _detector.DetectPeaks(
+            spectrum,
+            new PeakDetectionOptions(
+                minimumSeparation: 2 * resolution,
+                minimumSeparationUnit: PeakSeparationUnit.Frequency,
+                maximumCandidateCount: 2),
+            new NumericContext()).Value;
+
+        Assert.Equal(new[] { 2, 4 }, result.Peaks.Select(static peak => peak.BinIndex));
+    }
+
+    [Fact]
+    public void DetectPeaks_FiltersPlateauUsingLowestIndexRepresentative()
+    {
+        const int sampleCount = 16;
+        double resolution = 1d / sampleCount;
+        SpectrumResult spectrum = CreateSyntheticSpectrum(sampleCount, [0, 0, 0, 5, 5, 0, 0, 0, 0]);
+
+        NumericResult<PeakDetectionResult> result = _detector.DetectPeaks(
+            spectrum,
+            new PeakDetectionOptions(minimumFrequency: 4 * resolution, maximumFrequency: 4 * resolution),
+            new NumericContext());
+
+        Assert.Empty(result.Value.Peaks);
+        Assert.Equal(PeakDetectionErrorCodes.NoCandidatesWarning, Assert.Single(result.Warnings).Code);
+    }
+
+    [Fact]
     public void DetectPeaks_IncludesDcAndNyquistOnlyWhenConfigured()
     {
         SpectrumResult dcSpectrum = CreateSyntheticSpectrum(8, [5, 0, 0, 0, 0]);
@@ -278,6 +313,23 @@ public class SpectralPeakDetectorTests
     }
 
     [Fact]
+    public void DetectPeaks_RejectsFrequencyResolutionInconsistentWithSampleInterval()
+    {
+        SpectrumResult malformed = CreateSyntheticSpectrum(
+            8,
+            [0, 0, 2, 0, 0],
+            frequencyResolutionOverride: 0.25);
+
+        NumericResult<PeakDetectionResult> result = _detector.DetectPeaks(
+            malformed,
+            PeakDetectionOptions.Default,
+            new NumericContext());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(PeakDetectionErrorCodes.InvalidSpectrum, result.ErrorCode);
+    }
+
+    [Fact]
     public void DetectPeaks_RespectsIterationCancellationAndTimeBudgets()
     {
         SpectrumResult spectrum = CreateSyntheticSpectrum(8, [0, 0, 2, 0, 0]);
@@ -329,14 +381,15 @@ public class SpectralPeakDetectorTests
         double[] amplitudes,
         double[]? psd = null,
         double sampleInterval = 1,
-        string sampleIntervalUnit = "seconds")
+        string sampleIntervalUnit = "seconds",
+        double? frequencyResolutionOverride = null)
     {
         if (amplitudes.Length != (sampleCount / 2) + 1)
         {
             throw new ArgumentException("Amplitude count must match one-sided spectrum size.", nameof(amplitudes));
         }
 
-        double frequencyResolution = 1 / (sampleCount * sampleInterval);
+        double frequencyResolution = frequencyResolutionOverride ?? 1 / (sampleCount * sampleInterval);
         ImmutableArray<SpectrumBin>.Builder bins = ImmutableArray.CreateBuilder<SpectrumBin>(amplitudes.Length);
         for (int i = 0; i < amplitudes.Length; i++)
         {

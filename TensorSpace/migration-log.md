@@ -170,5 +170,25 @@
 ### Review status
 - T1.4 implementation complete; stopped before T1.5 for architectural review.
 
+## 2026-11-23 — T1.5 diagnostics and integration
+- Added `SignalProcessingPipeline.Analyze` with immutable options/results and explicit preprocessing selection (`None`, mean removal, or linear detrending), window type/convention, and peak options. The pipeline composes existing stages and passes `WindowApplicationResult` directly to a new spectral-estimator overload so the window is applied exactly once.
+- Added immutable cross-stage `SignalProcessingDiagnostics`: sample count/interval/units, preprocessing method and applicable mean/trend/RMS values, window type/convention/coherent gain/energy, DFT scaling, frequency resolution, selected peaks, ordered warnings, effective options, and the Core `AlgorithmDescriptor` (algorithm version `1.0.0`, options/output schema `1`). Successful `NumericResult` warnings match diagnostics; stage failures preserve codes/warnings and name the failing stage in the message.
+- Pipeline cancellation is shared across stages; remaining wall-clock budget is passed into each stage and checked at boundaries. Added aggregate work and memory preflights in addition to existing per-stage checks. Estimates are documented as conservative operation-owned resource estimates, not process-wide hard limits; synchronous FFT, window generation, sorting, and runtime work cannot be interrupted mid-call.
+- Hardened window application to fail explicitly if a nonzero sample/coefficient product underflows to zero, matching the spectral estimator's numerical policy and preserving failure visibility when operating on windowed results.
+- Addressed T1.4 follow-ups: documented that frequency filters/end-point rules apply to the lowest-index plateau representative (a plateau is dropped if that representative is excluded); detector now validates frequency resolution against sample count and sample interval; added exact physical-frequency separation-boundary tests.
+- Added integration fixtures for two known tones and physical units, periodic Hann amplitude normalization, trend removal, deterministic bounded noise, zero/constant/one-sample/missing/infinite/irregular inputs, warning/error propagation, reproducibility, immutability, cancellation, wall-clock, and aggregate budget boundaries. No new package or financial-domain dependency was added. Updated architecture, numerical/test strategy, and roadmap docs.
+- Limitations: candidates remain FFT-bin locations; leakage, aliasing, and coarse resolution for short records remain. Aliasing cannot be inferred or corrected without source-band/anti-alias metadata; missing values are rejected rather than imputed; irregular axes are not resampled.
+
+### T1.5 validation
+- Focused pipeline integration tests: 15 passed, 0 failed.
+- Full Release build: `dotnet build TensorSpace.slnx -c Release` ✅ (0 warnings, 0 errors; warnings treated as errors).
+- Complete tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 109 passed
+  - Total: 143 passed, 0 failed, 0 skipped
+
+### Review status
+- T1.5 implementation complete; T1 is ready for final milestone review. No T2 work was started.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

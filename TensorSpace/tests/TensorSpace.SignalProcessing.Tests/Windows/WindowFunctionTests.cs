@@ -166,6 +166,19 @@ public class WindowFunctionTests
     }
 
     [Fact]
+    public void Apply_ReportsNonzeroUnderflowExplicitly()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([0, double.Epsilon, 0, 0]);
+        WindowDefinition window = WindowFunction.Create(4, WindowType.Hann, WindowConvention.Periodic);
+
+        NumericResult<WindowApplicationResult> result = WindowFunction.Apply(input, window, new NumericContext());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(WindowErrorCodes.NumericalFailure, result.ErrorCode);
+        Assert.Contains("underflowed", result.ErrorMessage);
+    }
+
+    [Fact]
     public void Apply_EnforcesIterationBudgetAtBoundary()
     {
         SampledSeries input = SeriesFactory.CreateUniformSeries([1, 2, 3, 4]);

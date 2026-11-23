@@ -4,7 +4,7 @@
 Create .NET 10 solution, Core project, tests, CI, immutable sampled-series types, numeric context, metadata, ADRs. **Gate:** build/test on Windows and Linux, with validation tests and no finance dependencies.
 
 ## T1 Signal processing (2–3 weeks)
-Implement detrending, windowing, spectral analysis, synthetic generators and diagnostics. **Gate:** recover identifiable known frequencies and document edge cases.
+Implement detrending, windowing, spectral analysis, peak selection, and integrated diagnostics. T1.1–T1.5 implementation is complete; final milestone review remains. **Gate:** recover identifiable known frequencies, verify complete-solution tests/CI, and document numerical limitations and edge cases.
 
 ## T2 Harmonic fitting (2–3 weeks)
 Implement fixed-frequency harmonic regression, phase/amplitude extraction, bounded frequency refinement if justified, reconstruction. **Gate:** reference fixtures pass; failure diagnostics are reliable.

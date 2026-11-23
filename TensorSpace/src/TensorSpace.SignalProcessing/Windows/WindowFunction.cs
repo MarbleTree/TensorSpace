@@ -119,6 +119,13 @@ public static class WindowFunction
                     $"Window application produced a non-finite output at sample {i}.");
             }
 
+            if (sample != 0 && definition.Coefficients[i] != 0 && product == 0)
+            {
+                return NumericResult<WindowApplicationResult>.Failure(
+                    WindowErrorCodes.NumericalFailure,
+                    $"Window application underflowed a nonzero sample at index {i} to zero.");
+            }
+
             output[i] = product;
         }
 

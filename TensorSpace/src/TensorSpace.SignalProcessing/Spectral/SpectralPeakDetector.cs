@@ -35,7 +35,8 @@ public sealed class SpectralPeakDetector
             || spectrum.SampleInterval <= 0
             || string.IsNullOrWhiteSpace(spectrum.SampleIntervalUnit)
             || !double.IsFinite(spectrum.FrequencyResolution)
-            || spectrum.FrequencyResolution <= 0)
+            || spectrum.FrequencyResolution <= 0
+            || SpectralFrequencyResolution.Calculate(spectrum.SampleCount, spectrum.SampleInterval) != spectrum.FrequencyResolution)
         {
             return InvalidSpectrum("Spectrum metadata is inconsistent or invalid.");
         }
