@@ -12,6 +12,7 @@ Unit tests: types, transforms, option validation, phase conventions. Numerical k
 - Tolerance behavior must be explicit and validated: finite positive relative tolerance and finite nonnegative absolute tolerance.
 - Extreme-magnitude fixtures should cover representable results near `double.MaxValue`, scaled residual norms, and explicit failure when a derived result is not representable.
 - Resource-budget tests should verify exact accepted/rejected iteration boundaries and explicit time/memory limit failures where the operation can estimate them.
+- Window fixtures should compare against independently derived coefficient values, including symmetric/periodic N=1 and N=2 edges, coherent gain, and energy; coefficient formula assertions should use precision justified by floating-point cosine evaluation.
 - CI on Windows and Linux for the core libraries.
 
 ## Benchmarking

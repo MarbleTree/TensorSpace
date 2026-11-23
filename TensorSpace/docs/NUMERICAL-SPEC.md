@@ -41,6 +41,25 @@ For fixed `f_k`, estimate linear coefficients by least squares with QR/SVD, **no
 - `MaxWallClockTime` is checked at processing-phase and sample-loop boundaries. It cannot interrupt a single managed allocation, garbage collection, or other runtime operation in progress; exceeded limits return `preprocessing.time_budget_exceeded` when control returns to a check.
 - Cancellation is checked during each significant sample-processing pass and before final result publication.
 
+## T1.2 window coefficient contract
+The supported window equations use `n = 0,...,N-1` and are defined as follows:
+
+- Rectangular: `w[n] = 1`.
+- Hann: `w[n] = 0.5 * (1 - cos(2*pi*n/D))`.
+- Hamming: `w[n] = 0.54 - 0.46*cos(2*pi*n/D)`.
+- Blackman: `w[n] = 0.42 - 0.5*cos(2*pi*n/D) + 0.08*cos(4*pi*n/D)`.
+
+The convention is an explicit option and is never inferred. For the **symmetric** convention, `D=N-1`; for the **periodic** convention, `D=N` (the periodic form is the length-N prefix of the corresponding length-(N+1) symmetric periodic extension). For `N=1`, all four windows define the sole coefficient as `1` under either convention to avoid an undefined denominator and preserve a unit DC gain. For `N=2`, the exact coefficients are:
+
+| Window | Symmetric N=2 | Periodic N=2 |
+|---|---|---|
+| Rectangular | `[1, 1]` | `[1, 1]` |
+| Hann | `[0, 0]` | `[0, 1]` |
+| Hamming | `[0.08, 0.08]` | `[0.08, 1]` |
+| Blackman | `[0, 0]` | `[0, 1]` |
+
+Window metadata is defined as `CoefficientSum = sum(w[n])`, `CoherentGain = CoefficientSum/N`, `Energy = sum(w[n]^2)`, and `MeanSquare = Energy/N`. `Energy` is the unnormalized sum-of-squares needed for later power normalization; it is not coherent gain. Window application multiplies each input sample by its corresponding coefficient and does not mutate the source series. Window coefficients are deterministic `double` values. T1.2 does not perform spectral analysis or normalization beyond these reported metadata. `WindowFunction.Apply` requires finite sample values and returns a failure for NaN/infinity rather than letting zero-valued coefficients mask invalid input. It applies the window by sample index and preserves the source axis without interpreting timestamps as a uniform interval. It preflights a `2*N` sample-operation budget and estimates additional output storage as a temporary array plus immutable series copy; wall-clock and cancellation checks occur during application. Coefficient generation (`WindowFunction.Create`) is deterministic and synchronous and does not accept a `NumericContext`.
+
 ## Synthetic reference suite
 Single cosine (known phase/amplitude), multiple separated frequencies, nearby frequencies, linear trend + harmonics, zero signal, pure noise, high noise, irregular/missing samples, short windows, drifted frequency, abrupt regime change. Evaluate reconstruction and parameter error with predeclared tolerances appropriate to signal-to-noise and identifiability; do not set one arbitrary tolerance for all cases.
 

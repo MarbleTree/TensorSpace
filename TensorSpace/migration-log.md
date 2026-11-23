@@ -82,5 +82,27 @@
 ### Review status
 - T1.1 numerical hardening complete; stopped before T1.2.
 
+## 2026-11-23 — T1.2 window functions
+- Documented exact Rectangular, Hann, Hamming, and Blackman coefficient formulas in `docs/NUMERICAL-SPEC.md`, with explicit symmetric (`D=N-1`) and periodic (`D=N`) denominator conventions.
+- Documented explicit N=1 unit-coefficient behavior and exact N=2 coefficient vectors for every window/convention combination before implementing the API.
+- Implemented `TensorSpace.SignalProcessing.Windows.WindowFunction.Create`, immutable `WindowDefinition`, and `WindowFunction.Apply` returning `NumericResult<WindowApplicationResult>`.
+- Exposed coefficient vectors, type/convention, coefficient sum, coherent gain, window energy, and mean-square energy metadata.
+- Application multiplies by sample index, preserves the original axis and input, rejects non-finite samples explicitly, and enforces cancellation, iteration, estimated memory, and wall-clock budgets.
+- Added independent four-sample coefficient fixtures for both conventions; tested N=1/N=2 edge behavior, metadata, deterministic results, immutability, mismatched lengths, enum/length validation, non-finite samples, and resource/cancellation limits.
+- No FFT or spectral analysis was implemented.
+
+### Low-priority T1.1 follow-up
+- Review unconditional `Math.Clamp` calls in the scaled mean, linear fit, and RMS calculations. Determine whether each clamp only corrects harmless floating-point roundoff or could conceal a significant out-of-range intermediate; add diagnostics/tests or remove the clamp as appropriate. This is recorded for review and was not changed in T1.2.
+
+### T1.2 validation
+- Build: `dotnet build TensorSpace.slnx` ✅ (warnings treated as errors)
+- Complete tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 47 passed
+  - Total: 81 passed, 0 failed, 0 skipped
+
+### Review status
+- T1.2 implementation complete; stopped before T1.3 for architectural review.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
