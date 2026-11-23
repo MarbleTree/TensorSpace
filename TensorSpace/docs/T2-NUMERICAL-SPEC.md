@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Numerical Specification
 
-**Status:** T2.0 proposal for review; no implementation is authorized until approval.
+**Status:** T2.0 design approved; T2.1 implementation is complete and awaiting review. T2.2+ remain unimplemented.
 
 ## 1. Input and frequency domain
 
@@ -42,11 +42,15 @@ Compute singular values of `A_s` using the library SVD for rank and 2-norm condi
 
 Numerical rank is the number of singular values strictly greater than this threshold. If rank `< p`, fail with `harmonic.rank_deficient`; do not drop columns, return a minimum-norm solution, regularize, or publish partial coefficients. A full-rank system with `conditionNumber = sigmaMax/sigmaMin > 1/sqrt(epsilon)` is ill-conditioned. The default policy returns `harmonic.ill_conditioned`; an explicit `AllowWithWarning` policy may return the finite full-rank solution with `harmonic.ill_conditioned` warning and full condition diagnostics. Rank failure is never overridable.
 
+The SVD numerical rank is explicitly tolerance-dependent; it changes with the defined epsilon/dimension threshold and the matrix scaling used before SVD. The thresholds above are preserved for T2.2. T2.1 does not implement SVD rank classification or the ill-conditioning policy: it may reject an exactly zero QR pivot, but must not publish made-up rank/condition numbers or claim that a near-singular system has been classified. The planned T2.2 regression set must separately identify a well-conditioned full-rank system, a full-rank system above the condition threshold, and a rank-deficient system under the stated SVD threshold.
+
 The threshold is a design default, not a claim that every accepted fit is scientifically identifiable. Report rank, parameter count, rank tolerance, normalized-design condition number, and policy in diagnostics. `NumericContext.RelativeTolerance` and `AbsoluteTolerance` do not replace the machine-epsilon rank threshold; they govern numerical phase availability and documented test comparisons.
+
+T2.1 is staged before the scaling and SVD work above: its current QR solve uses the centered design matrix and original observation vector directly, and checks only exact zero QR pivots. It does not report tolerance-based rank or condition estimates. Extreme scales and near-dependent columns therefore remain unresolved until T2.2; T2.1's finite-result checks are not a claim that all such inputs yield accurate coefficients.
 
 ## 4. Reconstruction and residuals
 
-Reconstruct only the training samples on the original uniform axis using the model above. Preserve the input value unit and axis. Return immutable reconstructed and residual `SampledSeries`; residual convention is `r[i] = y[i] - y_hat[i]`. Return residual RMS `sqrt(sum(r[i]^2)/N)` using a scaled sum-of-squares algorithm. Report residual degrees of freedom `N-p`; a full-rank solution with zero degrees of freedom may succeed but must carry a `harmonic.no_residual_degrees_of_freedom` warning.
+T2.3 adds reconstruction only for training samples on the original uniform axis using the model above. Preserve the input value unit and axis. Return immutable reconstructed and residual `SampledSeries`; residual convention is `r[i] = y[i] - y_hat[i]`. Return residual RMS `sqrt(sum(r[i]^2)/N)` using a scaled sum-of-squares algorithm. Report residual degrees of freedom `N-p`; a full-rank solution with zero degrees of freedom may succeed but must carry a `harmonic.no_residual_degrees_of_freedom` warning. T2.1 returns fit parameters/components only and exposes no placeholder reconstruction, residual, RMS, or degrees-of-freedom values.
 
 Every fitted coefficient, component amplitude, reconstruction, residual, and residual RMS must be finite. Nonrepresentable intermediate/final values fail with `harmonic.numerical_failure`; no clamp, fallback fit, or success-shaped nonfinite output is allowed. Evaluate each prediction as a scaled/compensated sum so large terms that cancel do not overflow an avoidable unscaled partial sum. Use compensated or pairwise accumulation where sums are needed and scaled norms for column norms, component amplitude, and residual RMS. Compute the phase-identifiability threshold without overflowing; if it exceeds the finite range, all phases are unavailable rather than publishing an infinite diagnostic threshold.
 

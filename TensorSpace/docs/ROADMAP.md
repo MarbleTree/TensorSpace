@@ -7,7 +7,7 @@ Create .NET 10 solution, Core project, tests, CI, immutable sampled-series types
 Implement detrending, windowing, spectral analysis, peak selection, and integrated diagnostics. T1.1–T1.5 implementation is complete; final milestone review remains. **Gate:** recover identifiable known frequencies, verify complete-solution tests/CI, and document numerical limitations and edge cases.
 
 ## T2 Harmonic fitting (2–3 weeks)
-T2.0 architecture and numerical design is prepared; awaiting independent approval. Do not begin T2.1 before approval. Planned stages: T2.1 fixed-frequency QR contracts/solver; T2.2 scaling, rank and condition policy; T2.3 immutable reconstruction and residual diagnostics; T2.4 T1-candidate handoff and execution limits; T2.5 full hardening, CI and review. Frequency refinement, model-order selection, and forecasting remain out of scope. **Gate:** independent reference fixtures pass and failures/conditioning are explicit.
+T2.0 architecture and numerical design is approved. T2.1 fixed-frequency QR contracts/solver is implemented and awaiting independent review; do not begin T2.2 before approval. Planned stages: T2.2 scaling, rank and condition policy; T2.3 immutable reconstruction and residual diagnostics; T2.4 T1-candidate handoff and execution limits; T2.5 full hardening, CI and review. Frequency refinement, model-order selection, and forecasting remain out of scope. **Gate:** independent reference fixtures pass and failures/conditioning are explicit.
 
 ## T3 Model contracts and packaging (1–2 weeks)
 Versioned model descriptor, fit/predict snapshots, integration package, examples. **Gate:** Aetherion CLI invokes TensorSpace without source duplication.

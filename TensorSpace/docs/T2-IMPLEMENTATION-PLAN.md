@@ -1,14 +1,14 @@
 # T2 Harmonic Fitting — Implementation Plan
 
-**Status:** T2.0 planning only. Do not begin T2.1 until the T2.0 architecture/numerical design is independently approved.
+**Status:** T2.0 approved. T2.1 implementation is complete and awaiting independent review; do not begin T2.2 until approved.
 
-T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no project assembly or package by default. Reuse Math.NET Numerics 5.0.0 already present. The implementation must follow the design in `T2-ARCHITECTURE.md` and `T2-NUMERICAL-SPEC.md`; a change to the API, rank policy, frequency convention, solver, or budget model requires review before coding.
+T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no project assembly or package by default. Reuse Math.NET Numerics 5.0.0 already present. T2 covers fixed-frequency harmonic fitting only; bounded frequency refinement requires a separately approved milestone. The implementation must follow the design in `T2-ARCHITECTURE.md` and `T2-NUMERICAL-SPEC.md`; a change to the API, rank policy, frequency convention, solver, or budget model requires review before coding.
 
 ## T2.1 — Contracts, validation, and fixed-frequency QR solve
 
-**Work:** Add immutable `HarmonicFitOptions`, `FittedHarmonicComponent`, result/diagnostic contracts, stable error codes, and `HarmonicRegressor.Fit`. Implement centered design columns and a Math.NET thin QR solve. Validate original input axes/finiteness and fixed-frequency option rules. No nonlinear search or T1 FFT dependency.
+**Work:** Add immutable `HarmonicFitOptions`, `FittedHarmonicComponent`, result/diagnostic contracts, stable error codes, and `HarmonicRegressor.Fit`. Implement centered design columns and a Math.NET thin QR solve. Validate original input axes/finiteness and fixed-frequency option rules. T2.1 options do not expose an inactive ill-conditioning policy; diagnostics contain only measured values; do not populate not-yet-computed SVD rank/condition or T2.3 reconstruction/residual fields with placeholders. No nonlinear search or T1 FFT dependency.
 
-**Independent acceptance:** Single phased cosine with independently known coefficients; intercept-only and trend-only cases; caller-frequency ordering; invalid options; `N<p`; timestamped axis; missing and infinite input; input/options immutability. Confirm Math.NET factorization mode and verify the solver does not form normal equations.
+**Independent acceptance:** Single phased cosine with independently known coefficients; intercept-only and trend-only cases; caller-frequency ordering; odd/even lengths; non-unit intervals; near-DC/near-Nyquist frequencies; long-record phase at large indices; invalid options; `N<p`; timestamped axis; missing and infinite input; input/options immutability. Confirm Math.NET factorization mode and verify the solver does not form normal equations. The separate well-conditioned/full-rank ill-conditioned/rank-deficient classification tests belong to T2.2 and are not claimed as T2.1 coverage.
 
 **Gate:** Contracts and single-component QR answer match reference before adding multi-component diagnostics.
 

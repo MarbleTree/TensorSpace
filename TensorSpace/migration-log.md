@@ -198,5 +198,31 @@
 - Carried open T1 items forward: review T1.1 unconditional clamps; synchronous FFT/sort/factorization cancellation limits; estimated rather than process-wide resource limits; T0.1 missing-mask/infinity policy questions; and remote Windows/Linux Actions verification for the latest local T1.5 commit. T1.4 plateau, metadata-consistency, and physical-separation follow-ups are recorded as resolved in T1.5.
 - No build or test run was needed for this documentation-only design change. T2.1 is explicitly blocked until independent review approves the T2.0 decisions.
 
+## 2026-11-23 — T2.1 fixed-frequency harmonic regression
+- Implemented immutable `HarmonicFitOptions`, `FittedHarmonicComponent`, `HarmonicFitResult`, and `HarmonicFitDiagnostics`, stable `harmonic.*` errors, and `HarmonicRegressor.Fit` in the existing `TensorSpace.SignalProcessing.Harmonic` namespace. No assembly, package, FFT, finance, UI, database, or network dependency was added.
+- Fit uses Math.NET Numerics 5.0.0 thin Householder QR without forming normal equations. The model uses centered sample coordinates, an intercept, optional slope per sample, and caller-supplied fixed frequencies in cycles/sample. Results preserve caller frequency order and report sample interval/unit; phase follows the center-referenced `atan2(-b,a)` convention.
+- Validated finite open-interval frequencies, exact duplicates, uniform axes, minimum sample count, finite observations, and distinct missing (`NaN`) versus infinite input failures. Options, components, diagnostics, and result collections are immutable. Fitted coefficients and amplitudes are checked for finiteness; phase uses the documented absolute-plus-relative threshold and produces a warning when unavailable.
+- Enforced the versioned T2 work estimate `N*p + 2*N*p^2 + 4*p^3 + 12*N` and memory estimate `(3*N*p + 8*p^2 + 2*N + 16*p + 128)*sizeof(double)` before workspace allocation. Checked cancellation and elapsed time during validation, design/basis construction, QR boundaries, coefficient/component processing, and result construction. Synchronous Math.NET factorization/solve calls cannot be interrupted mid-call.
+- Added independent analytic tests for a phased cosine, intercept-only including N=1, intercept plus centered trend, multiple frequencies in caller order, odd/even records, non-unit sampling intervals, near-DC/near-Nyquist frequencies, large sample indices, zero-amplitude phase warnings, invalid/duplicate frequencies, insufficient observations, missing/infinite samples, timestamped axes, immutability, deterministic repeats, and iteration/memory/time/cancellation boundaries.
+- T2.1 intentionally does not implement SVD rank/condition diagnostics or T2.2 policy, and does not expose T2.3 reconstruction/residual fields. It rejects exact zero QR pivots only; near-rank-deficient designs are not classified. Per the staged implementation plan, this T2.1 QR solve is unscaled; extreme observation scales and poorly scaled columns remain limitations for T2.2 rather than being represented as fully hardened here. No placeholders are published.
+
+### T2.1 validation
+- Focused harmonic tests: 18 passed, 0 failed.
+- Full Release build: `dotnet build TensorSpace.slnx` ✅ (warnings treated as errors).
+- Complete tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 127 passed
+  - Total: 161 passed, 0 failed, 0 skipped
+- Remote Windows/Linux Actions were not run for this local T2.1 commit.
+
+### Review questions and limitations
+- Confirm that the staged unscaled QR solve and exact-zero-pivot-only guard are acceptable for T2.1, with scaling/SVD rank classification remaining gated to T2.2.
+- Confirm the T2.1 result shape should continue to omit reconstruction, residual, RMS, degrees-of-freedom, and rank/condition fields until those calculations are implemented in T2.2/T2.3.
+- Carried T1/T0 technical debt remains: review T1.1 unconditional clamps; consider explicit missing-observation masks and the Core infinity policy; verify remote Windows/Linux Actions for the latest local milestone commits.
+- Numerical limitations: fixed frequencies are not refined; phase near zero amplitude is undefined; near-collinear designs may return inaccurate finite coefficients until SVD classification/scaling; sample resolution, leakage, aliasing, and input quantization remain. The QR provider call is synchronous and the estimate is not a process-wide resource cap.
+
+### Review status
+- T2.1 implementation complete and stopped for independent review. No T2.2 work was started.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

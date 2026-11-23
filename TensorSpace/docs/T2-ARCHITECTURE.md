@@ -6,7 +6,7 @@
 
 T2 adds deterministic fixed-frequency harmonic regression and in-sample reconstruction to `TensorSpace.SignalProcessing`. It remains a general-purpose numerical library targeting .NET 10. It has no Aetherion, finance, persistence, network, UI, or database dependency. No new project/assembly is proposed; place the API in `TensorSpace.SignalProcessing.Harmonic`.
 
-The first implementation accepts caller-specified frequencies and solves only the linear coefficients. It does not search for frequencies, optimize them, select model order, forecast, or fit finance-specific models. The caller owns candidate selection and fit configuration.
+The first implementation accepts caller-specified frequencies and solves only the linear coefficients. T2 covers fixed-frequency fitting; bounded frequency refinement is deferred to a separately approved milestone. It does not search for frequencies, select model order, forecast, or fit finance-specific models. The caller owns candidate selection and fit configuration.
 
 ## Data flow and T1 integration
 
@@ -23,14 +23,18 @@ All types below are proposals, not implemented APIs.
 
 | Contract | Responsibility |
 |---|---|
-| `HarmonicFitOptions` | Copies the ordered frequency list into `ImmutableArray<double>`; selects optional linear trend and the ill-conditioning policy. Validates finite frequencies, the open interval `(0, 0.5)` cycles/sample, and exact duplicates. An empty frequency list is valid and means intercept-only or intercept-plus-trend fitting. |
+| `HarmonicFitOptions` | Copies the ordered frequency list into `ImmutableArray<double>` and selects optional linear trend. Validates finite frequencies, the open interval `(0, 0.5)` cycles/sample, and exact duplicates. An empty frequency list is valid and means intercept-only or intercept-plus-trend fitting. The ill-conditioning policy option is added in T2.2, when it has operational meaning. |
 | `HarmonicRegressor.Fit(SampledSeries, HarmonicFitOptions, NumericContext)` | Performs validation, resource preflight, design construction, rank/conditioning analysis, QR least squares, and reconstruction. Returns `NumericResult<HarmonicFitResult>`. |
 | `FittedHarmonicComponent` | Immutable frequency in cycles/sample, cosine and sine coefficients, amplitude, and nullable phase. Phase is unavailable when amplitude is within the declared numerical phase threshold. |
-| `HarmonicFitResult` | Immutable options snapshot, centered intercept, optional slope per sample, component list in caller frequency order, input-axis metadata, reconstructed `SampledSeries`, residual `SampledSeries`, and fit diagnostics. |
-| `HarmonicFitDiagnostics` | Immutable `AlgorithmDescriptor`, dimensions/rank, normalized-design condition estimate and threshold, residual RMS, degrees of freedom, solver identity/version, and warnings. |
-| `IllConditioningPolicy` | `Reject` (default) or `AllowWithWarning`; rank deficiency is always a failure. |
+| `HarmonicFitResult` | Immutable options snapshot, centered intercept, optional slope per sample, component list in caller frequency order, input-axis metadata, and diagnostics. Reconstruction/residual series are added in T2.3 when those values are computed and validated. |
+| `HarmonicFitDiagnostics` | Immutable `AlgorithmDescriptor`, dimensions, center coordinate, solver identity/version, and warnings. Numerical rank/condition fields are added in T2.2 when they are computed; T2.1 must not use placeholder rank, condition, residual, or degrees-of-freedom values. |
+| `IllConditioningPolicy` (T2.2) | `Reject` (default) or `AllowWithWarning`; rank deficiency is always a failure. |
 
 Use the existing Core `NumericResult<T>`, `NumericContext`, `NumericBudget`, `NumericWarning`, `SampledSeries`, `TimeAxis`, and `AlgorithmDescriptor`. Results, option snapshots, and component collections are immutable. Invalid option values follow established constructor validation patterns; invalid input data and numerical failures are returned as explicit `NumericResult` failures.
+
+T2.1 is intentionally incremental: its diagnostics report only measured metadata and fitted values. It does not report rank/condition analysis or reconstruction/residual metrics until the corresponding T2.2/T2.3 calculations exist. For a QR factorization that exposes an exactly zero diagonal pivot, T2.1 may reject that solve as rank deficient; this exact-zero guard is not a substitute for the SVD tolerance-based rank policy in T2.2. Near-rank-deficient systems remain a documented T2.1 limitation and must not be described as fully diagnosed.
+
+T2.1 uses Math.NET thin QR on the centered design matrix and original observation vector without column or response scaling. This is the staged implementation boundary; scaling is reserved for T2.2. Consequently, extreme coefficient/observation scales and poorly scaled columns remain limitations in T2.1 and are not claimed to be numerically hardened.
 
 ### Input validation and error contract
 

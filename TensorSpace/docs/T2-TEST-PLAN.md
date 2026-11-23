@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Independent Test Plan
 
-**Status:** T2.0 proposal; acceptance tests are requirements for future implementation, not evidence that T2 is implemented.
+**Status:** T2.0 test design approved. T2.1 tests are implemented; later milestone test groups remain planned. See `migration-log.md` for executed results.
 
 ## Test principles
 
@@ -21,10 +21,20 @@
 7. **Noisy signal:** add deterministic, explicitly seeded/fixed noise to a known tone. Verify fit remains finite, the expected fixed frequency is used without refinement, and residual diagnostics match independent checks within declared bounds.
 8. **T1 candidate integration:** construct a T1 spectral candidate list, copy only `FrequencyCyclesPerSample` values into options, and fit the original unwindowed observations. Verify no FFT result/window type is required by the fitter contract and that a deliberately windowed input is not the documented fit input.
 
+## T2.2 planned rank and conditioning classification tests
+
+These are planned tests, not T2.1 behavior or acceptance claims. Keep the three matrix classes separate and assert the SVD tolerance/condition values against the approved thresholds:
+
+1. **Well-conditioned full rank:** independent centered design columns; SVD rank equals `p` and condition is below `1/sqrt(epsilon)`.
+2. **Full-rank but ill-conditioned:** distinct near-colliding frequencies; SVD rank still equals `p`, condition exceeds `1/sqrt(epsilon)`, default policy rejects, explicit allow-with-warning returns only finite results.
+3. **Rank deficient:** linearly dependent columns; at least one singular value is at/below `max(N,p)*epsilon*sigmaMax`, rank is less than `p`, and every policy fails with `harmonic.rank_deficient`.
+
 ## Rank, conditioning, invalid data, and edge tests
 
 - Constructor validation: empty list accepted; NaN/infinite/negative/zero/Nyquist/>Nyquist frequencies rejected; exact duplicates rejected; caller list mutation after construction does not affect options; unknown enum rejected.
 - Underdetermined `N<p` returns `harmonic.insufficient_samples` before matrix allocation.
+- T2.1-focused endpoint cases use valid frequencies near (but not equal to) DC and Nyquist and verify finite known-answer coefficients without claiming a condition classification.
+- A long-record fixed-frequency fixture verifies centered-coordinate phase at large sample indices without relying on FFT-bin discovery.
 - Construct a small full-width design with dependent trend/harmonic columns to require `harmonic.rank_deficient`. Verify there is no dropped-column or pseudoinverse success.
 - Use two distinct, extremely close frequencies to exceed the condition threshold while remaining numerically full rank. Default policy fails; explicit `AllowWithWarning` succeeds only if all outputs are finite and reports rank/condition/warning. Include a well-conditioned control.
 - `NaN`, positive/negative infinity, timestamped axis, and malformed/nonuniform inputs fail explicitly and distinctly where the container permits construction.
