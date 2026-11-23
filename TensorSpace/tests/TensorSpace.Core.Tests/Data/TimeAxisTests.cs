@@ -62,8 +62,8 @@ public class TimeAxisTests
 
         TimeAxis axis = TimeAxis.FromTimestamps(input);
 
-        Assert.True(double.IsNaN(axis.SampleInterval));
-        Assert.Null(axis.SampleIntervalUnit);
+        Assert.Throws<InvalidOperationException>(() => _ = axis.SampleInterval);
+        Assert.Throws<InvalidOperationException>(() => _ = axis.SampleIntervalUnit);
     }
 
     [Fact]
@@ -72,5 +72,35 @@ public class TimeAxisTests
         TimeAxis axis = TimeAxis.CreateUniform(3, 1, "sample");
 
         Assert.Throws<InvalidOperationException>(() => _ = axis.Timestamps.Count);
+    }
+
+    [Fact]
+    public void TryGetUniformSampleInterval_ReturnsFalseForTimestampedAxis()
+    {
+        DateTimeOffset[] input =
+        [
+            new(2026, 01, 01, 0, 0, 0, TimeSpan.Zero),
+            new(2026, 01, 01, 0, 1, 0, TimeSpan.Zero),
+        ];
+
+        TimeAxis axis = TimeAxis.FromTimestamps(input);
+
+        bool isUniform = axis.TryGetUniformSampleInterval(out double interval, out string? unit);
+
+        Assert.False(isUniform);
+        Assert.Equal(0, interval);
+        Assert.Null(unit);
+    }
+
+    [Fact]
+    public void TryGetUniformSampleInterval_ReturnsValuesForUniformAxis()
+    {
+        TimeAxis axis = TimeAxis.CreateUniform(3, 0.25, "days");
+
+        bool isUniform = axis.TryGetUniformSampleInterval(out double interval, out string? unit);
+
+        Assert.True(isUniform);
+        Assert.Equal(0.25, interval);
+        Assert.Equal("days", unit);
     }
 }

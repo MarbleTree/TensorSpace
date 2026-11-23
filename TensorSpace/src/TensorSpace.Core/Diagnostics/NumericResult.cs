@@ -4,22 +4,32 @@ namespace TensorSpace.Core.Diagnostics;
 
 public sealed class NumericResult<T>
 {
+    private readonly T? _value;
+    private readonly string? _errorCode;
+    private readonly string? _errorMessage;
+
     private NumericResult(T? value, bool isSuccess, string? errorCode, string? errorMessage, ImmutableArray<NumericWarning> warnings)
     {
-        Value = value;
+        _value = value;
         IsSuccess = isSuccess;
-        ErrorCode = errorCode;
-        ErrorMessage = errorMessage;
+        _errorCode = errorCode;
+        _errorMessage = errorMessage;
         Warnings = warnings;
     }
 
-    public T? Value { get; }
+    public T Value => IsSuccess
+        ? _value!
+        : throw new InvalidOperationException("Cannot access Value for a failed result.");
 
     public bool IsSuccess { get; }
 
-    public string? ErrorCode { get; }
+    public string ErrorCode => !IsSuccess
+        ? _errorCode!
+        : throw new InvalidOperationException("Cannot access ErrorCode for a successful result.");
 
-    public string? ErrorMessage { get; }
+    public string ErrorMessage => !IsSuccess
+        ? _errorMessage!
+        : throw new InvalidOperationException("Cannot access ErrorMessage for a successful result.");
 
     public ImmutableArray<NumericWarning> Warnings { get; }
 
@@ -33,6 +43,19 @@ public sealed class NumericResult<T>
             errorCode: null,
             errorMessage: null,
             warnings: ToImmutableWarnings(warnings));
+    }
+
+    public bool TryGetValue(out T? value)
+    {
+        value = _value;
+        return IsSuccess;
+    }
+
+    public bool TryGetError(out string? errorCode, out string? errorMessage)
+    {
+        errorCode = _errorCode;
+        errorMessage = _errorMessage;
+        return !IsSuccess;
     }
 
     public static NumericResult<T> Failure(string errorCode, string errorMessage, IEnumerable<NumericWarning>? warnings = null)

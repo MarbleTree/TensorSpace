@@ -30,4 +30,12 @@ public class AlgorithmDescriptorTests
         Assert.Throws<ArgumentException>(() => new AlgorithmDescriptor("id", version, AlgorithmCapability.Utility, "Uniform", " ", "1.0"));
         Assert.Throws<ArgumentException>(() => new AlgorithmDescriptor("id", version, AlgorithmCapability.Utility, "Uniform", "1.0", " "));
     }
+
+    [Fact]
+    public void Constructor_RejectsInvalidEnumValues()
+    {
+        Version version = new(1, 0, 0);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AlgorithmDescriptor("id", version, (AlgorithmCapability)999, "Uniform", "1.0", "1.0"));
+    }
 }

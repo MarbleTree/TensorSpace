@@ -10,6 +10,8 @@ public sealed record AlgorithmDescriptor
         string optionsSchemaVersion,
         string outputSchemaVersion)
     {
+        ValidateEnum(capability, nameof(capability));
+
         Id = NormalizeRequired(id, nameof(id));
         Version = version ?? throw new ArgumentNullException(nameof(version));
         Capability = capability;
@@ -38,5 +40,14 @@ public sealed record AlgorithmDescriptor
         }
 
         return value.Trim();
+    }
+
+    private static void ValidateEnum<TEnum>(TEnum value, string paramName)
+        where TEnum : struct, Enum
+    {
+        if (!Enum.IsDefined(value))
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, "Unsupported enum value.");
+        }
     }
 }

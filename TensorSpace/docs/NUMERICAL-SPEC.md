@@ -24,6 +24,13 @@ For fixed `f_k`, estimate linear coefficients by least squares with QR/SVD, **no
 - EMD/wavelets may be introduced later, but edge behavior and look-ahead leakage require separate tests.
 - Time-indexed inputs must never use future timestamps during fitting.
 
+## Reproducibility and numerical policy
+- Deterministic algorithms must return identical outputs under identical inputs, algorithm versions and options.
+- If stochastic components are introduced, they must be controlled via explicit `NumericContext.Seed`; no hidden global randomness is permitted.
+- `NumericContext.RelativeTolerance` and `NumericContext.AbsoluteTolerance` define comparison and convergence tolerances and must be validated as finite values.
+- Missing observations (`NaN`) and infinite values are distinct input categories and are governed by separate explicit policies.
+- Irregular timestamped axes must not be silently interpreted as uniform sample spacing; consumers must use explicit accessors/policies.
+
 ## Synthetic reference suite
 Single cosine (known phase/amplitude), multiple separated frequencies, nearby frequencies, linear trend + harmonics, zero signal, pure noise, high noise, irregular/missing samples, short windows, drifted frequency, abrupt regime change. Evaluate reconstruction and parameter error with predeclared tolerances appropriate to signal-to-noise and identifiability; do not set one arbitrary tolerance for all cases.
 

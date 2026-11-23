@@ -6,8 +6,10 @@ Unit tests: types, transforms, option validation, phase conventions. Numerical k
 ## Quality gates
 - No hidden look-ahead or mutation of input arrays.
 - Deterministic results for deterministic algorithms under identical versions and settings.
+- Randomized algorithms (if introduced) must be reproducible under explicit fixed seeds and must fail tests if they use implicit global randomness.
 - Failure modes (rank deficiency, insufficient samples, nonconvergence) returned explicitly.
 - Numerical tolerances documented per fixture; no blanket 'approximately correct' checks.
+- Tolerance behavior must be explicit and validated: finite positive relative tolerance and finite nonnegative absolute tolerance.
 - CI on Windows and Linux for the core libraries.
 
 ## Benchmarking

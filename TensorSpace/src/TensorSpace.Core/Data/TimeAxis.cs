@@ -15,8 +15,8 @@ public sealed class TimeAxis
     {
         Kind = kind;
         Count = count;
-        SampleInterval = sampleInterval;
-        SampleIntervalUnit = sampleIntervalUnit;
+        _sampleInterval = sampleInterval;
+        _sampleIntervalUnit = sampleIntervalUnit;
         _timestamps = timestamps;
     }
 
@@ -24,9 +24,23 @@ public sealed class TimeAxis
 
     public int Count { get; }
 
-    public double SampleInterval { get; }
+    public double SampleInterval
+    {
+        get
+        {
+            EnsureKind(TimeAxisKind.Uniform);
+            return _sampleInterval;
+        }
+    }
 
-    public string? SampleIntervalUnit { get; }
+    public string SampleIntervalUnit
+    {
+        get
+        {
+            EnsureKind(TimeAxisKind.Uniform);
+            return _sampleIntervalUnit ?? throw new InvalidOperationException("Uniform axis sample interval unit is unavailable.");
+        }
+    }
 
     public IReadOnlyList<DateTimeOffset> Timestamps
     {
@@ -36,6 +50,10 @@ public sealed class TimeAxis
             return _timestamps;
         }
     }
+
+    private readonly double _sampleInterval;
+
+    private readonly string? _sampleIntervalUnit;
 
     public static TimeAxis CreateUniform(int count, double sampleInterval, string sampleIntervalUnit)
     {
@@ -92,11 +110,36 @@ public sealed class TimeAxis
             timestamps: timestamps.ToImmutableArray());
     }
 
+    public bool TryGetUniformSampleInterval(out double sampleInterval, out string? sampleIntervalUnit)
+    {
+        if (Kind == TimeAxisKind.Uniform)
+        {
+            sampleInterval = _sampleInterval;
+            sampleIntervalUnit = _sampleIntervalUnit;
+            return true;
+        }
+
+        sampleInterval = default;
+        sampleIntervalUnit = null;
+        return false;
+    }
+
     private void EnsureKind(TimeAxisKind requiredKind)
     {
+        ValidateEnum(requiredKind, nameof(requiredKind));
+
         if (Kind != requiredKind)
         {
             throw new InvalidOperationException($"Axis kind is {Kind}; required {requiredKind}.");
+        }
+    }
+
+    private static void ValidateEnum<TEnum>(TEnum value, string paramName)
+        where TEnum : struct, Enum
+    {
+        if (!Enum.IsDefined(value))
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, "Unsupported enum value.");
         }
     }
 }

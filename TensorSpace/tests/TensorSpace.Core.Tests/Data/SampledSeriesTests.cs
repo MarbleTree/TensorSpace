@@ -26,14 +26,34 @@ public class SampledSeriesTests
     }
 
     [Fact]
-    public void Constructor_AllowsNonFinite_WhenPolicyAllows()
+    public void Constructor_AllowsMissingNaN_WhenMissingPolicyAllows()
+    {
+        double[] values = [1, double.NaN];
+        TimeAxis axis = TimeAxis.CreateUniform(2, 1, "sample");
+
+        SampledSeries series = new(values, axis, "unit", MissingValuePolicy.AllowMissing, InfiniteValuePolicy.RejectInfinity);
+
+        Assert.True(double.IsNaN(series[1]));
+    }
+
+    [Fact]
+    public void Constructor_RejectsInfinity_WhenInfinityPolicyRejects()
     {
         double[] values = [1, double.PositiveInfinity];
         TimeAxis axis = TimeAxis.CreateUniform(2, 1, "sample");
 
-        SampledSeries series = new(values, axis, "unit", MissingValuePolicy.AllowNonFinite);
+        Assert.Throws<ArgumentException>(() => new SampledSeries(values, axis, "unit", MissingValuePolicy.AllowMissing, InfiniteValuePolicy.RejectInfinity));
+    }
 
-        Assert.Equal(double.PositiveInfinity, series[1]);
+    [Fact]
+    public void Constructor_AllowsInfinity_WhenInfinityPolicyAllows()
+    {
+        double[] values = [1, double.NegativeInfinity];
+        TimeAxis axis = TimeAxis.CreateUniform(2, 1, "sample");
+
+        SampledSeries series = new(values, axis, "unit", MissingValuePolicy.RejectMissing, InfiniteValuePolicy.AllowInfinity);
+
+        Assert.Equal(double.NegativeInfinity, series[1]);
     }
 
     [Fact]
@@ -61,5 +81,15 @@ public class SampledSeriesTests
         TimeAxis axis = TimeAxis.CreateUniform(1, 1, "sample");
 
         Assert.Throws<ArgumentException>(() => new SampledSeries(values, axis, " "));
+    }
+
+    [Fact]
+    public void Constructor_RejectsInvalidEnumValues()
+    {
+        double[] values = [1];
+        TimeAxis axis = TimeAxis.CreateUniform(1, 1, "sample");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SampledSeries(values, axis, "unit", (MissingValuePolicy)999, InfiniteValuePolicy.RejectInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SampledSeries(values, axis, "unit", MissingValuePolicy.RejectMissing, (InfiniteValuePolicy)999));
     }
 }

@@ -2,16 +2,23 @@ using TensorSpace.Core.Data;
 
 namespace TensorSpace.Core.Tests.Fixtures;
 
+internal enum SyntheticFrequencyUnit
+{
+    CyclesPerSample = 0,
+    CyclesPerTimeUnit = 1,
+}
+
 internal static class SyntheticSignalGenerator
 {
     public static SampledSeries CreateCosine(
         int count,
         double amplitude,
-        double frequencyCyclesPerSample,
+        double frequency,
         double phase,
         double bias = 0,
         double sampleInterval = 1,
         string sampleIntervalUnit = "sample",
+        SyntheticFrequencyUnit frequencyUnit = SyntheticFrequencyUnit.CyclesPerSample,
         string valueUnit = "unit")
     {
         if (count <= 0)
@@ -24,9 +31,19 @@ internal static class SyntheticSignalGenerator
             throw new ArgumentOutOfRangeException(nameof(amplitude), amplitude, "Amplitude must be finite.");
         }
 
-        if (double.IsNaN(frequencyCyclesPerSample) || double.IsInfinity(frequencyCyclesPerSample))
+        if (!Enum.IsDefined(frequencyUnit))
         {
-            throw new ArgumentOutOfRangeException(nameof(frequencyCyclesPerSample), frequencyCyclesPerSample, "Frequency must be finite.");
+            throw new ArgumentOutOfRangeException(nameof(frequencyUnit), frequencyUnit, "Unsupported frequency unit.");
+        }
+
+        if (double.IsNaN(frequency) || double.IsInfinity(frequency))
+        {
+            throw new ArgumentOutOfRangeException(nameof(frequency), frequency, "Frequency must be finite.");
+        }
+
+        if (frequency < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frequency), frequency, "Frequency must be zero or greater.");
         }
 
         if (double.IsNaN(phase) || double.IsInfinity(phase))
@@ -39,6 +56,18 @@ internal static class SyntheticSignalGenerator
             throw new ArgumentOutOfRangeException(nameof(bias), bias, "Bias must be finite.");
         }
 
+        double frequencyCyclesPerSample = frequencyUnit switch
+        {
+            SyntheticFrequencyUnit.CyclesPerSample => frequency,
+            SyntheticFrequencyUnit.CyclesPerTimeUnit => frequency * sampleInterval,
+            _ => throw new ArgumentOutOfRangeException(nameof(frequencyUnit), frequencyUnit, "Unsupported frequency unit."),
+        };
+
+        if (frequencyCyclesPerSample > 0.5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frequency), frequency, "Frequency exceeds Nyquist boundary (0.5 cycles/sample).");
+        }
+
         double[] values = new double[count];
         for (int i = 0; i < count; i++)
         {
@@ -47,6 +76,6 @@ internal static class SyntheticSignalGenerator
         }
 
         TimeAxis axis = TimeAxis.CreateUniform(count, sampleInterval, sampleIntervalUnit);
-        return new SampledSeries(values, axis, valueUnit, MissingValuePolicy.RejectNonFinite);
+        return new SampledSeries(values, axis, valueUnit, MissingValuePolicy.RejectMissing, InfiniteValuePolicy.RejectInfinity);
     }
 }

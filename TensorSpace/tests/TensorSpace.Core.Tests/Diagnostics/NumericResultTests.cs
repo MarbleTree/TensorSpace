@@ -13,8 +13,13 @@ public class NumericResultTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(7, result.Value);
-        Assert.Null(result.ErrorCode);
+        Assert.Throws<InvalidOperationException>(() => _ = result.ErrorCode);
+        Assert.Throws<InvalidOperationException>(() => _ = result.ErrorMessage);
         Assert.Single(result.Warnings);
+
+        Assert.True(result.TryGetValue(out int value));
+        Assert.Equal(7, value);
+        Assert.False(result.TryGetError(out _, out _));
     }
 
     [Fact]
@@ -25,7 +30,11 @@ public class NumericResultTests
         Assert.False(result.IsSuccess);
         Assert.Equal("E001", result.ErrorCode);
         Assert.Equal("Invalid input", result.ErrorMessage);
-        Assert.Equal(0, result.Value);
+        Assert.Throws<InvalidOperationException>(() => _ = result.Value);
+        Assert.True(result.TryGetError(out string? code, out string? message));
+        Assert.Equal("E001", code);
+        Assert.Equal("Invalid input", message);
+        Assert.False(result.TryGetValue(out _));
     }
 
     [Fact]
