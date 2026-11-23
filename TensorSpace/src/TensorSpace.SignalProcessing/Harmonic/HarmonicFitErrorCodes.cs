@@ -13,4 +13,5 @@ public static class HarmonicFitErrorCodes
     public const string ResourceBudgetExceeded = "harmonic.resource_budget_exceeded";
     public const string TimeBudgetExceeded = "harmonic.time_budget_exceeded";
     public const string PhaseUndefinedWarning = "harmonic.phase_undefined";
+    public const string NoResidualDegreesOfFreedomWarning = "harmonic.no_residual_degrees_of_freedom";
 }

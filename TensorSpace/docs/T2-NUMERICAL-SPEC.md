@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Numerical Specification
 
-**Status:** T2.0 design approved; T2.1 and T2.2 are implemented. T2.2 is awaiting independent review; T2.3+ remain unimplemented.
+**Status:** T2.0 design approved; T2.1–T2.3 are implemented. T2.3 is stopped for independent review; T2.4+ remain unimplemented.
 
 ## 1. Input and frequency domain
 
@@ -50,9 +50,9 @@ T2.2 uses column-normalized design and maximum-absolute-observation scaling; a z
 
 ## 4. Reconstruction and residuals
 
-T2.3 adds reconstruction only for training samples on the original uniform axis using the model above. Preserve the input value unit and axis. Return immutable reconstructed and residual `SampledSeries`; residual convention is `r[i] = y[i] - y_hat[i]`. Return residual RMS `sqrt(sum(r[i]^2)/N)` using a scaled sum-of-squares algorithm. Report residual degrees of freedom `N-p`; a full-rank solution with zero degrees of freedom may succeed but must carry a `harmonic.no_residual_degrees_of_freedom` warning. T2.1/T2.2 return fit parameters/components and measured rank/condition diagnostics only; neither exposes placeholder reconstruction, residual, RMS, or degrees-of-freedom values.
+Reconstruction is evaluated only at training samples on the original uniform axis using the model above. Preserve the input value unit and axis. Return immutable reconstructed and residual `SampledSeries`; residual convention is `r[i] = y[i] - y_hat[i]`. Return residual RMS `sqrt(sum(r[i]^2)/N)` using a scaled sum-of-squares algorithm. Report residual degrees of freedom `N-p`; a full-rank solution with zero degrees of freedom may succeed but must carry a `harmonic.no_residual_degrees_of_freedom` warning. T2.1/T2.2 returned fit parameters/components and rank/condition diagnostics only; T2.3 adds the measured reconstruction, residual, RMS, and degrees-of-freedom values without placeholders.
 
-Every fitted coefficient, component amplitude, reconstruction, residual, and residual RMS must be finite. Nonrepresentable intermediate/final values fail with `harmonic.numerical_failure`; no clamp, fallback fit, or success-shaped nonfinite output is allowed. Evaluate each prediction as a scaled/compensated sum so large terms that cancel do not overflow an avoidable unscaled partial sum. Use compensated or pairwise accumulation where sums are needed and scaled norms for column norms, component amplitude, and residual RMS. Compute the phase-identifiability threshold without overflowing; if it exceeds the finite range, all phases are unavailable rather than publishing an infinite diagnostic threshold.
+Every fitted coefficient, component amplitude, reconstruction, residual, and residual RMS must be finite. Nonrepresentable intermediate/final values fail with `harmonic.numerical_failure`; no clamp, fallback fit, or success-shaped nonfinite output is allowed. Evaluate each prediction as a scaled/compensated sum so large terms that cancel do not overflow an avoidable unscaled partial sum. The intercept-only case additionally recomputes its scalar mean with compensated accumulation of the scaled observations, avoiding QR roundoff that can turn an exact zero mean at extreme magnitudes into an overflowing residual. Use compensated accumulation where sums are needed and scaled norms for column norms, component amplitude, and residual RMS. Compute the phase-identifiability threshold without overflowing; if it exceeds the finite range, all phases are unavailable rather than publishing an infinite diagnostic threshold.
 
 ## 5. Budgets, cancellation, and determinism
 
@@ -77,4 +77,5 @@ Options reject invalid frequency arrays and enum values with standard argument e
 - Aliasing is intrinsic to sampled data. T2 cannot infer source frequencies above Nyquist or validate analog anti-alias filtering.
 - Centering reduces intercept/trend correlation but cannot restore information lost to input quantization or strongly collinear harmonic columns.
 - Phase at negligible amplitude is not meaningful; phase is nullable and accompanied by a warning.
+- Scaled reconstruction accumulation avoids overflow from large terms and compensates summation error, but contributions too small to survive alignment to the largest term may be rounded away; no arbitrary-precision reconstruction is promised.
 - Fit/reconstruction concerns the original training samples only. It is not a forecast and makes no future-parameter persistence claim.

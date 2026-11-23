@@ -246,5 +246,25 @@
 - Synchronous Math.NET QR and SVD calls cannot be interrupted mid-call; elapsed-time and cancellation checks run around the calls and through surrounding loops. Resource estimates remain operation-owned estimates, not process-wide caps.
 - T2.3 reconstruction/residual metrics, bounded frequency refinement, model-order selection, forecasting, and T3 contracts remain out of scope. T2.2 is complete and stopped for independent review.
 
+## 2026-11-23 — T2.3 reconstruction and residual diagnostics
+- Extended immutable `HarmonicFitResult` with reconstructed and residual `SampledSeries`, residual RMS, and residual degrees of freedom. Both output series reuse the original immutable axis and value unit; residuals are `input - reconstruction`.
+- Added centered-model reconstruction using scaled terms and compensated accumulation, with finite-result checks for each prediction, residual, and scaled sum-of-squares RMS. Unrepresentable values return `harmonic.numerical_failure`; no clamping or substituted coefficients are used.
+- Added `harmonic.no_residual_degrees_of_freedom` as a success warning when `N == p`. Residual degrees of freedom are `N-p`; residual RMS uses denominator `N`, including exactly determined fits.
+- For intercept-only fits, compensated summation of the scaled observations replaces QR's scalar intercept to prevent roundoff from turning an exact zero mean at extreme magnitudes into a huge nonzero coefficient and overflowing residual. This preserves the same least-squares model and QR/SVD rank and conditioning validation; nonzero coefficient underflow still fails explicitly.
+- Added independent regressions for two tones plus trend, odd/even records, non-unit interval and axis/unit preservation, deterministic residual RMS, zero degrees of freedom, maximum finite residuals, reconstruction/residual overflow, subnormal coefficient recovery/underflow, and immutable outputs. Focused harmonic tests: 38 passed, 0 failed.
+
+### T2.3 validation
+- Full Release build: `dotnet build TensorSpace.slnx -c Release` ✅ (0 warnings, 0 errors; warnings are treated as errors).
+- Complete Release tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 147 passed
+  - Total: 181 passed, 0 failed, 0 skipped
+
+### T2.3 limitations and review status
+- Reconstruction is limited to the original training samples; no prediction/forecast API is added. RMS reports the population residual RMS `sqrt(sum(r^2)/N)`; degrees of freedom are reported separately as `N-p`.
+- Scaled compensated model accumulation avoids unscaled intermediate overflow, but contributions too small to survive alignment to the largest term may be rounded away. Arbitrary-precision summation is not provided.
+- Synchronous Math.NET QR/SVD calls remain uninterruptible mid-call; cancellation/time checks bracket those calls and run through sample and reconstruction work. Budget values remain conservative operation estimates, not process-wide caps.
+- T2.3 is complete and stopped for independent review. T2.4 candidate handoff/execution-limit work and all later milestones remain unstarted.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

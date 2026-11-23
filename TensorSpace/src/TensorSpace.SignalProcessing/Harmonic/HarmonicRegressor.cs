@@ -420,6 +420,144 @@ public sealed class HarmonicRegressor
             }
         }
 
+        if (parameterCount == 1)
+        {
+            double scaledSum = 0;
+            double scaledSumCorrection = 0;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                executionFailure = CheckExecution(context, stopwatch, "intercept-only mean refinement");
+                if (executionFailure is not null)
+                {
+                    return Fail(executionFailure);
+                }
+
+                double value = scaledObservations[i];
+                double next = scaledSum + value;
+                scaledSumCorrection += Math.Abs(scaledSum) >= Math.Abs(value)
+                    ? (scaledSum - next) + value
+                    : (value - next) + scaledSum;
+                scaledSum = next;
+            }
+
+            double scaledMean = (scaledSum + scaledSumCorrection) / sampleCount;
+            if (!TryScaleProductQuotient(maximumAbsoluteObservation, scaledMean, 1, out coefficients[0]))
+            {
+                return Failure(
+                    HarmonicFitErrorCodes.NumericalFailure,
+                    "The intercept-only mean cannot be represented as a finite nonzero double after rescaling.");
+            }
+        }
+
+        double[] reconstructedValues = new double[sampleCount];
+        double[] residualValues = new double[sampleCount];
+        ScaledTerm[] modelTerms = new ScaledTerm[parameterCount];
+        double residualScale = 0;
+        double residualSumSquares = 0;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            executionFailure = CheckExecution(context, stopwatch, "reconstruction and residual evaluation");
+            if (executionFailure is not null)
+            {
+                return Fail(executionFailure);
+            }
+
+            double centeredIndex = i - centerSampleIndex;
+            int termCount = 0;
+            int maximumTermExponent = int.MinValue;
+            if (!TryAddScaledTerm(coefficients[0], 1, modelTerms, ref termCount, ref maximumTermExponent))
+            {
+                return Failure(HarmonicFitErrorCodes.NumericalFailure, $"The intercept term at sample {i} could not be represented for stable accumulation.");
+            }
+
+            if (options.IncludeLinearTrend
+                && !TryAddScaledTerm(coefficients[1], centeredIndex, modelTerms, ref termCount, ref maximumTermExponent))
+            {
+                return Failure(HarmonicFitErrorCodes.NumericalFailure, $"The trend term at sample {i} could not be represented for stable accumulation.");
+            }
+
+            for (int frequencyIndex = 0; frequencyIndex < options.FrequenciesCyclesPerSample.Length; frequencyIndex++)
+            {
+                executionFailure = CheckExecution(context, stopwatch, "harmonic reconstruction");
+                if (executionFailure is not null)
+                {
+                    return Fail(executionFailure);
+                }
+
+                double angle = (2 * Math.PI * options.FrequenciesCyclesPerSample[frequencyIndex]) * centeredIndex;
+                if (!double.IsFinite(angle))
+                {
+                    return Failure(HarmonicFitErrorCodes.NumericalFailure, $"The reconstruction angle for frequency {frequencyIndex} at sample {i} is not finite.");
+                }
+
+                int cosineColumn = firstFrequencyColumn + (2 * frequencyIndex);
+                if (!TryAddScaledTerm(coefficients[cosineColumn], Math.Cos(angle), modelTerms, ref termCount, ref maximumTermExponent)
+                    || !TryAddScaledTerm(coefficients[cosineColumn + 1], Math.Sin(angle), modelTerms, ref termCount, ref maximumTermExponent))
+                {
+                    return Failure(HarmonicFitErrorCodes.NumericalFailure, $"A harmonic term for frequency {frequencyIndex} at sample {i} could not be represented for stable accumulation.");
+                }
+            }
+
+            if (!TrySumScaledTerms(modelTerms, termCount, maximumTermExponent, out double reconstructed)
+                || !double.IsFinite(reconstructed))
+            {
+                return Failure(HarmonicFitErrorCodes.NumericalFailure, $"The reconstructed value at sample {i} is not representable as a finite double.");
+            }
+
+            double residual = input[i] - reconstructed;
+            if (!double.IsFinite(residual))
+            {
+                return Failure(HarmonicFitErrorCodes.NumericalFailure, $"The residual at sample {i} is not representable as a finite double.");
+            }
+
+            reconstructedValues[i] = reconstructed;
+            residualValues[i] = residual;
+            double absoluteResidual = Math.Abs(residual);
+            if (absoluteResidual == 0)
+            {
+                continue;
+            }
+
+            if (residualScale < absoluteResidual)
+            {
+                double ratio = residualScale / absoluteResidual;
+                residualSumSquares = 1 + (residualSumSquares * ratio * ratio);
+                residualScale = absoluteResidual;
+            }
+            else
+            {
+                double ratio = absoluteResidual / residualScale;
+                residualSumSquares += ratio * ratio;
+            }
+        }
+
+        double residualRootMeanSquare = 0;
+        if (residualScale > 0
+            && !TryScaleProductQuotient(
+                residualScale,
+                Math.Sqrt(residualSumSquares / sampleCount),
+                1,
+                out residualRootMeanSquare))
+        {
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The residual root-mean-square cannot be represented as a finite double.");
+        }
+
+        executionFailure = CheckExecution(context, stopwatch, "reconstruction series construction");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        SampledSeries reconstructedSeries = new(reconstructedValues, input.Axis, input.ValueUnit);
+        executionFailure = CheckExecution(context, stopwatch, "residual series construction");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        SampledSeries residualSeries = new(residualValues, input.Axis, input.ValueUnit);
+        int residualDegreesOfFreedom = sampleCount - parameterCount;
+
         double phaseThreshold = ComputePhaseThreshold(
             context.AbsoluteTolerance,
             context.RelativeTolerance,
@@ -432,6 +570,13 @@ public sealed class HarmonicRegressor
             warnings.Add(new NumericWarning(
                 HarmonicFitErrorCodes.IllConditioned,
                 $"Numerical rank is {numericalRank} of {parameterCount}; {illConditioningMessage}"));
+        }
+
+        if (residualDegreesOfFreedom == 0)
+        {
+            warnings.Add(new NumericWarning(
+                HarmonicFitErrorCodes.NoResidualDegreesOfFreedomWarning,
+                "The fit uses all available sample degrees of freedom; residual diagnostics have no independent degrees of freedom."));
         }
 
         for (int frequencyIndex = 0; frequencyIndex < options.FrequenciesCyclesPerSample.Length; frequencyIndex++)
@@ -488,6 +633,10 @@ public sealed class HarmonicRegressor
             coefficients[0],
             options.IncludeLinearTrend ? coefficients[1] : null,
             components.ToImmutable(),
+            reconstructedSeries,
+            residualSeries,
+            residualRootMeanSquare,
+            residualDegreesOfFreedom,
             diagnostics);
 
         executionFailure = CheckExecution(context, stopwatch, "fit result construction");
@@ -507,6 +656,99 @@ public sealed class HarmonicRegressor
 
         double ratio = smaller / larger;
         return larger * Math.Sqrt(1 + (ratio * ratio));
+    }
+
+    private readonly record struct ScaledTerm(double Mantissa, int Exponent);
+
+    private static bool TryAddScaledTerm(
+        double firstFactor,
+        double secondFactor,
+        ScaledTerm[] terms,
+        ref int termCount,
+        ref int maximumExponent)
+    {
+        if (!double.IsFinite(firstFactor) || !double.IsFinite(secondFactor))
+        {
+            return false;
+        }
+
+        if (firstFactor == 0 || secondFactor == 0)
+        {
+            terms[termCount++] = default;
+            return true;
+        }
+
+        int firstExponent = Math.ILogB(Math.Abs(firstFactor));
+        int secondExponent = Math.ILogB(Math.Abs(secondFactor));
+        double firstMantissa = Math.ScaleB(Math.Abs(firstFactor), -firstExponent);
+        double secondMantissa = Math.ScaleB(Math.Abs(secondFactor), -secondExponent);
+        double mantissa = firstMantissa * secondMantissa;
+        int exponent = firstExponent + secondExponent;
+        if (mantissa >= 2)
+        {
+            mantissa *= 0.5;
+            exponent++;
+        }
+        else if (mantissa < 1)
+        {
+            mantissa *= 2;
+            exponent--;
+        }
+
+        mantissa = Math.CopySign(mantissa, firstFactor);
+        if (secondFactor < 0)
+        {
+            mantissa = -mantissa;
+        }
+
+        terms[termCount++] = new ScaledTerm(mantissa, exponent);
+        maximumExponent = Math.Max(maximumExponent, exponent);
+        return true;
+    }
+
+    private static bool TrySumScaledTerms(
+        ScaledTerm[] terms,
+        int termCount,
+        int maximumExponent,
+        out double result)
+    {
+        result = 0;
+        if (maximumExponent == int.MinValue)
+        {
+            return true;
+        }
+
+        double sum = 0;
+        double correction = 0;
+        for (int i = 0; i < termCount; i++)
+        {
+            ScaledTerm term = terms[i];
+            if (term.Mantissa == 0)
+            {
+                continue;
+            }
+
+            double normalizedTerm = Math.ScaleB(term.Mantissa, term.Exponent - maximumExponent);
+            double next = sum + normalizedTerm;
+            correction += Math.Abs(sum) >= Math.Abs(normalizedTerm)
+                ? (sum - next) + normalizedTerm
+                : (normalizedTerm - next) + sum;
+            sum = next;
+        }
+
+        double normalizedSum = sum + correction;
+        if (!double.IsFinite(normalizedSum))
+        {
+            return false;
+        }
+
+        if (normalizedSum == 0)
+        {
+            return true;
+        }
+
+        result = Math.ScaleB(normalizedSum, maximumExponent);
+        return double.IsFinite(result) && result != 0;
     }
 
     private static bool TryScaleProductQuotient(

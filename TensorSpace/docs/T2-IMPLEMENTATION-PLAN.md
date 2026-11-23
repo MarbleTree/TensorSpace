@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Implementation Plan
 
-**Status:** T2.0 approved. T2.1 and T2.2 implementations are complete; T2.2 is awaiting independent review. Do not begin T2.3 until approved.
+**Status:** T2.0 approved. T2.1–T2.3 implementations are complete; T2.3 is awaiting independent review. Do not begin T2.4 until approved.
 
 T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no project assembly or package by default. Reuse Math.NET Numerics 5.0.0 already present. T2 covers fixed-frequency harmonic fitting only; bounded frequency refinement requires a separately approved milestone. The implementation must follow the design in `T2-ARCHITECTURE.md` and `T2-NUMERICAL-SPEC.md`; a change to the API, rank policy, frequency convention, solver, or budget model requires review before coding.
 
@@ -22,11 +22,11 @@ T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no pr
 
 ## T2.3 — Reconstruction, residuals, and units
 
-**Work:** Compute in-sample reconstruction on the original axis, residual series, scaled residual RMS, centered intercept/trend, component amplitudes and center-referenced phases, residual degrees of freedom, and immutable diagnostics/descriptor.
+**Work:** Compute in-sample reconstruction on the original axis, residual series, scaled residual RMS, centered intercept/trend, component amplitudes and center-referenced phases, residual degrees of freedom, and immutable diagnostics/descriptor. Use scaled compensated summation for model contributions and a compensated scaled mean for the intercept-only edge case. Return stable numerical failures for unrepresentable outputs.
 
 **Independent acceptance:** Two-tone plus trend fixture with independently specified phases/amplitudes; odd/even phase-origin fixtures; non-unit sample interval/unit; reconstruction and residual checks; extreme residual RMS; zero degrees-of-freedom warning; phase-first-sample conversion reference.
 
-**Gate:** Fit result is internally consistent and all returned arrays preserve axis/unit and immutability.
+**Gate:** Fit result is internally consistent and all returned arrays preserve axis/unit and immutability. T2.3 passes its focused and complete-solution tests before the independent review gate.
 
 ## T2.4 — T1 candidate handoff and execution limits
 

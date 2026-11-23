@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Architecture
 
-**Status:** T2.0 design approved; T2.1 and T2.2 are implemented. T2.2 is stopped for independent review; later milestones remain gated.
+**Status:** T2.0 design approved; T2.1–T2.3 are implemented. T2.3 is stopped for independent review; later milestones remain gated.
 
 ## Goals and boundary
 
@@ -19,20 +19,20 @@ The fitter accepts only Core data, options, and `NumericContext`; it does not ac
 
 ## Proposed public contracts
 
-The contracts below were approved in T2.0; T2.1 and T2.2 implement their stated stages.
+The contracts below were approved in T2.0; T2.1–T2.3 implement their stated stages.
 
 | Contract | Responsibility |
 |---|---|
 | `HarmonicFitOptions` | Copies the ordered frequency list into `ImmutableArray<double>` and selects optional linear trend and the T2.2 ill-conditioning policy. Validates finite frequencies, the open interval `(0, 0.5)` cycles/sample, exact duplicates, and policy enum values. An empty frequency list is valid and means intercept-only or intercept-plus-trend fitting. |
-| `HarmonicRegressor.Fit(SampledSeries, HarmonicFitOptions, NumericContext)` | Performs validation, resource preflight, design construction, rank/conditioning analysis, QR least squares, and reconstruction. Returns `NumericResult<HarmonicFitResult>`. |
+| `HarmonicRegressor.Fit(SampledSeries, HarmonicFitOptions, NumericContext)` | Performs validation, resource preflight, design construction, rank/conditioning analysis, QR least squares, reconstruction, and residual evaluation. Returns `NumericResult<HarmonicFitResult>`. |
 | `FittedHarmonicComponent` | Immutable frequency in cycles/sample, cosine and sine coefficients, amplitude, and nullable phase. Phase is unavailable when amplitude is within the declared numerical phase threshold. |
-| `HarmonicFitResult` | Immutable options snapshot, centered intercept, optional slope per sample, component list in caller frequency order, input-axis metadata, and diagnostics. Reconstruction/residual series are added in T2.3 when those values are computed and validated. |
-| `HarmonicFitDiagnostics` | Immutable `AlgorithmDescriptor`, dimensions, center coordinate, T2.2 numerical rank, rank threshold, normalized-design condition number, policy, solver identity/version, and warnings. It does not contain T2.3 reconstruction, residual, or degrees-of-freedom placeholders. |
+| `HarmonicFitResult` | Immutable options snapshot, centered intercept, optional slope per sample, component list in caller frequency order, immutable reconstruction/residual series on the original axis, residual RMS, residual degrees of freedom, and diagnostics. |
+| `HarmonicFitDiagnostics` | Immutable `AlgorithmDescriptor`, dimensions, center coordinate, numerical rank, rank threshold, normalized-design condition number, policy, solver identity/version, and warnings. Reconstructed/residual series, RMS, and degrees of freedom are reported as measured result fields rather than diagnostic placeholders. |
 | `IllConditioningPolicy` | `Reject` (default) or `AllowWithWarning`; rank deficiency is always a failure. |
 
 Use the existing Core `NumericResult<T>`, `NumericContext`, `NumericBudget`, `NumericWarning`, `SampledSeries`, `TimeAxis`, and `AlgorithmDescriptor`. Results, option snapshots, and component collections are immutable. Invalid option values follow established constructor validation patterns; invalid input data and numerical failures are returned as explicit `NumericResult` failures.
 
-T2.1 was intentionally incremental: its diagnostics reported only measured metadata and fitted values. T2.2 now provides tolerance-based SVD rank and condition analysis; T2.3 reconstruction/residual metrics remain unimplemented. Rank classification is specific to the documented tolerance and normalized design, not an absolute mathematical-rank claim.
+T2.1 was intentionally incremental: its diagnostics reported only measured metadata and fitted values. T2.2 added tolerance-based SVD rank and condition analysis; T2.3 adds in-sample reconstruction and residual metrics. Rank classification is specific to the documented tolerance and normalized design, not an absolute mathematical-rank claim.
 
 T2.2 uses stable scaled Euclidean design-column norms and maximum-magnitude response scaling before QR, then exponent-scaled product/quotient arithmetic to recover coefficients. Math.NET `Matrix.Svd(computeVectors: false)` is applied to the normalized design and does not request singular vectors. The implementation determines singular-value extrema by scanning all returned values rather than relying on ordering. This guards against provider/version ordering differences.
 
@@ -82,3 +82,4 @@ The T1.4 plateau-representative filtering behavior, frequency-resolution metadat
 2. Rank deficiency always fails; condition numbers above `1/sqrt(machine epsilon)` fail by default and may be explicitly allowed with a warning.
 3. Dense Math.NET thin Householder QR solves the least-squares system; singular-value-only SVD supplies rank/condition diagnostics.
 4. The API remains in the existing SignalProcessing assembly and fits caller-provided original, unwindowed observations.
+5. Reconstruction evaluates the centered coefficient model at each original sample, accumulates scaled terms with compensation, and reports a failure if reconstructed/residual/RMS values are not finite. The intercept-only mean uses compensated accumulation of the scaled observations to avoid avoidable extreme-scale residual overflow.

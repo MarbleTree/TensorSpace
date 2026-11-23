@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Independent Test Plan
 
-**Status:** T2.0 test design approved. T2.1 and T2.2 test groups are implemented; later milestone test groups remain planned. See `migration-log.md` for executed results.
+**Status:** T2.0 test design approved. T2.1–T2.3 test groups are implemented; later milestone test groups remain planned. See `migration-log.md` for executed results.
 
 ## Test principles
 
@@ -20,6 +20,14 @@
 6. **Zero-amplitude component:** include a requested component absent from the signal. Verify finite zero/near-zero amplitude, null phase at the specified tolerance threshold, and a phase-undefined warning.
 7. **Noisy signal:** add deterministic, explicitly seeded/fixed noise to a known tone. Verify fit remains finite, the expected fixed frequency is used without refinement, and residual diagnostics match independent checks within declared bounds.
 8. **T1 candidate integration:** construct a T1 spectral candidate list, copy only `FrequencyCyclesPerSample` values into options, and fit the original unwindowed observations. Verify no FFT result/window type is required by the fitter contract and that a deliberately windowed input is not the documented fit input.
+
+## T2.3 reconstruction and residual tests
+
+- Verify independently specified single- and two-tone signals (including an optional centered trend) at odd/even lengths, original-axis/unit preservation, and residual convention `original - reconstructed`.
+- Verify residual RMS against a deterministic analytic noise fixture and a scaled-sum-of-squares edge case at the largest finite residual magnitude.
+- Verify zero/constant signals, exactly determined `N=p` warning, finite output arrays, and explicit reconstruction/residual overflow and coefficient-underflow failures.
+- Verify returned series are immutable and repeated fits return identical components, reconstruction, residual, and RMS.
+- Verify reconstruction work remains inside existing cancellation/time checks and budget preflight estimate; Math.NET QR/SVD remain synchronous and are not interruptible mid-call.
 
 ## T2.2 rank and conditioning classification tests
 

@@ -38,6 +38,15 @@ public class HarmonicRegressorTests
         Assert.Equal(IllConditioningPolicy.Reject, result.Diagnostics.IllConditioningPolicy);
         Assert.Equal("Math.NET Numerics Householder QR and singular-value-only SVD", result.Diagnostics.SolverName);
         Assert.Equal("5.0.0", result.Diagnostics.SolverVersion);
+        Assert.Equal(sampleCount, result.ReconstructedSeries.Count);
+        Assert.Equal(sampleCount, result.ResidualSeries.Count);
+        Assert.Equal(sampleCount - result.Diagnostics.ParameterCount, result.ResidualDegreesOfFreedom);
+        Assert.True(result.ResidualRootMeanSquare < 1e-13);
+        for (int i = 0; i < sampleCount; i++)
+        {
+            Assert.Equal(values[i], result.ReconstructedSeries[i], precision: 11);
+            Assert.Equal(values[i] - result.ReconstructedSeries[i], result.ResidualSeries[i]);
+        }
     }
 
     [Fact]
@@ -117,6 +126,10 @@ public class HarmonicRegressorTests
         Assert.Equal("seconds", result.Diagnostics.SampleIntervalUnit);
         Assert.Equal("cycles per sample", result.Diagnostics.FrequencyUnit);
         Assert.Equal(frequency, Assert.Single(result.Components).FrequencyCyclesPerSample);
+        Assert.Same(input.Axis, result.ReconstructedSeries.Axis);
+        Assert.Same(input.Axis, result.ResidualSeries.Axis);
+        Assert.Equal(input.ValueUnit, result.ReconstructedSeries.ValueUnit);
+        Assert.Equal(input.ValueUnit, result.ResidualSeries.ValueUnit);
     }
 
     [Fact]
@@ -180,6 +193,10 @@ public class HarmonicRegressorTests
         Assert.True(component.Amplitude <= 1e-10);
         Assert.Null(component.PhaseRadians);
         Assert.Contains(result.Warnings, warning => warning.Code == HarmonicFitErrorCodes.PhaseUndefinedWarning);
+        Assert.True(result.Value.ResidualRootMeanSquare < 1e-14);
+        Assert.Equal(sampleCount - result.Value.Diagnostics.ParameterCount, result.Value.ResidualDegreesOfFreedom);
+        Assert.All(result.Value.ReconstructedSeries.Values, value => Assert.Equal(2.5, value, precision: 14));
+        Assert.All(result.Value.ResidualSeries.Values, value => Assert.Equal(0, value, precision: 14));
     }
 
     [Fact]
@@ -457,6 +474,197 @@ public class HarmonicRegressorTests
 
         AssertFailure(result, HarmonicFitErrorCodes.NumericalFailure);
         Assert.Contains("coefficient", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Fit_ReconstructsTwoTonesAndCenteredTrend()
+    {
+        const int sampleCount = 256;
+        const double intercept = 0.8;
+        const double slope = -0.003;
+        const double firstPhase = 0.27;
+        const double secondPhase = -0.46;
+        double center = (sampleCount - 1) / 2d;
+        double[] values = Enumerable.Range(0, sampleCount)
+            .Select(index =>
+            {
+                double coordinate = index - center;
+                return intercept
+                    + (slope * coordinate)
+                    + (1.75 * Math.Cos((2 * Math.PI * 7 / sampleCount * coordinate) + firstPhase))
+                    + (0.65 * Math.Cos((2 * Math.PI * 29 / sampleCount * coordinate) + secondPhase));
+            })
+            .ToArray();
+        SampledSeries input = SeriesFactory.CreateUniformSeries(values, sampleInterval: 0.25, sampleIntervalUnit: "seconds");
+        double[] frequencies = [29d / sampleCount, 7d / sampleCount];
+
+        NumericResult<HarmonicFitResult> fit = _regressor.Fit(
+            input,
+            new HarmonicFitOptions(frequencies, includeLinearTrend: true),
+            new NumericContext());
+
+        Assert.True(fit.IsSuccess);
+        HarmonicFitResult result = fit.Value;
+        Assert.Equal(intercept, result.InterceptAtCenter, precision: 11);
+        Assert.Equal(slope, result.LinearTrendSlopePerSample!.Value, precision: 12);
+        Assert.Equal(0.65, result.Components[0].Amplitude, precision: 10);
+        Assert.Equal(secondPhase, result.Components[0].PhaseRadians!.Value, precision: 10);
+        Assert.Equal(1.75, result.Components[1].Amplitude, precision: 10);
+        Assert.Equal(firstPhase, result.Components[1].PhaseRadians!.Value, precision: 10);
+        Assert.Equal(sampleCount - result.Diagnostics.ParameterCount, result.ResidualDegreesOfFreedom);
+        Assert.True(result.ResidualRootMeanSquare < 1e-12);
+        Assert.Same(input.Axis, result.ReconstructedSeries.Axis);
+        Assert.Same(input.Axis, result.ResidualSeries.Axis);
+        Assert.Equal(input.ValueUnit, result.ReconstructedSeries.ValueUnit);
+        Assert.Equal(input.ValueUnit, result.ResidualSeries.ValueUnit);
+        for (int i = 0; i < sampleCount; i++)
+        {
+            Assert.Equal(values[i], result.ReconstructedSeries[i], precision: 10);
+            Assert.Equal(values[i] - result.ReconstructedSeries[i], result.ResidualSeries[i]);
+        }
+    }
+
+    [Theory]
+    [InlineData(127)]
+    [InlineData(128)]
+    public void Fit_ReconstructsOddAndEvenRecordsAtOriginalCoordinates(int sampleCount)
+    {
+        double frequency = 7d / sampleCount;
+        double[] values = CreateTone(sampleCount, frequency, 1.2, -0.39, 0.45);
+        HarmonicFitResult result = Fit(values, [frequency]).Value;
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            Assert.Equal(values[i], result.ReconstructedSeries[i], precision: 11);
+        }
+
+        Assert.True(result.ResidualRootMeanSquare < 1e-12);
+    }
+
+    [Fact]
+    public void Fit_ComputesIndependentResidualRmsForDeterministicNyquistNoise()
+    {
+        const int sampleCount = 16;
+        const double noiseAmplitude = 0.125;
+        double frequency = 3d / sampleCount;
+        double[] values = Enumerable.Range(0, sampleCount)
+            .Select(index =>
+            {
+                double coordinate = index - ((sampleCount - 1) / 2d);
+                return 1.5 + (2.25 * Math.Cos((2 * Math.PI * frequency * coordinate) + 0.23))
+                    + (noiseAmplitude * (index % 2 == 0 ? 1 : -1));
+            })
+            .ToArray();
+        SampledSeries input = SeriesFactory.CreateUniformSeries(values);
+        HarmonicFitOptions options = new([frequency]);
+
+        NumericResult<HarmonicFitResult> first = _regressor.Fit(input, options, new NumericContext());
+        NumericResult<HarmonicFitResult> second = _regressor.Fit(input, options, new NumericContext());
+
+        Assert.True(first.IsSuccess);
+        Assert.True(second.IsSuccess);
+        Assert.Equal(noiseAmplitude, first.Value.ResidualRootMeanSquare, precision: 12);
+        Assert.Equal(first.Value.ResidualRootMeanSquare, second.Value.ResidualRootMeanSquare);
+        Assert.Equal(first.Value.ReconstructedSeries.Values, second.Value.ReconstructedSeries.Values);
+        Assert.Equal(first.Value.ResidualSeries.Values, second.Value.ResidualSeries.Values);
+    }
+
+    [Fact]
+    public void Fit_ReportsNoResidualDegreesOfFreedomWhenSystemIsExactlyDetermined()
+    {
+        const int sampleCount = 5;
+        double[] values = CreateTone(sampleCount, 1d / sampleCount, 1.25, 0.2, 0.5)
+            .Zip(CreateTone(sampleCount, 2d / sampleCount, 0.75, -0.4, 0), static (a, b) => a + b)
+            .ToArray();
+        HarmonicFitOptions options = new([1d / sampleCount, 2d / sampleCount]);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(
+            SeriesFactory.CreateUniformSeries(values), options, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value.ResidualDegreesOfFreedom);
+        Assert.Contains(result.Warnings, warning => warning.Code == HarmonicFitErrorCodes.NoResidualDegreesOfFreedomWarning);
+        Assert.Contains(result.Value.Diagnostics.Warnings, warning => warning.Code == HarmonicFitErrorCodes.NoResidualDegreesOfFreedomWarning);
+    }
+
+    [Fact]
+    public void Fit_UsesScaledRmsForLargestRepresentableResiduals()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([double.MaxValue, -double.MaxValue]);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(input, new HarmonicFitOptions([]), new NumericContext());
+
+        Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorMessage);
+        Assert.Equal(double.MaxValue, result.Value.ResidualRootMeanSquare);
+        Assert.Equal(double.MaxValue, result.Value.ResidualSeries[0]);
+        Assert.Equal(-double.MaxValue, result.Value.ResidualSeries[1]);
+        Assert.All(result.Value.ReconstructedSeries.Values, value => Assert.Equal(0, value));
+    }
+
+    [Fact]
+    public void Fit_FailsExplicitlyWhenReconstructionOverflows()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries(
+            [double.MaxValue, double.MaxValue, -double.MaxValue, double.MaxValue]);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(
+            input,
+            new HarmonicFitOptions([0.25]),
+            new NumericContext());
+
+        AssertFailure(result, HarmonicFitErrorCodes.NumericalFailure);
+        Assert.Contains("reconstructed value", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Fit_FailsExplicitlyWhenResidualOverflows()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries(
+            [double.MaxValue, -double.MaxValue, -double.MaxValue]);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(input, new HarmonicFitOptions([]), new NumericContext());
+
+        AssertFailure(result, HarmonicFitErrorCodes.NumericalFailure);
+        Assert.Contains("residual at sample", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Fit_RecoversSubnormalCoefficientWithoutLosingIt()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([double.Epsilon, double.Epsilon]);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(input, new HarmonicFitOptions([]), new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(double.Epsilon, result.Value.InterceptAtCenter);
+        Assert.Equal(double.Epsilon, result.Value.ReconstructedSeries[0]);
+        Assert.Equal(0, result.Value.ResidualRootMeanSquare);
+    }
+
+    [Fact]
+    public void Fit_FailsWhenNonzeroCoefficientUnderflowsDuringRecovery()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([double.Epsilon, 0, 0, 0]);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(input, new HarmonicFitOptions([]), new NumericContext());
+
+        Assert.False(result.IsSuccess, result.IsSuccess ? $"Recovered coefficient: {result.Value.InterceptAtCenter:R}" : result.ErrorMessage);
+        Assert.Equal(HarmonicFitErrorCodes.NumericalFailure, result.ErrorCode);
+        Assert.Contains("coefficient", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Fit_ReturnsImmutableReconstructionAndResidualSeries()
+    {
+        double[] source = CreateTone(64, 7d / 64, 1.5, 0.2, 0.1);
+        double[] original = (double[])source.Clone();
+        SampledSeries input = SeriesFactory.CreateUniformSeries(source);
+        HarmonicFitResult result = _regressor.Fit(input, new HarmonicFitOptions([7d / 64]), new NumericContext()).Value;
+
+        Assert.Equal(original, input.Values);
+        Assert.Throws<NotSupportedException>(() => ((IList<double>)result.ReconstructedSeries.Values)[0] = 100);
+        Assert.Throws<NotSupportedException>(() => ((IList<double>)result.ResidualSeries.Values)[0] = 100);
+        Assert.Equal(original, input.Values);
     }
 
     private NumericResult<HarmonicFitResult> Fit(
