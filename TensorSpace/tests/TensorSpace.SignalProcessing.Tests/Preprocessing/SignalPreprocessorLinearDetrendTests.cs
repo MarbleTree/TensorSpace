@@ -40,6 +40,19 @@ public class SignalPreprocessorLinearDetrendTests
     }
 
     [Fact]
+    public void DetrendLinear_TwoSamplesFitExactly()
+    {
+        var input = SeriesFactory.CreateUniformSeries([1, 3]);
+
+        var result = _preprocessor.DetrendLinear(input, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value.Intercept, precision: 14);
+        Assert.Equal(2, result.Value.Slope, precision: 14);
+        Assert.Equal(0, result.Value.ResidualRootMeanSquare, precision: 14);
+    }
+
+    [Fact]
     public void DetrendLinear_SingleSampleHasExplicitBehavior()
     {
         var input = SeriesFactory.CreateUniformSeries([9.25]);
@@ -73,6 +86,33 @@ public class SignalPreprocessorLinearDetrendTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(PreprocessingErrorCodes.InvalidAxisKind, result.ErrorCode);
+    }
+
+    [Fact]
+    public void DetrendLinear_RecoversExtremeRepresentableTrendWithoutOverflow()
+    {
+        var input = SeriesFactory.CreateUniformSeries([-8e307, -4e307, 0, 4e307, 8e307]);
+
+        var result = _preprocessor.DetrendLinear(input, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.True(Math.Abs((result.Value.Intercept - (-8e307)) / 8e307) < 1e-14);
+        Assert.True(Math.Abs((result.Value.Slope - 4e307) / 4e307) < 1e-14);
+        Assert.True(double.IsFinite(result.Value.ResidualRootMeanSquare));
+        Assert.All(result.Value.ResidualSeries.Values, value => Assert.True(double.IsFinite(value)));
+    }
+
+    [Fact]
+    public void DetrendLinear_EnforcesIterationBudgetBoundary()
+    {
+        var input = SeriesFactory.CreateUniformSeries([1, 3]);
+        NumericContext exactBudget = new(budget: new NumericBudget(maxIterations: 12, maxMemoryMegabytes: 32, maxWallClockTime: null));
+        NumericContext insufficientBudget = new(budget: new NumericBudget(maxIterations: 11, maxMemoryMegabytes: 32, maxWallClockTime: null));
+
+        Assert.True(_preprocessor.DetrendLinear(input, exactBudget).IsSuccess);
+        var rejected = _preprocessor.DetrendLinear(input, insufficientBudget);
+        Assert.False(rejected.IsSuccess);
+        Assert.Equal(PreprocessingErrorCodes.ResourceBudgetExceeded, rejected.ErrorCode);
     }
 
     [Fact]

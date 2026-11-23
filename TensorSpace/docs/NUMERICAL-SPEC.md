@@ -31,6 +31,16 @@ For fixed `f_k`, estimate linear coefficients by least squares with QR/SVD, **no
 - Missing observations (`NaN`) and infinite values are distinct input categories and are governed by separate explicit policies.
 - Irregular timestamped axes must not be silently interpreted as uniform sample spacing; consumers must use explicit accessors/policies.
 
+## T1.1 preprocessing numerical contract
+- Mean removal scales finite inputs by their maximum absolute value before compensated summation, then rescales the mean. This avoids overflow in the sum when the mathematical mean is representable.
+- Linear detrending scales values and uses centered sample coordinates for the least-squares fit. The reported intercept/slope and residuals are checked for finiteness; a non-representable computed result is an explicit `NumericResult<T>` failure (`preprocessing.numerical_failure`).
+- Residual RMS uses a scaled sum-of-squares calculation, avoiding direct squaring of large residuals.
+- Floating-point precision remains bounded by the information present in the input doubles. Trends smaller than the input values' representable spacing cannot be recovered; cancellation can leave small residuals for mathematically exact lines.
+- `NumericBudget.MaxIterations` is an upper bound on sample visits for one operation. Preprocessing preflights a conservative pass count: 5 samples-count passes for mean removal and 6 for linear detrending, including validation and RMS. Exceeding the bound returns `preprocessing.resource_budget_exceeded`.
+- `MaxMemoryMegabytes` bounds an estimate of additional output storage (temporary residual array plus immutable result copy and fixed overhead); it does not include the input series, CLR/runtime overhead, or unrelated process allocations. The estimate is conservative for the current result construction, not a process-wide memory limit.
+- `MaxWallClockTime` is checked at processing-phase and sample-loop boundaries. It cannot interrupt a single managed allocation, garbage collection, or other runtime operation in progress; exceeded limits return `preprocessing.time_budget_exceeded` when control returns to a check.
+- Cancellation is checked during each significant sample-processing pass and before final result publication.
+
 ## Synthetic reference suite
 Single cosine (known phase/amplitude), multiple separated frequencies, nearby frequencies, linear trend + harmonics, zero signal, pure noise, high noise, irregular/missing samples, short windows, drifted frequency, abrupt regime change. Evaluate reconstruction and parameter error with predeclared tolerances appropriate to signal-to-noise and identifiability; do not set one arbitrary tolerance for all cases.
 

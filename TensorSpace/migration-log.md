@@ -57,5 +57,30 @@
 ### T1.1 status
 - Completed T1.1 only. Did not start T1.2 window functions.
 
+## 2026-11-23 — T1.1 numerical hardening
+- Replaced direct Kahan summation of unscaled values with maximum-magnitude scaling and compensated summation; the mean is then rescaled. This avoids overflow in intermediate sums when the mean is representable.
+- Replaced direct residual squaring with scaled, compensated sum-of-squares RMS calculation.
+- Rescaled the centered-coordinate linear fit and residual calculation to avoid overflow in covariance and intermediate trend subtraction; intercept, slope, residual, and RMS outputs are checked for finiteness.
+- Added `preprocessing.numerical_failure` and `preprocessing.time_budget_exceeded` error codes. Unrepresentable derived values fail explicitly rather than producing a successful non-finite result.
+- `MaxIterations` is now defined as an upper bound on scalar sample visits per operation; preprocessing conservatively preflights 5*N for mean removal and 6*N for linear detrending.
+- `MaxMemoryMegabytes` is enforced against estimated additional output storage (residual temporary + immutable copy + fixed overhead). `MaxWallClockTime` is checked at sample and phase boundaries. Documented that managed allocations/runtime overhead cannot be interrupted or measured as a process-wide hard cap.
+- Cancellation is checked throughout validation, fitting, residual generation, RMS evaluation, and before returning results.
+- Added regressions for `double.MaxValue` mean/RMS cases, unrepresentable residual failure, extreme linear trends, one/two-sample behavior, and iteration/memory/time budget boundaries.
+
+### T1.1 hardening validation
+- Build: `dotnet build TensorSpace.slnx` ✅ (warnings treated as errors)
+- Complete tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 22 passed
+  - Total: 56 passed, 0 failed, 0 skipped
+
+### Numerical limitations
+- Input-double quantization limits recovery of trends smaller than the representable spacing at the signal's magnitude; centered/scaled fitting cannot restore information absent from input samples.
+- Derived intercepts or residuals outside the finite `double` range return `preprocessing.numerical_failure` rather than being clipped.
+- Memory budgeting is an estimate of operation-owned output buffers, not a hard process memory limit; time budgets are observed at loop/phase boundaries and cannot preempt a single allocation/runtime operation.
+
+### Review status
+- T1.1 numerical hardening complete; stopped before T1.2.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

@@ -1,4 +1,5 @@
 using TensorSpace.Core.Data;
+using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
 using TensorSpace.SignalProcessing.Preprocessing;
 using TensorSpace.SignalProcessing.Tests.Fixtures;
@@ -81,15 +82,70 @@ public class SignalPreprocessorMeanRemovalTests
     }
 
     [Fact]
-    public void RemoveMean_HonorsBudgetLimits()
+    public void RemoveMean_HandlesRepresentableExtremeMeanWithoutOverflow()
     {
-        SampledSeries input = SeriesFactory.CreateUniformSeries([1, 2, 3]);
-        NumericContext context = new(budget: new NumericBudget(maxIterations: 2, maxMemoryMegabytes: 32, maxWallClockTime: TimeSpan.FromSeconds(1)));
+        SampledSeries input = SeriesFactory.CreateUniformSeries([double.MaxValue, double.MaxValue]);
 
-        var result = _preprocessor.RemoveMean(input, context);
+        var result = _preprocessor.RemoveMean(input, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(double.MaxValue, result.Value.Mean);
+        Assert.Equal(0, result.Value.ResidualRootMeanSquare);
+        Assert.All(result.Value.ResidualSeries.Values, value => Assert.True(double.IsFinite(value)));
+    }
+
+    [Fact]
+    public void RemoveMean_UsesScaledRmsForExtremeResiduals()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([double.MaxValue, -double.MaxValue]);
+
+        var result = _preprocessor.RemoveMean(input, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value.Mean);
+        Assert.Equal(double.MaxValue, result.Value.ResidualRootMeanSquare);
+    }
+
+    [Fact]
+    public void RemoveMean_FailsWhenResidualCannotBeRepresented()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([double.MaxValue, double.MaxValue, -double.MaxValue]);
+
+        var result = _preprocessor.RemoveMean(input, new NumericContext());
 
         Assert.False(result.IsSuccess);
-        Assert.Equal(PreprocessingErrorCodes.ResourceBudgetExceeded, result.ErrorCode);
+        Assert.Equal(PreprocessingErrorCodes.NumericalFailure, result.ErrorCode);
+    }
+
+    [Fact]
+    public void RemoveMean_EnforcesIterationBudgetAtOperationBoundary()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([1, 2]);
+        NumericContext exactBudget = new(budget: new NumericBudget(maxIterations: 10, maxMemoryMegabytes: 32, maxWallClockTime: TimeSpan.FromSeconds(1)));
+        NumericContext insufficientBudget = new(budget: new NumericBudget(maxIterations: 9, maxMemoryMegabytes: 32, maxWallClockTime: TimeSpan.FromSeconds(1)));
+
+        Assert.True(_preprocessor.RemoveMean(input, exactBudget).IsSuccess);
+        NumericResult<MeanRemovalResult> rejected = _preprocessor.RemoveMean(input, insufficientBudget);
+        Assert.False(rejected.IsSuccess);
+        Assert.Equal(PreprocessingErrorCodes.ResourceBudgetExceeded, rejected.ErrorCode);
+    }
+
+    [Fact]
+    public void RemoveMean_EnforcesMemoryAndTimeBudgets()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([1, 2, 3]);
+        NumericContext memoryBudget = new(budget: new NumericBudget(maxIterations: 500_000, maxMemoryMegabytes: 1, maxWallClockTime: null));
+        NumericContext timeBudget = new(budget: new NumericBudget(maxIterations: 100, maxMemoryMegabytes: 32, maxWallClockTime: TimeSpan.FromTicks(1)));
+
+        NumericResult<MeanRemovalResult> timeRejected = _preprocessor.RemoveMean(input, timeBudget);
+        Assert.False(timeRejected.IsSuccess);
+        Assert.Equal(PreprocessingErrorCodes.TimeBudgetExceeded, timeRejected.ErrorCode);
+
+        double[] largeValues = new double[70_000];
+        SampledSeries largeInput = SeriesFactory.CreateUniformSeries(largeValues);
+        NumericResult<MeanRemovalResult> memoryRejected = _preprocessor.RemoveMean(largeInput, memoryBudget);
+        Assert.False(memoryRejected.IsSuccess);
+        Assert.Equal(PreprocessingErrorCodes.ResourceBudgetExceeded, memoryRejected.ErrorCode);
     }
 
     [Fact]
