@@ -328,12 +328,10 @@ public class HarmonicRegressorTests
             + (14L * sampleCount);
         double[] values = CreateTone(sampleCount, 7d / sampleCount, 1.2, 0.13, 0.2);
         SampledSeries input = SeriesFactory.CreateUniformSeries(values);
-        HarmonicRegressor preflightVerifier = new(
-            phase => phase == "SVD dispatch" ? TimeSpan.FromTicks(2) : TimeSpan.Zero);
         NumericContext exactBudgetContext = new(
-            budget: new NumericBudget((int)estimatedWork, requiredMiB, TimeSpan.FromTicks(1)));
+            budget: new NumericBudget((int)estimatedWork, requiredMiB, TimeSpan.FromMinutes(2)));
 
-        NumericResult<HarmonicFitResult> atBoundary = preflightVerifier.Fit(
+        NumericResult<HarmonicFitResult> atBoundary = _regressor.Fit(
             input,
             new HarmonicFitOptions([7d / sampleCount]),
             exactBudgetContext);
@@ -342,8 +340,8 @@ public class HarmonicRegressorTests
             new HarmonicFitOptions([7d / sampleCount]),
             new NumericContext(budget: new NumericBudget((int)estimatedWork, requiredMiB - 1, null)));
 
-        AssertFailure(atBoundary, HarmonicFitErrorCodes.TimeBudgetExceeded);
-        Assert.Contains("SVD dispatch", atBoundary.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(atBoundary.IsSuccess, atBoundary.IsSuccess ? string.Empty : $"{atBoundary.ErrorCode}: {atBoundary.ErrorMessage}");
+        Assert.Equal(1.2, Assert.Single(atBoundary.Value.Components).Amplitude, precision: 10);
         AssertFailure(belowBoundary, HarmonicFitErrorCodes.ResourceBudgetExceeded);
         Assert.Contains("memory v2", belowBoundary.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
@@ -696,6 +694,50 @@ public class HarmonicRegressorTests
         Assert.Equal(first.Value.ResidualRootMeanSquare, second.Value.ResidualRootMeanSquare);
         Assert.Equal(first.Value.ReconstructedSeries.Values, second.Value.ReconstructedSeries.Values);
         Assert.Equal(first.Value.ResidualSeries.Values, second.Value.ResidualSeries.Values);
+    }
+
+    [Fact]
+    public void Fit_RecoversWeakComponentAndIndependentResidualRmsInDeterministicNoise()
+    {
+        const int sampleCount = 512;
+        const double strongAmplitude = 2.75;
+        const double strongPhase = 0.33;
+        const double weakAmplitude = 0.015;
+        const double weakPhase = -0.71;
+        const double firstNoiseAmplitude = 0.003;
+        const double secondNoiseAmplitude = 0.002;
+        double strongFrequency = 17d / sampleCount;
+        double weakFrequency = 61d / sampleCount;
+        double firstNoiseFrequency = 103d / sampleCount;
+        double secondNoiseFrequency = 127d / sampleCount;
+        double[] values = Enumerable.Range(0, sampleCount)
+            .Select(index =>
+            {
+                double coordinate = index - ((sampleCount - 1) / 2d);
+                return 0.4
+                    + (strongAmplitude * Math.Cos((2 * Math.PI * strongFrequency * coordinate) + strongPhase))
+                    + (weakAmplitude * Math.Cos((2 * Math.PI * weakFrequency * coordinate) + weakPhase))
+                    + (firstNoiseAmplitude * Math.Cos(2 * Math.PI * firstNoiseFrequency * coordinate))
+                    + (secondNoiseAmplitude * Math.Sin(2 * Math.PI * secondNoiseFrequency * coordinate));
+            })
+            .ToArray();
+        HarmonicFitOptions options = new([weakFrequency, strongFrequency]);
+
+        NumericResult<HarmonicFitResult> fit = _regressor.Fit(
+            SeriesFactory.CreateUniformSeries(values), options, new NumericContext());
+
+        Assert.True(fit.IsSuccess, fit.IsSuccess ? string.Empty : $"{fit.ErrorCode}: {fit.ErrorMessage}");
+        Assert.Equal(weakFrequency, fit.Value.Components[0].FrequencyCyclesPerSample);
+        Assert.Equal(weakAmplitude, fit.Value.Components[0].Amplitude, precision: 10);
+        Assert.Equal(weakPhase, fit.Value.Components[0].PhaseRadians!.Value, precision: 10);
+        Assert.Equal(strongAmplitude, fit.Value.Components[1].Amplitude, precision: 12);
+        Assert.Equal(strongPhase, fit.Value.Components[1].PhaseRadians!.Value, precision: 12);
+        Assert.Equal(0.4, fit.Value.InterceptAtCenter, precision: 12);
+        Assert.Equal(
+            Math.Sqrt((firstNoiseAmplitude * firstNoiseAmplitude + secondNoiseAmplitude * secondNoiseAmplitude) / 2),
+            fit.Value.ResidualRootMeanSquare,
+            precision: 12);
+        Assert.All(fit.Value.ReconstructedSeries.Values.Concat(fit.Value.ResidualSeries.Values), static value => Assert.True(double.IsFinite(value)));
     }
 
     [Fact]

@@ -102,6 +102,44 @@ public sealed class HarmonicCandidateIntegrationTests
     }
 
     [Fact]
+    public void Handoff_KeepsOffBinCandidateFixedWithoutFrequencyRefinement()
+    {
+        const int sampleCount = 128;
+        const int lowerBin = 13;
+        const double fractionalBinOffset = 0.25;
+        const double amplitude = 1.75;
+        const double phase = -0.31;
+        double trueFrequency = (lowerBin + fractionalBinOffset) / sampleCount;
+        SampledSeries original = CreateCenteredTone(sampleCount, trueFrequency, amplitude, phase, 0.4);
+        NumericContext context = new();
+        SpectrumResult spectrum = _spectralEstimator.Estimate(
+            original,
+            WindowFunction.Create(sampleCount, WindowType.Rectangular, WindowConvention.Periodic),
+            context).Value;
+        PeakDetectionResult candidates = _peakDetector.DetectPeaks(
+            spectrum,
+            new PeakDetectionOptions(maximumCandidateCount: 1),
+            context).Value;
+        SpectralPeak candidate = Assert.Single(candidates.Peaks);
+
+        HarmonicFitResult candidateFit = _harmonicRegressor.Fit(
+            original,
+            new HarmonicFitOptions([candidate.FrequencyCyclesPerSample]),
+            context).Value;
+        HarmonicFitResult trueFrequencyFit = _harmonicRegressor.Fit(
+            original,
+            new HarmonicFitOptions([trueFrequency]),
+            context).Value;
+
+        Assert.Equal(lowerBin, candidate.BinIndex);
+        Assert.Equal((double)candidate.BinIndex / sampleCount, candidateFit.Components[0].FrequencyCyclesPerSample);
+        Assert.NotEqual(trueFrequency, candidateFit.Components[0].FrequencyCyclesPerSample);
+        Assert.Equal(amplitude, trueFrequencyFit.Components[0].Amplitude, precision: 11);
+        Assert.Equal(phase, trueFrequencyFit.Components[0].PhaseRadians!.Value, precision: 11);
+        Assert.True(candidateFit.ResidualRootMeanSquare > trueFrequencyFit.ResidualRootMeanSquare + 0.01);
+    }
+
+    [Fact]
     public void Handoff_RejectsDcAndNyquistCandidatesAsHarmonicFrequencies()
     {
         const int sampleCount = 32;

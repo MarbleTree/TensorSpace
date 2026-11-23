@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Independent Test Plan
 
-**Status:** T2.0 test design approved. T2.1–T2.4 test groups are implemented; T2.5 tests remain planned. See `migration-log.md` for executed results.
+**Status:** T2.0 test design approved. T2.1–T2.5 test groups are implemented; see `migration-log.md` for executed results and platform coverage.
 
 ## Test principles
 
@@ -20,6 +20,8 @@
 6. **Zero-amplitude component:** include a requested component absent from the signal. Verify finite zero/near-zero amplitude, null phase at the specified tolerance threshold, and a phase-undefined warning.
 7. **Noisy signal:** add deterministic, explicitly seeded/fixed noise to a known tone. Verify fit remains finite, the expected fixed frequency is used without refinement, and residual diagnostics match independent checks within declared bounds.
 8. **T1 candidate integration:** construct a T1 spectral candidate list, copy only `FrequencyCyclesPerSample` values into options, and fit the original unwindowed observations. Verify no FFT result/window type is required by the fitter contract and that a deliberately windowed input is not the documented fit input.
+9. **Off-bin candidate distinction:** synthesize a tone at a known fractional FFT-bin frequency. Verify T1 reports a bin frequency, handoff keeps that exact fixed frequency without refinement, and a separate fit using the independently known frequency recovers the analytic amplitude/phase more closely.
+10. **Weak component and deterministic noise:** use orthogonal, unmodeled bin-centered noise terms with independently known RMS alongside a weak component and a much stronger tone. Verify both coefficients and the residual RMS without using the fitter to compute expected values.
 
 ## T2.3 reconstruction and residual tests
 
@@ -33,7 +35,7 @@
 
 - Discover single- and two-tone candidates with T1; copy only `FrequencyCyclesPerSample` into `HarmonicFitOptions`. Include a windowed discovery record but fit the original unwindowed series, and verify the windowed series would yield different fit amplitudes.
 - Verify deterministic fitted components, reconstruction, and residuals after handoff. Reject discovered DC/Nyquist frequencies as fit candidates, and report `harmonic.insufficient_samples` when a caller transfers more candidates than a shorter fit record can support.
-- Pin resource-estimate version 2 formulas and assert exact work boundary acceptance/one-unit rejection. Assert exact memory-MiB preflight acceptance and one-MiB-below rejection before matrix dispatch; below-boundary must fail with `harmonic.resource_budget_exceeded`.
+- Pin resource-estimate version 2 formulas and assert exact work boundary acceptance/one-unit rejection. Assert exact memory-MiB acceptance with a real large-record fit and one-MiB-below preflight rejection with `harmonic.resource_budget_exceeded`.
 - Verify pre-cancellation and cancellation during sample processing, reconstruction, and result construction. Use a deterministic internal elapsed-time seam to exercise preflight, SVD/QR dispatch/completion, and final result time-budget checkpoints. Public fitting continues to use `Stopwatch`.
 - Confirm the Harmonic namespace depends only on Core and Math.NET types; T1 discovery is test/caller-side and adds no finance, UI, database, network, or FFT dependency to the fitter.
 
@@ -64,6 +66,13 @@ Keep the three matrix classes separate and assert the SVD tolerance/condition va
 - Pre-cancelled context fails before design allocation. Add cancellation triggered during matrix construction and after a synchronous factorization boundary using controlled test hooks only if needed; do not add production global hooks.
 - Test time budget at preflight, matrix loops, and factorization boundary. Document that a library QR/SVD call cannot be preempted.
 - Run identical fixed-input fits twice and compare every scalar, component, warning, reconstruction, and residual. No global/random seed use is permitted.
+
+## T2.5 final hardening
+
+- Verify that the normalized design's singular values and condition policy are preserved when SVD is evaluated on the thin-QR `R` factor; exercise well-conditioned, ill-conditioned, and rank-deficient controls.
+- Exercise a large-record fit at the exact memory estimate and confirm it reaches a successful result without requiring an `N x N` SVD workspace.
+- Independently verify off-bin candidate semantics, deterministic noisy residual RMS, weak-component recovery, centered phase, trend handling, all result warnings/errors, and repeated-fit identity.
+- Run Release build/tests with warnings as errors; inspect the T1/T2 dependency boundary and configured Windows/Linux Actions results. Distinguish remote results for the latest committed SHA from earlier baseline runs.
 
 ## Exit criteria per implementation milestone
 

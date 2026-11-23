@@ -220,6 +220,33 @@ public sealed class HarmonicRegressor
             }
         }
 
+        executionFailure = CheckExecution(context, stopwatch, "QR factorization dispatch");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        QR<double> factorization;
+        try
+        {
+            factorization = design.QR(QRMethod.Thin);
+        }
+        catch (ArgumentException)
+        {
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR factorization rejected the normalized harmonic design matrix.");
+        }
+        catch (InvalidOperationException)
+        {
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR factorization could not process the normalized harmonic design matrix.");
+        }
+
+        executionFailure = CheckExecution(context, stopwatch, "QR factorization completion");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        Matrix<double> upper = factorization.R;
         executionFailure = CheckExecution(context, stopwatch, "SVD dispatch");
         if (executionFailure is not null)
         {
@@ -229,15 +256,15 @@ public sealed class HarmonicRegressor
         Svd<double> singularValueDecomposition;
         try
         {
-            singularValueDecomposition = design.Svd(computeVectors: false);
+            singularValueDecomposition = upper.Svd(computeVectors: false);
         }
         catch (ArgumentException)
         {
-            return Failure(HarmonicFitErrorCodes.NumericalFailure, "Math.NET SVD rejected the normalized harmonic design matrix.");
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "Math.NET SVD rejected the triangular QR factor.");
         }
         catch (InvalidOperationException)
         {
-            return Failure(HarmonicFitErrorCodes.NumericalFailure, "Math.NET SVD could not process the normalized harmonic design matrix.");
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "Math.NET SVD could not process the triangular QR factor.");
         }
 
         executionFailure = CheckExecution(context, stopwatch, "SVD completion");
@@ -335,33 +362,6 @@ public sealed class HarmonicRegressor
             }
         }
 
-        executionFailure = CheckExecution(context, stopwatch, "QR factorization dispatch");
-        if (executionFailure is not null)
-        {
-            return Fail(executionFailure);
-        }
-
-        QR<double> factorization;
-        try
-        {
-            factorization = design.QR(QRMethod.Thin);
-        }
-        catch (ArgumentException)
-        {
-            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR factorization rejected the normalized harmonic design matrix.");
-        }
-        catch (InvalidOperationException)
-        {
-            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR factorization could not process the normalized harmonic design matrix.");
-        }
-
-        executionFailure = CheckExecution(context, stopwatch, "QR factorization completion");
-        if (executionFailure is not null)
-        {
-            return Fail(executionFailure);
-        }
-
-        Matrix<double> upper = factorization.R;
         for (int column = 0; column < parameterCount; column++)
         {
             executionFailure = CheckExecution(context, stopwatch, "QR pivot validation");

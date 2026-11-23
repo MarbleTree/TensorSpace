@@ -287,5 +287,24 @@
 - Version-2 work and memory formulas remain conservative operation estimates, not process-wide caps; runtime and numerical-provider allocations not represented by the estimator are excluded.
 - T2.4 is complete and stopped for independent review. T2.5 hardening remains unstarted; no frequency refinement, model-order selection, forecasting, or T3 contract was added.
 
+## 2026-11-23 — T2.5 final numerical validation and hardening
+- Audited T2.1–T2.4 against the numerical specification, regression plan, architecture boundaries, and public error/warning/result contracts. No finance/application dependency or new project/package was introduced; fixed-frequency, centered-phase, immutable-result, and error-code contracts are unchanged.
+- Hardened SVD workspace usage: Math.NET singular-value-only SVD is now applied to the square `R` factor returned by the existing thin QR, rather than to the tall normalized design matrix. Since `A_s = Q R` with orthonormal `Q`, the singular values and documented rank/condition thresholds are unchanged. This avoids an implementation-dependent `N x N` left-singular-vector workspace when `computeVectors:false`; the selected provider and version remain Math.NET Numerics 5.0.0.
+- Replaced the prior synthetic memory-boundary timeout fixture with an actual 50,000-sample fit accepted at the exact version-2 estimated memory boundary; the one-MiB-below case still fails in preflight. Added independent off-bin handoff validation showing the FFT peak remains a fixed bin frequency (no refinement), and deterministic weak-component/noise validation with analytically known coefficients and residual RMS.
+- Updated the numerical specification, architecture, test plan, implementation plan, and roadmap to document SVD-of-`R` equivalence, off-bin candidate limits, new regression fixtures, and final T2 review status. No public mathematical convention or frequency-refinement capability was added.
+
+### T2.5 validation
+- Focused harmonic and T1-to-T2 integration tests: 55 passed, 0 failed.
+- Full Release solution build: `dotnet build TensorSpace\TensorSpace.slnx -c Release` succeeded with 0 warnings and 0 errors; repository build settings treat warnings as errors.
+- Complete Release solution tests: `dotnet test TensorSpace\TensorSpace.slnx -c Release --no-build` passed: `TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests` 164; total 198 passed, 0 failed, 0 skipped.
+- `git diff --check` passed. The T2.4 GitHub Actions run (`45226742774`, commit `edfabc7`) passed both `ubuntu-latest` and `windows-latest` Release build/test jobs. The T2.5 worktree changes are not pushed, so no remote CI result is claimed for the T2.5 commit. Local Linux execution was unavailable (WSL contains only Docker distributions without .NET).
+
+### T2.5 limitations and review status
+- The SVD-of-`R` replacement preserves singular values mathematically; numerical rank remains tolerance- and scaling-dependent, and near-collinear full-rank fits may be inaccurate even when explicitly allowed with a warning.
+- Fixed candidate frequencies are not refined. Off-bin spectral candidates may bias fitted coefficients and residuals. Aliasing, leakage, input quantization, and short-record identifiability remain intrinsic limitations.
+- Synchronous Math.NET QR/SVD calls cannot be interrupted mid-call. Version-2 work and memory budgets are estimates, not process-wide caps; caller input, CLR/runtime overhead, and unrepresented provider allocations are excluded.
+- Carried T1/T0 technical debt remains: review T1.1 unconditional clamping; synchronous FFT and peak-sort interruption/budget limits; explicit missing-value mask and Core infinity-policy questions. Harmonic fitting itself rejects NaN and infinity distinctly.
+- T2.5 validation is complete on the local Windows environment and stopped for independent final T2 review. Remote CI must be rerun after these changes are pushed. No T3, frequency refinement, model-order selection, or forecasting was started.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

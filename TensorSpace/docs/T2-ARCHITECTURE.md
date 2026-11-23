@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Architecture
 
-**Status:** T2.0 design approved; T2.1–T2.4 are implemented. T2.4 is stopped for independent review; later milestones remain gated.
+**Status:** T2.0 design approved; T2.1–T2.5 are implemented. T2 is stopped for independent final review; T3 remains gated.
 
 ## Goals and boundary
 
@@ -35,7 +35,7 @@ Use the existing Core `NumericResult<T>`, `NumericContext`, `NumericBudget`, `Nu
 
 T2.1 was intentionally incremental: its diagnostics reported only measured metadata and fitted values. T2.2 added tolerance-based SVD rank and condition analysis; T2.3 adds in-sample reconstruction and residual metrics. Rank classification is specific to the documented tolerance and normalized design, not an absolute mathematical-rank claim.
 
-T2.2 uses stable scaled Euclidean design-column norms and maximum-magnitude response scaling before QR, then exponent-scaled product/quotient arithmetic to recover coefficients. Math.NET `Matrix.Svd(computeVectors: false)` is applied to the normalized design and does not request singular vectors. The implementation determines singular-value extrema by scanning all returned values rather than relying on ordering. This guards against provider/version ordering differences.
+T2.2 uses stable scaled Euclidean design-column norms and maximum-magnitude response scaling before QR, then exponent-scaled product/quotient arithmetic to recover coefficients. The final T2.5 implementation applies thin QR first and computes Math.NET `Svd(computeVectors: false)` on the square triangular factor `R`, not the original tall normalized design. For `A_s = Q R` with orthonormal columns in `Q`, `A_s` and `R` have the same singular values, so the documented rank and condition policies are unchanged. This avoids provider implementations materializing an `N x N` left-singular-vector workspace when only singular values are needed. Singular-value extrema are found by scanning all returned values rather than relying on ordering.
 
 ### Input validation and error contract
 
@@ -48,7 +48,7 @@ T2.2 uses stable scaled Euclidean design-column norms and maximum-magnitude resp
 
 ## Solver and assembly placement
 
-Reuse the existing `MathNet.Numerics` 5.0.0 dependency in `TensorSpace.SignalProcessing`. Construct a library `DenseMatrix`; use the library's thin Householder QR factorization for the least-squares solve and singular-value-only SVD for numerical-rank and 2-norm condition diagnostics. Do not form `A^T A`, invert normal equations, or introduce a homegrown production QR/SVD solver. The implemented API calls are covered by known-answer, rank, and condition-policy tests.
+Reuse the existing `MathNet.Numerics` 5.0.0 dependency in `TensorSpace.SignalProcessing`. Construct a library `DenseMatrix`; use thin Householder QR for both the least-squares solve and the equivalent singular-value analysis of its square `R` factor. `A_s` and `R` share singular values because the thin `Q` has orthonormal columns. This keeps SVD workspace dependent on parameter count rather than record length. Do not form `A^T A`, invert normal equations, or introduce a homegrown production QR/SVD solver. The implemented API calls are covered by known-answer, rank, condition-policy, and large-record memory-boundary tests.
 
 Column normalization is internal numerical conditioning, not statistical weighting: divide each nonzero design column by its stable Euclidean norm before factorization, then unscale the solved coefficients. An exactly zero design column is rank deficient. No regularization, pseudoinverse, or silent column removal is part of T2.
 
@@ -60,7 +60,7 @@ A successful result always represents a full-rank solve. `AllowWithWarning` only
 
 ## Resource and cancellation contract
 
-Preflight dense dimensions and checked work/memory estimates before allocating matrices. Reject a design whose dimensions or estimates exceed `NumericBudget`; overflow in an estimate is treated as an exceeded budget. Estimate version 2 covers scaled reconstruction/intercept accumulation and output-copy storage; exact formulas are pinned in `T2-NUMERICAL-SPEC.md` and acceptance/rejection boundaries are tested. The memory estimate includes design/scaled/factorization workspace, SVD values, term scratch, reconstruction/residual arrays and immutable output copies, but excludes the caller-owned input, process/runtime overhead, and unrepresented numerical-provider allocations.
+Preflight dense dimensions and checked work/memory estimates before allocating matrices. Reject a design whose dimensions or estimates exceed `NumericBudget`; overflow in an estimate is treated as an exceeded budget. Estimate version 2 covers scaled reconstruction/intercept accumulation and output-copy storage; exact formulas are pinned in `T2-NUMERICAL-SPEC.md` and acceptance/rejection boundaries are tested. The memory estimate includes design/scaled/thin-QR workspace, square-`R` SVD workspace, term scratch, reconstruction/residual arrays and immutable output copies, but excludes the caller-owned input, process/runtime overhead, and unrepresented numerical-provider allocations.
 
 Check cancellation and elapsed time during input validation, design construction, reconstruction, residual passes, and result construction, and immediately before/after QR and SVD calls. Math.NET factorizations are synchronous and cannot be interrupted mid-call. Propagate `NumericContext` tolerances and token; no random procedure is planned, so the seed is recorded only as part of the execution context and does not change results. The only elapsed-time injection seam is internal to the test assembly; public execution always uses `Stopwatch`.
 
@@ -73,7 +73,7 @@ Check cancellation and elapsed time during input validation, design construction
 | T1.4 synchronous sort and estimated work/memory budgets | Checks bracket sorting; budget estimates are not measured operation counts or process-wide caps. T2 documents its own versioned preflight estimate. |
 | T1.5 aggregate budget estimates | Existing T1 estimates remain conservative and operation-owned, not hard process-wide memory limits. T2 must not claim stronger guarantees. |
 | T0.1 missing-value representation and infinity policy | Open architectural questions remain: whether to replace NaN-as-missing with an explicit mask and whether `AllowInfinity` should remain public. T2 rejects both categories. |
-| Windows/Linux Actions for the latest local T1.5 commit | The T1.5 completion report records local Windows build/tests but no remote Actions run for that commit. Verify Windows/Linux CI before release/merge; this planning commit does not claim CI success. |
+| Windows/Linux Actions for the latest code | GitHub Actions run 45226742774 passed build and tests on both `ubuntu-latest` and `windows-latest` for T2.4 commit `edfabc7`. T2.5 local changes have not yet been pushed, so that run is baseline evidence, not CI for the final T2.5 commit. |
 
 The T1.4 plateau-representative filtering behavior, frequency-resolution metadata check, and exact physical-frequency separation boundary were addressed in T1.5 and are not open items.
 

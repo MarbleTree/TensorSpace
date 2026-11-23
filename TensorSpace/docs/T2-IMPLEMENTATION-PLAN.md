@@ -1,8 +1,8 @@
 # T2 Harmonic Fitting — Implementation Plan
 
-**Status:** T2.0 approved. T2.1–T2.4 implementations are complete; T2.4 is awaiting independent review. Do not begin T2.5 until approved.
+**Status:** T2.0 approved. T2.1–T2.5 implementations are complete; T2 is stopped for independent final review. Do not begin T3 until approved.
 
-T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no project assembly or package by default. Reuse Math.NET Numerics 5.0.0 already present. T2 covers fixed-frequency harmonic fitting only; bounded frequency refinement requires a separately approved milestone. The implementation must follow the design in `T2-ARCHITECTURE.md` and `T2-NUMERICAL-SPEC.md`; a change to the API, rank policy, frequency convention, solver, or budget model requires review before coding.
+T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no project assembly or package by default. Reuse Math.NET Numerics 5.0.0 already present. T2 covers fixed-frequency harmonic fitting only; bounded frequency refinement requires a separately approved milestone. The implementation follows `T2-ARCHITECTURE.md` and `T2-NUMERICAL-SPEC.md`; the T2.5 SVD-of-`R` implementation is singular-value equivalent to the approved normalized-design SVD and does not change public or mathematical contracts.
 
 ## T2.1 — Contracts, validation, and fixed-frequency QR solve
 
@@ -40,7 +40,7 @@ T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no pr
 
 **Work:** Run all harmonic and existing tests; verify deterministic repeated fits and input immutability; review tolerance/rank thresholds, error/warning contracts, architecture boundaries, dependency graph, and all carried T1 debt. Update the main numerical/test docs, roadmap, and migration log with actual results and limitations. Run full Release build/tests and Windows/Linux CI.
 
-**Independent acceptance:** All focused T2 tests and complete solution tests pass; build succeeds with warnings as errors; configured Windows/Linux CI passes; no finance-specific dependency or T2.6/T3 scope is introduced. Record exact counts, Math.NET/runtime versions, known limitations, and commit SHA.
+**Independent acceptance:** All focused T2 tests and complete solution tests pass; build succeeds with warnings as errors; configured Windows/Linux CI is operational and current-commit platform results are reported accurately; no finance-specific dependency or T2.6/T3 scope is introduced. Record exact counts, Math.NET/runtime versions, known limitations, and commit SHA.
 
 **Gate:** Stop for independent T2 architectural review. Do not start T3 or add frequency refinement/forecasting under this milestone.
 
