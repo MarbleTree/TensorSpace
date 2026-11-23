@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Implementation Plan
 
-**Status:** T2.0 approved. T2.1–T2.5 implementations are complete; T2 is stopped for independent final review. Do not begin T3 until approved.
+**Status:** T2.0 approved; T2.1–T2.5 and the Windows/Linux release gate are complete. No T2 work remains. T3.0 is design-only and does not authorize T3.1 implementation.
 
 T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no project assembly or package by default. Reuse Math.NET Numerics 5.0.0 already present. T2 covers fixed-frequency harmonic fitting only; bounded frequency refinement requires a separately approved milestone. The implementation follows `T2-ARCHITECTURE.md` and `T2-NUMERICAL-SPEC.md`; the T2.5 SVD-of-`R` implementation is singular-value equivalent to the approved normalized-design SVD and does not change public or mathematical contracts.
 

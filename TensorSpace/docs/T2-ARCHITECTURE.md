@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Architecture
 
-**Status:** T2.0 design approved; T2.1–T2.5 are implemented. T2 is stopped for independent final review; T3 remains gated.
+**Status:** T2.0 design approved; T2.1–T2.5 are implemented and the cross-platform release gate passed. No T2 implementation remains; T3.0 is a separate proposal.
 
 ## Goals and boundary
 
@@ -20,7 +20,7 @@ The fitter accepts only Core data, options, and `NumericContext`; it does not ac
 
 ## Proposed public contracts
 
-The contracts below were approved in T2.0; T2.1–T2.4 implement their stated stages.
+The contracts below were approved in T2.0; T2.1–T2.5 implement their stated stages.
 
 | Contract | Responsibility |
 |---|---|
@@ -54,7 +54,7 @@ Column normalization is internal numerical conditioning, not statistical weighti
 
 ## Diagnostics and result meaning
 
-`AlgorithmDescriptor` should identify the operation as `tensorspace.signal-processing.fixed-frequency-harmonic-fit`, version `1.0.0`, capability `Fit`, with options/output schema versions `1`. Diagnostics record the Math.NET version and QR/SVD strategy. Determinism is promised for identical inputs/options and the same TensorSpace, .NET, Math.NET, and numerical-provider versions; cross-platform bitwise identity is not promised until CI fixtures establish it.
+`AlgorithmDescriptor` identifies the operation as `tensorspace.signal-processing.fixed-frequency-harmonic-fit`, version `1.0.0`, capability `Fit`, with options/output schema versions `1`. Diagnostics record the Math.NET version and QR/SVD strategy. Determinism is promised for identical inputs/options and the same TensorSpace, .NET, Math.NET, and numerical-provider versions; cross-platform bitwise identity is not promised. CI runs tests independently on each platform; it does not assert cross-platform bitwise equality.
 
 A successful result always represents a full-rank solve. `AllowWithWarning` only permits a full-rank matrix whose condition estimate exceeds the default threshold; it never allows a rank-deficient fit. The result reports the condition estimate and warning. If a component's fitted amplitude is below its phase-identifiability threshold, keep the amplitude and coefficients but return `PhaseRadians = null` and a `harmonic.phase_undefined` warning.
 
@@ -73,7 +73,7 @@ Check cancellation and elapsed time during input validation, design construction
 | T1.4 synchronous sort and estimated work/memory budgets | Checks bracket sorting; budget estimates are not measured operation counts or process-wide caps. T2 documents its own versioned preflight estimate. |
 | T1.5 aggregate budget estimates | Existing T1 estimates remain conservative and operation-owned, not hard process-wide memory limits. T2 must not claim stronger guarantees. |
 | T0.1 missing-value representation and infinity policy | Open architectural questions remain: whether to replace NaN-as-missing with an explicit mask and whether `AllowInfinity` should remain public. T2 rejects both categories. |
-| Windows/Linux Actions for the latest code | GitHub Actions run 45226742774 passed build and tests on both `ubuntu-latest` and `windows-latest` for T2.4 commit `edfabc7`. T2.5 local changes have not yet been pushed, so that run is baseline evidence, not CI for the final T2.5 commit. |
+| Windows/Linux Actions for the T2.5 release | GitHub Actions run [45228092470](https://github.com/MarbleTree/TensorSpace/actions/runs/45228092470) passed build and tests on `ubuntu-latest` and `windows-latest` for implementation commit `e1cda07e0eb54ad797b072e1567d3cf3ad12015b`; run [45228635883](https://github.com/MarbleTree/TensorSpace/actions/runs/45228635883) also passed after the documentation-only release-gate commit. |
 
 The T1.4 plateau-representative filtering behavior, frequency-resolution metadata check, and exact physical-frequency separation boundary were addressed in T1.5 and are not open items.
 

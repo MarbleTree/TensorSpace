@@ -16,7 +16,7 @@ public interface IFittableSignalModel<TFit, TPrediction>
 }
 ```
 
-The `ReadOnlySpan` signature is conceptual; use compatible non-ref-struct contracts where interfaces or serialization require them. `ModelOptions` must be immutable and validated. `TFit` must be an immutable snapshot. Prediction may use only the fit snapshot and requested offsets.
+The `ReadOnlySpan` signature is conceptual; use compatible non-ref-struct contracts where interfaces or serialization require them. `ModelOptions` must be immutable and validated. `TFit` must be an immutable snapshot. Prediction may use only the fit snapshot and requested offsets. **T3.0 does not adopt this generic `IFittableSignalModel` interface:** the initial T3 proposal is harmonic-specific and evaluates explicitly supplied coordinates; it does not define forecasting or a general plugin system.
 
 ## Extending
 Register trusted, compiled implementations through dependency injection in the host; no reflection scanning or dynamic untrusted DLL loading in MVP. Algorithm descriptor: stable ID, version, capability (transform/decompose/fit/predict), required sampling assumptions, option schema, output schema. Unsupported input must fail explicitly.

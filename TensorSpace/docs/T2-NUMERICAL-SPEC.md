@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Numerical Specification
 
-**Status:** T2.0 design approved; T2.1–T2.5 are implemented. T2 is stopped for independent final review; T3 remains gated.
+**Status:** T2.0 design approved; T2.1–T2.5 are implemented and the T2 cross-platform release gate passed. T3.0 design is separate; no T3 API is implemented.
 
 ## 1. Input and frequency domain
 

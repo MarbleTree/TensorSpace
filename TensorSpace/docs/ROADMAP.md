@@ -10,7 +10,7 @@ Implement detrending, windowing, spectral analysis, peak selection, and integrat
 T2.0 architecture and numerical design is approved. T2.1 fixed-frequency QR contracts/solver, T2.2 scaling/rank/conditioning, T2.3 immutable reconstruction/residual diagnostics, T2.4 T1-candidate handoff/execution hardening, and T2.5 final numerical validation are implemented. The final release gate passed on Windows and Linux for commit `e1cda07e0eb54ad797b072e1567d3cf3ad12015b`; T2 is complete. Fixed frequencies, numerical conditioning, synchronous cancellation limits, and estimated resource budgets remain documented limitations. **Gate passed:** independent fixtures, explicit failures/conditioning, and cross-platform CI.
 
 ## T3 Model contracts and packaging (1–2 weeks)
-Not started; requires separate approval. Versioned model descriptor, fit/predict snapshots, integration package, examples. **Gate:** Aetherion CLI invokes TensorSpace without source duplication.
+T3.0 architecture/specification and proposed ADRs are documented; independent architectural approval is pending. No T3 production API or package has been implemented. T3.1 is blocked until approval. Planned scope is a versioned harmonic snapshot, explicit sample-index evaluation, and an optional serializer adapter; T3 does not add forecasting. **Gate:** approved contracts and compatibility rules, then a public-API consumer example without source duplication.
 
 ## Deferred
 Wavelets, adaptive oscillators, coupled systems, symbolic regression, general tensor algebra. Prioritize only after experiment evidence.

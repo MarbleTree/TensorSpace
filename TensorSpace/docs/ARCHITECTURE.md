@@ -13,7 +13,7 @@ Detrending, normalization, windowing, FFT-based spectral estimate, candidate pea
 Bounded least squares / nonlinear optimization behind interfaces, convergence status, iterations, residuals, parameter bounds, deterministic initial guesses where possible.
 
 ### Models
-Fit/predict interface for mathematical signals; fit and prediction must not silently access values beyond the training boundary. The financial forecast adapter lives in Aetherion, not here.
+T3.0 proposes immutable harmonic model snapshots and explicit evaluation in the existing SignalProcessing assembly; no general Models assembly or universal plugin interface is approved. Evaluation uses caller-supplied sample-index coordinates. Out-of-training-range evaluation requires explicit opt-in and is mathematical extrapolation, not a validated forecast. Application-specific forecast adapters remain outside TensorSpace.
 
 ## Execution
 Thread-safe stateless algorithms; immutable inputs/outputs; async reserved for I/O and orchestration; CPU-intensive calculations may execute synchronously on worker threads; `CancellationToken` at application boundary; bounded CPU/memory/time; no global mutable registries.
@@ -22,4 +22,4 @@ Thread-safe stateless algorithms; immutable inputs/outputs; async reserved for I
 Profile before optimizing; use pooled buffers only internally; maintain a simple reference implementation for numerical verification; consider SIMD after correctness gates.
 
 ## Package strategy
-Private source repository; internal project reference for first integration, later versioned NuGet packages with SemVer and compatibility tests. No circular references.
+Private source repository; internal project reference for first integration, later versioned NuGet packages with SemVer and compatibility tests. T3.0 proposes an optional serializer adapter separate from Core and SignalProcessing. No circular references.
