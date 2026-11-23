@@ -1,6 +1,6 @@
 # T3 Model Contracts — Test Plan
 
-**Status:** T3.0 approved; T3.1 descriptor/snapshot tests implemented and passing locally. Later milestone tests remain planned.
+**Status:** T3.1 and T3.2 tests implemented and passing locally; T3.3 and T3.4 tests remain planned. T3.2 evaluator tests currently pass 23/23 on Windows Release.
 
 ## Test principles
 
@@ -27,12 +27,14 @@ T3.1 currently has 26 focused snapshot/provenance tests. The full local Release 
 
 ## T3.2 evaluation tests
 
+Implemented in `HarmonicModelEvaluatorTests` (23 focused tests passing): analytic intercept/trend and single/multiple-tone fixtures; odd/even centers; fractional coordinates; non-unit interval metadata with cycles/sample semantics; training bounds including adjacent representable coordinates; explicit extrapolation and warning; nonfinite inputs; immutable, ordered outputs; empty/all-or-nothing batches; phase reduction and the `2^52` threshold; finite zero, maximum, and subnormal results; overflow rejection; exact scalar/batch parity and repeatability; cancellation/time limits; and exact work/memory budget boundaries. The full Release suite is the T3.2 completion check and is recorded in `migration-log.md`.
+
 ### Known-answer and coordinate semantics
 
 - Intercept-only and intercept-plus-trend models at center, first/last training sample, and independently chosen off-grid fractional sample indices.
 - Single/multiple centered cosine/sine pairs with known coefficients, including odd/even training count and non-unit sample intervals; confirm the evaluator uses sample index and does not implicitly rescale frequencies by `DeltaT`.
 - Independently calculate values using `u = x - (N-1)/2`; test caller coordinate order and repeated values.
-- Compare scalar and batch outputs within stated tolerances for the same coordinates.
+- Compare scalar and batch outputs exactly for identical inputs on the same runtime; no cross-platform bitwise trigonometric guarantee is made.
 
 ### Bounds, errors, and numerical range
 

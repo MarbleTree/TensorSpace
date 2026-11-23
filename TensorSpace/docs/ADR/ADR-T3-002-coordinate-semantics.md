@@ -26,9 +26,9 @@ Training range is `[0,N-1]`. Outside that range, reject by default; an explicit 
 
 - Fractional sample evaluation is mathematically defined but not interpolation of observed data.
 - Extrapolation may yield finite values that are scientifically invalid; diagnostics and documentation must label it explicitly.
-- Large coordinates can lose fractional-cycle precision under IEEE-754 double arithmetic; T3.2 must define tested rejection/precision limits.
+- Large coordinates can lose fractional-cycle precision under IEEE-754 double arithmetic; T3.2 documents and tests conservative rejection at `abs(cycles) >= 2^52` without guaranteeing accuracy immediately below the threshold.
 - Timestamped-axis models and absolute-time coordinate systems are not covered by this model type.
 
 ## Implementation boundary
 
-The coordinate model, fractional-coordinate semantics, explicit extrapolation opt-in, and stored `N`/center consistency rule are accepted. T3.1 stores the training-relative coordinate metadata; evaluator bounds and numerical behavior remain T3.2 work.
+The coordinate model, fractional-coordinate semantics, explicit extrapolation opt-in, and stored `N`/center consistency rule are accepted. T3.1 stores the training-relative coordinate metadata. T3.2 implements the evaluator bounds, explicit extrapolation policy, phase rejection limit, and documented numerical behavior; it is stopped for independent review.

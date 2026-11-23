@@ -1,6 +1,6 @@
 # ADR-T3-001: Keep T3 harmonic model contracts with SignalProcessing
 
-- **Status:** Accepted for T3.1
+- **Status:** Accepted for T3.1/T3.2
 - **Date:** 2026-11-23
 - **Decision owner:** TensorSpace architecture review
 

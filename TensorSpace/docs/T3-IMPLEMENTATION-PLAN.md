@@ -1,6 +1,6 @@
 # T3 Model Contracts — Implementation Plan
 
-**Status:** T3.0 architecture approved with required refinements; T3.1 implementation and local Release validation complete, awaiting independent review. T3.2–T3.4 remain planned.
+**Status:** T3.0 architecture approved with required refinements; T3.1 passed independent review; T3.2 implementation and local Windows Release validation are complete and stopped for independent review. T3.3–T3.4 remain planned.
 
 ## Governing decisions
 
@@ -54,7 +54,7 @@ Follow `T3-ARCHITECTURE.md`, `T3-MODEL-CONTRACTS.md`, `T3-EVALUATION-SPEC.md`, a
 
 **Exclusions**: training/refitting, future-time generation, forecasting accuracy, confidence intervals, interpolation of measured observations, frequency refinement, derivatives/integrals unless separately approved.
 
-**Acceptance**: known-answer evaluation agrees within documented tolerances; public errors are stable and actionable; outputs immutable and finite or fail; budgets/cancellation behave at defined boundaries; existing T0–T2 suites unchanged.
+**Acceptance**: known-answer evaluation agrees within documented tolerances; public errors are stable and actionable; outputs immutable and finite or fail; budgets/cancellation behave at defined boundaries; existing T0–T2 suites unchanged. T3.2 is implemented with 23 focused evaluator tests passing on Windows Release. The full Windows Release build succeeded with 0 warnings/errors; all solution tests passed (Core 34/34, SignalProcessing 213/213; total 247/247, 0 skipped). Linux CI remains a T3.4 cross-platform release gate.
 
 ## T3.3 — Serialization, packaging, and integration example
 

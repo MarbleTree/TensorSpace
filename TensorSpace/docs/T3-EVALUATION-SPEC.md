@@ -1,6 +1,6 @@
 # T3 Model Evaluation — Numerical Specification
 
-**Status:** T3.0 proposal; evaluator is not implemented. This specification preserves T2's fixed-frequency equation and proposes only explicit in-sample/out-of-sample mathematical evaluation.
+**Status:** T3.2 implementation. `HarmonicModelEvaluator`, immutable options/results, and scalar/batch evaluation are implemented in `TensorSpace.SignalProcessing.Harmonic`. This specification preserves T2's fixed-frequency equation and defines only explicit in-sample/out-of-sample mathematical evaluation.
 
 ## 1. Inputs and coordinate meaning
 
@@ -30,7 +30,7 @@ A batch is all-or-nothing: if any coordinate is invalid, out of range without op
 
 ## 3. Proposed API shape
 
-Names/signatures are design proposals, not production APIs:
+The production API is:
 
 ```csharp
 NumericResult<double> Evaluate(
@@ -52,7 +52,7 @@ NumericResult<HarmonicEvaluationResult> EvaluateMany(
 
 Validate all model values and coordinates as finite before computing output. For each coordinate, check subtraction from center, trend contribution, cycle/phase computation, trigonometric values, each coefficient contribution, accumulated value, and final value. Any nonfinite intermediate required by the implementation or nonfinite final value returns `model.numerical_failure`; never return success containing NaN/Infinity.
 
-Use a scaled, compensated sum for trend and harmonic contributions consistent with the T2 reconstruction strategy. Do not clamp large terms, alter coefficients, renormalize frequencies, invoke the fitter, regularize, or refine frequencies. Cancellation and elapsed-time checks must cover coordinate validation, basis evaluation, accumulation, and result construction.
+Use a streaming scaled, compensated sum for intercept, trend, and harmonic contributions consistent with the T2 reconstruction strategy. The accumulator scales each product by binary exponent and applies Neumaier compensation to normalized terms; it uses constant scratch space. A nonzero accumulated result that cannot be represented as a nonzero finite `double` is rejected; exact cancellation returns zero. Do not clamp large terms, alter coefficients, renormalize frequencies, invoke the fitter, regularize, or refine frequencies. Cancellation and elapsed-time checks cover coordinate validation, basis evaluation, accumulation, and result construction, with checks around result construction. A `Math.SinCos` call is synchronous and cannot be interrupted.
 
 For phase evaluation, first compute a finite cycle value `q = f_j*u`. If `abs(q) >= 2^52`, fail with `model.numerical_failure`: binary64 spacing is at least one whole cycle there, so fractional-cycle phase cannot be represented reliably. Otherwise reduce the fractional cycle modulo one before multiplying by `2*pi`; do not pass an unnecessarily large unreduced angle to the trig implementation. T3.2 must test the threshold and its adjacent representable values. Exact large-index modular arithmetic is not promised.
 
@@ -72,18 +72,18 @@ Use `NumericResult<double>` for scalar output and `NumericResult<HarmonicEvaluat
 
 Use the supplied `NumericContext`; do not create an implicit default context inside the evaluator. Honor cancellation before preflight/allocation, during input validation, at least once per coordinate and per component for nontrivial loops, and before returning. Check elapsed time during loops and immediately before/after output construction. A `Math.SinCos` call is not independently interruptible.
 
-Proposed evaluation work-estimate version 1, for `M` requested coordinates and `K` stored harmonics, is:
+Evaluation work-estimate version 1, for `M` requested coordinates and `K` stored harmonics, is:
 
 `work_v1 = M * (2 + 8*K + (hasTrend ? 1 : 0))` estimated scalar-work units.
 
 The factor `2` budgets coordinate checking/base accumulation, `8` conservatively budgets each harmonic angle/trig/coefficient/accumulation, and the trend term budgets the additional product/accumulation. It is an operation estimate, not an instruction count. Use checked/saturating 64-bit arithmetic; overflow exceeds any valid `MaxIterations`; equality to `NumericBudget.MaxIterations` is accepted. T3.2 must pin exact implementation and boundary tests before API release.
 
-Proposed additional-memory estimate version 1 is:
+Additional-memory estimate version 1 is:
 
 `memory_v1 = (2*M + 64) * sizeof(double)` bytes.
 
-The `2*M` accounts for copied immutable coordinates and output values; fixed scratch/object overhead is conservatively budgeted by 64 doubles. Caller-owned input coordinates and the already-owned model snapshot are excluded. This is not a process-wide cap and excludes runtime/provider overhead. Preflight before output-array allocation; any estimate overflow fails as `model.resource_budget_exceeded`.
+The `2*M` accounts for copied immutable coordinates and output values; fixed scratch/object overhead is conservatively budgeted by 64 doubles. Caller-owned input coordinates and the already-owned model snapshot are excluded. This is not a process-wide cap and excludes runtime/provider overhead. Preflight occurs before output-array allocation; any estimate overflow fails as `model.resource_budget_exceeded`. Equality to the memory budget is accepted. These v1 formulas are now pinned by exact-boundary tests and must be versioned if changed.
 
 ## 7. Determinism
 
-For the same snapshot, coordinate sequence, options, NumericContext limits, TensorSpace/.NET versions, and platform math implementation, evaluation must be deterministic and must not use randomness. Do not promise bitwise identical `Sin`/`Cos` outputs across runtime/platform implementations. Batch and scalar results should agree within the documented numerical tolerance; exact result ordering is required.
+For the same snapshot, coordinate sequence, options, NumericContext limits, TensorSpace/.NET versions, and platform math implementation, evaluation is deterministic and uses no randomness. Repeated same-process evaluations are tested for exact equality; do not promise bitwise identical `Sin`/`Cos` outputs across runtime/platform implementations. Scalar and batch paths share the same kernel and are tested for exact equality on the same runtime. Exact coordinate ordering is preserved.

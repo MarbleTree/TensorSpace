@@ -47,7 +47,7 @@ The arrows indicate that the lower package references the package above it. Core
 
 ### Public API placement
 
-Use immutable harmonic-specific types in the existing `TensorSpace.SignalProcessing.Harmonic` namespace: `HarmonicModelDescriptor`, `HarmonicModelParameters`, `HarmonicModelComponent`, `HarmonicModelSnapshot`, and optional `HarmonicFitProvenance`, followed in T3.2 by evaluator contracts. The descriptor identifies the model only; fitting-algorithm identity is optional provenance and is never fabricated for caller-authored parameters.
+Use immutable harmonic-specific types in the existing `TensorSpace.SignalProcessing.Harmonic` namespace: `HarmonicModelDescriptor`, `HarmonicModelParameters`, `HarmonicModelComponent`, `HarmonicModelSnapshot`, optional `HarmonicFitProvenance`, and the T3.2 evaluator contracts. The descriptor identifies the model only; fitting-algorithm identity is optional provenance and is never fabricated for caller-authored parameters.
 
 Reuse Core's `AlgorithmDescriptor`, `NumericResult<T>`, context/budget, and immutable data conventions. Use `HarmonicFitDiagnostics` only as the source for the portable `HarmonicFitProvenance` projection; do not retain the T2 diagnostics object in a snapshot. Do not introduce a universal `IModel<T>`, plugin registry, reflection-based loader, serializer interface in Core, or duplicated unit/axis abstraction. The model coefficient component stores only frequency and cosine/sine coefficients; amplitude and phase remain derived fit-report fields.
 
@@ -95,7 +95,7 @@ The model contracts remain serializer-neutral. Define a JSON-compatible portable
 
 Unsupported type/schema/required features, malformed structure, inconsistent center/sample-count metadata, duplicate or invalid frequencies, NaN, and infinities are explicit import failures. Use no CLR type names, assembly-qualified names, arbitrary type activation, database, network, or plugin mechanism. The full compatibility and deterministic-format policy is specified in `T3-SERIALIZATION-SPEC.md`.
 
-A domain-neutral console example is specified in that document and the plan. It uses `HarmonicRegressor`, converts the successful fit to a model snapshot, optionally serializes/restores through the adapter, then calls the proposed evaluator using explicit coordinates. It does not copy fitting code.
+A domain-neutral console example is specified in that document and the plan. It uses `HarmonicRegressor`, converts the successful fit to a model snapshot, optionally serializes/restores through the adapter, then calls `HarmonicModelEvaluator` using explicit coordinates. It does not copy fitting code.
 
 ## 8. Execution and numerical constraints
 
@@ -104,7 +104,7 @@ A domain-neutral console example is specified in that document and the plan. It 
 - Validate snapshot invariants at construction and again at untrusted import boundaries. Return stable failures for imported-data/runtime failures; constructor misuse may follow existing argument-exception patterns.
 - Evaluation must fail rather than report success with NaN/Infinity. Report finite-but-poorly-conditioned fits as their existing policy specifies; a snapshot does not upgrade identifiability.
 - Repeatability is promised for identical values/options and compatible TensorSpace/.NET/math-library versions, not cross-version bitwise equality. Serialization byte determinism is separately scoped to one adapter/schema version.
-- Evaluation at large/fractional coordinates has phase argument-reduction and double-precision limits. Document them; T3.2 must add independent large-coordinate fixtures and define when a result must fail.
+- Evaluation at large/fractional coordinates has phase argument-reduction and double-precision limits. The T3.2 evaluation specification documents these limits, including tested rejection at `abs(cycles) >= 2^52`.
 - Fixed-frequency model evaluation outside the training interval is not a validated forecast. No confidence intervals, future sample generation, nonlinear refinement, or model-order selection is included.
 
 ## 9. ADRs and review gate
@@ -119,4 +119,4 @@ T3.0 architecture and the T3.1 contract refinements are approved. Remaining deci
 2. Which older/newer model schema minor versions, if any, should a future reader support beyond the currently implemented exact `1.0` contract?
 3. Should model snapshots preserve additional provenance (e.g. source candidate list) when the current fit result does not provide it? TensorSpace must not fabricate such provenance.
 
-T3.0 architecture approval authorizes T3.1 only. Its required refinements are: model identity is mandatory and algorithm provenance optional; provenance is a complete portable projection of current T2 diagnostics; this implementation accepts exactly schema 1.0 and rejects unsupported type, features, capabilities, and coordinate/coefficient conventions. T3.2 and T3.3 remain gated on their planned review.
+T3.0 architecture approval authorized T3.1 only. Its required refinements were: model identity is mandatory and algorithm provenance optional; provenance is a complete portable projection of current T2 diagnostics; schema 1.0 rejects unsupported type, features, capabilities, and coordinate/coefficient conventions. T3.1 passed independent review. T3.2 evaluation is implemented and stopped for independent review; T3.3 remains gated and unstarted.
