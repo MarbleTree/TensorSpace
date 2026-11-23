@@ -4,6 +4,10 @@
     <ProjectReference Include="..\TensorSpace.Core\TensorSpace.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
+  </ItemGroup>
+
   <PropertyGroup>
     <AssemblyName>TensorSpace.SignalProcessing</AssemblyName>
     <RootNamespace>TensorSpace.SignalProcessing</RootNamespace>

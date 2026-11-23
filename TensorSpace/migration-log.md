@@ -104,5 +104,30 @@
 ### Review status
 - T1.2 implementation complete; stopped before T1.3 for architectural review.
 
+## 2026-11-23 — T1.3 spectral estimation
+- Documented the exact forward DFT sign (`exp(-i*2*pi*k*n/N)`), unnormalized scaling, one-sided bin mapping, coherent-gain amplitude scaling, DC/even-N Nyquist factors, physical frequency units, and one-sided PSD definition in `docs/NUMERICAL-SPEC.md` before implementation.
+- Added `MathNet.Numerics` version `5.0.0` as the vetted FFT dependency. `SpectralEstimator` uses `Fourier.Forward(..., FourierOptions.NoScaling)` over a complex buffer with zero imaginary input; no production FFT implementation was written in-house.
+- Added immutable spectral output contracts: `SpectrumBin`, `SpectrumResult`, and `DftScalingConvention.UnnormalizedForward`.
+- Implemented one-sided real-input estimation with bins `0..floor(N/2)`, cycles/sample and cycles per declared sample-interval unit, frequency resolution, DFT components/magnitude, coherent-gain-corrected amplitude, and window-energy-normalized one-sided power spectral density.
+- Added explicit failures for timestamped axes, length mismatch, non-finite values, unrepresentable outputs, zero coherent gain, zero energy, cancellation, and exceeded iteration/memory/time budgets. When a window has both zero gain and zero energy, the primary failure identifies zero gain and includes a zero-energy warning; no window is silently changed.
+- Added independent known-answer tests for bin-centered and two-frequency cosines, odd/even lengths and Nyquist, constant/zero signals, non-unit sample intervals, DFT sign, PSD integration and amplitude distinction, window leakage versus Hann, zero-normalization N=2 windows, invalid inputs, determinism, immutability, and resource boundaries.
+- No peak detection, harmonic fitting, or forecasting was implemented.
+
+### T1.3 validation
+- Build: `dotnet build TensorSpace.slnx` ✅ (warnings treated as errors)
+- Complete tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 66 passed
+  - Total: 100 passed, 0 failed, 0 skipped
+
+### T1.3 limitations for review
+- Coherent-gain amplitude is a bin-centered estimate, not an unbiased amplitude estimator for off-bin signals; leakage and short-window limitations remain.
+- Sample interval units are carried through as declared. The estimator does not infer a conversion to seconds/Hz.
+- Iteration and memory budgets use documented preflight estimates. The synchronous Math.NET FFT call cannot be interrupted mid-transform; cancellation and elapsed-time limits are checked immediately before and after the call.
+- Symmetric Hann/Blackman windows of length two remain valid window definitions but cannot produce normalized spectra because both coherent gain and energy are zero; these are reported explicitly without changing the window.
+
+### Review status
+- T1.3 implementation complete; stopped before T1.4 peak detection for architectural review.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
