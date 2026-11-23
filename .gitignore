@@ -1,0 +1,13 @@
+# Build outputs
+**/bin/
+**/obj/
+
+# Visual Studio
+.vs/
+
+# Test artifacts
+TestResults/
+
+# User files
+*.user
+*.suo

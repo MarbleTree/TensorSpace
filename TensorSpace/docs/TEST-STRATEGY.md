@@ -1,0 +1,14 @@
+# TensorSpace — Test Strategy
+
+## Pyramid
+Unit tests: types, transforms, option validation, phase conventions. Numerical known-answer tests: analytically generated signals, reference FFT outputs, least-squares regression against independently calculated fixtures. Property tests: linearity, reconstruction, translation/scaling where valid, invariance under harmless copies. Stress tests: large arrays, ill-conditioned fits, cancellation, memory limits. Integration tests: external math-library adapters.
+
+## Quality gates
+- No hidden look-ahead or mutation of input arrays.
+- Deterministic results for deterministic algorithms under identical versions and settings.
+- Failure modes (rank deficiency, insufficient samples, nonconvergence) returned explicitly.
+- Numerical tolerances documented per fixture; no blanket 'approximately correct' checks.
+- CI on Windows and Linux for the core libraries.
+
+## Benchmarking
+Track throughput and allocations only after correctness. Benchmark representative series sizes and model complexity; performance regressions should not be traded for numerical instability.

@@ -1,0 +1,8 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>TensorSpace.Core</AssemblyName>
+    <RootNamespace>TensorSpace.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+# TensorSpace — Extensibility & Public API
+
+## Contract sketch (illustrative, not compile-ready)
+```csharp
+public interface INumericalAlgorithm<in TInput, out TResult>
+{
+    AlgorithmDescriptor Descriptor { get; }
+    TResult Execute(TInput input, NumericContext context);
+}
+
+public interface IFittableSignalModel<TFit, TPrediction>
+{
+    AlgorithmDescriptor Descriptor { get; }
+    TFit Fit(SampledSeries training, ModelOptions options, NumericContext context);
+    TPrediction Predict(TFit fitted, ReadOnlySpan<double> futureSampleOffsets);
+}
+```
+
+The `ReadOnlySpan` signature is conceptual; use compatible non-ref-struct contracts where interfaces or serialization require them. `ModelOptions` must be immutable and validated. `TFit` must be an immutable snapshot. Prediction may use only the fit snapshot and requested offsets.
+
+## Extending
+Register trusted, compiled implementations through dependency injection in the host; no reflection scanning or dynamic untrusted DLL loading in MVP. Algorithm descriptor: stable ID, version, capability (transform/decompose/fit/predict), required sampling assumptions, option schema, output schema. Unsupported input must fail explicitly.
+
+## Contract tests
+Every algorithm must pass finite-output checks, determinism under fixed seed, input immutability, bounds/cancellation, documented unit behavior, serialization of metadata, and at least one known-answer test.
+
+## Future expansion
+Matrix/tensor primitives, ODE solvers, stochastic simulation, wavelets, symbolic regression and physics-specific models should be optional modules with separate performance and numerical correctness suites.
