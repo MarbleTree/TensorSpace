@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <AssemblyName>TensorSpace.Serialization.Json</AssemblyName>
+    <RootNamespace>TensorSpace.Serialization.Json</RootNamespace>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

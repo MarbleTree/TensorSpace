@@ -1,6 +1,6 @@
 # T3 Model Contracts — Test Plan
 
-**Status:** T3.1 and T3.2 tests implemented and passing locally; T3.3 and T3.4 tests remain planned. T3.2 evaluator tests currently pass 23/23 on Windows Release.
+**Status:** T3.1 and T3.2 tests are accepted; T3.3 serializer tests and consumer sample are implemented and pass local Windows Release validation. T3.3 has 18 focused JSON adapter tests passing; cross-platform CI is pending.
 
 ## Test principles
 
@@ -23,7 +23,7 @@
 8. Mutate constructor source arrays/lists after construction; snapshot arrays remain immutable and unchanged. Ensure reconstruction/residual artifacts remain separate on `HarmonicFitResult`.
 9. Unsupported model type/schema/convention/required feature yields explicit failures; unknown algorithm version is retained as provenance only when parameter semantics are recognized.
 
-T3.1 currently has 26 focused snapshot/provenance tests. The full local Release suite result is recorded in `../migration-log.md`; Windows/Linux CI remains the release-gate coverage defined for T3.4.
+T3.1 has 26 focused snapshot/provenance tests. The full local Release suite result is recorded in `../migration-log.md`; T3.4 retains the final cross-platform release gate.
 
 ## T3.2 evaluation tests
 
@@ -54,8 +54,10 @@ Implemented in `HarmonicModelEvaluatorTests` (23 focused tests passing): analyti
 
 ## T3.3 serialization and integration tests
 
-- JSON writer repeated byte-for-byte output for identical snapshots under the same adapter/schema version; fixed property ordering and stable array ordering.
-- Round-trip exact model IDs, schema versions, center/sample count, intervals/units, value unit, ordered frequencies, finite coefficients, absent/present optional fit provenance (including algorithm descriptor and all diagnostics), warnings, signed zero, and subnormals.
+Implemented in `HarmonicModelJsonTests` (18 focused tests passing): deterministic BOM-free UTF-8 property order; exact bitwise round trips for signed zero and subnormal parameters and diagnostics; component/unit/order preservation; optional and actual provenance handling; unknown algorithm-version retention; compatible future format minor optional fields; malformed/duplicate/missing fields; unsupported format/model/schema/convention/features/capabilities; invalid units/frequencies/duplicates/nonfinite values and contradictory provenance; payload/depth/component limits including exact 1,024 component capacity; configurable option validation; and assembly-boundary checks. The public-API console sample builds and runs. The full local suite passed Core 34, SignalProcessing 213, and adapter 18 tests (265 total); cross-platform CI remains pending.
+
+- JSON writer repeated byte-for-byte output for identical snapshots under the same adapter/schema version; fixed property ordering and stable array ordering. (Implemented.)
+- Round-trip exact model IDs, schema versions, center/sample count, intervals/units, value unit, ordered frequencies, finite coefficients, absent/present optional fit provenance (including algorithm descriptor and all diagnostics), warnings, signed zero, and subnormals. (Implemented.)
 - Import invalid/malformed payloads, NaN/Infinity extensions, nonfinite diagnostics, unsupported format/model/schema/convention, unknown required features, missing required fields, duplicate frequencies, mismatched center, inconsistent diagnostics, oversized/deep JSON, and excess component count; assert stable error codes and no partial object.
 - Test supported older minor defaults and compatible newer minor optional fields; reject major mismatch and unknown required semantics. Verify ignored unknown optional fields are not promised to survive forwarding.
 - Verify no `System.Type`/assembly names, arbitrary polymorphism, or executable content is present; no database/network dependency.

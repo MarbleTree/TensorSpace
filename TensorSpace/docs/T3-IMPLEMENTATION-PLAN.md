@@ -1,6 +1,6 @@
 # T3 Model Contracts — Implementation Plan
 
-**Status:** T3.0 architecture approved with required refinements; T3.1 passed independent review; T3.2 implementation and local Windows Release validation are complete and stopped for independent review. T3.3–T3.4 remain planned.
+**Status:** T3.0 architecture approved with required refinements; T3.1 and T3.2 passed independent review. T3.3 implementation, full local Windows Release validation, and sample execution are complete; cross-platform CI and independent review remain. T3.4 remains planned.
 
 ## Governing decisions
 
@@ -59,15 +59,16 @@ Follow `T3-ARCHITECTURE.md`, `T3-MODEL-CONTRACTS.md`, `T3-EVALUATION-SPEC.md`, a
 ## T3.3 — Serialization, packaging, and integration example
 
 **Scope**
-- Implement the reviewed JSON-compatible envelope in a separate optional serializer adapter; keep model contracts serializer-neutral.
+- Implement the approved JSON-compatible envelope in the optional `TensorSpace.Serialization.Json` assembly using .NET 10 BCL JSON; keep model contracts serializer-neutral.
 - Validate model type/schema/features, required fields, all numeric invariants, input limits, and stable errors on import.
 - Provide deterministic writer/reader with versioned compatibility behavior and preserve parameter double values/order/units.
 - Add a domain-neutral console consumer sample using public fit, snapshot, optional serialization/restore, and explicit-coordinate evaluation APIs.
-- Publish package/project references only as required for actual consumer use.
+- Add the adapter, tests, and consumer example to the solution without adding a serializer dependency/reference to Core or SignalProcessing.
 
 **Deliverables**
-- Adapter package/project (proposed `TensorSpace.Serialization.Json`) only if approved; schema example, compatibility behavior, size/depth/component limits, README/sample.
-- Package version and dependency compatibility notes; no database or network layer.
+- `TensorSpace.Serialization.Json` with stable `HarmonicModelJson.Serialize`/`Deserialize`, explicit error codes, and immutable validated options (16 MiB, depth 32, 1,024 component defaults).
+- Versioned portable envelope, deterministic UTF-8 output, exact finite-double round trip, validated optional provenance, and explicit compatible-minor handling.
+- `samples/TensorSpace.Serialization.Json.Consumer`, compiling against public TensorSpace APIs; no database or network layer.
 
 **Tests**
 - Byte-deterministic repeated serialization; exact semantic/bit round-trip for finite values including signed zero and subnormals; component order and units preserved.
@@ -79,7 +80,7 @@ Follow `T3-ARCHITECTURE.md`, `T3-MODEL-CONTRACTS.md`, `T3-EVALUATION-SPEC.md`, a
 
 **Exclusions**: databases, remote services, application DTOs, reflection activation, plugin discovery, custom binary formats, mandatory serializer dependency in Core/SignalProcessing.
 
-**Acceptance**: import/export preserves model function and exact finite coefficients; errors are explicit; deterministic output follows schema rules; optional package does not create cycles; sample consumes only public APIs.
+**Acceptance**: import/export preserves the model function and exact finite parameter/provenance values; errors are explicit; deterministic output follows schema rules; optional package has only the SignalProcessing dependency direction and no cycle; sample consumes only public APIs. Locally, the Release build passed with 0 warnings/errors; tests passed Core 34/34, SignalProcessing 213/213, and Serialization.Json 18/18 (265 total, 0 skipped); the sample built and ran. Cross-platform CI on the pushed T3.3 commit remains before the independent review handoff.
 
 ## T3.4 — Final hardening and cross-platform release review
 

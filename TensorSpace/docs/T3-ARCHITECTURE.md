@@ -1,6 +1,6 @@
 # T3 Model Contracts — Architecture
 
-**Status:** T3.0 architecture approved; T3.1 implementation complete and awaiting independent review. T3.0 contract refinements are recorded below.
+**Status:** T3.0 architecture approved; T3.1 and T3.2 passed independent review. T3.3 implements the approved optional JSON adapter and public-API consumer example; it will stop for independent review after validation.
 
 ## 1. Purpose and boundary
 
@@ -16,7 +16,7 @@ T3 is not a forecast feature. Evaluation outside the training interval is mathem
 - `TensorSpace.SignalProcessing` references Core and Math.NET Numerics 5.0.0. It owns `TensorSpace.SignalProcessing.Harmonic`, including fit options, fixed-frequency components, fit results, diagnostics, and the rank/conditioning policy.
 - `HarmonicFitResult` currently contains the fitted coefficients and options together with reconstructed and residual `SampledSeries`, residual RMS, degrees of freedom, and diagnostics. It is an in-memory fit report, not yet a portable model snapshot.
 - `AlgorithmDescriptor` already carries a stable algorithm ID, implementation `Version`, capability, sampling assumption, and options/output schema labels. Its implementation version is not a model-snapshot schema version.
-- The solution currently has only Core and SignalProcessing production assemblies. SignalProcessing has a Core project reference and a Math.NET package reference; Core has no external package reference. CI builds/tests the .NET 10 solution on Windows and Ubuntu with warnings as errors.
+- At the T3.0 baseline the solution had only Core and SignalProcessing production assemblies. T3.3 adds the optional `TensorSpace.Serialization.Json` adapter, which references SignalProcessing and uses the .NET 10 BCL serializer; SignalProcessing retains its Core reference and Math.NET dependency, and Core remains serializer-free. CI builds/tests the .NET 10 solution on Windows and Ubuntu with warnings as errors.
 - Reviewed the accepted `docs/ADR/0001-core-boundaries.md`, which requires domain-independent .NET class libraries and keeps finance, I/O, persistence, UI, HTTP, and LLM dependencies out of Core/algorithm modules. T3.0 adds proposed ADRs that refine model-contract, coordinate, snapshot, and serialization boundaries without changing that baseline.
 
 T2's required behavior remains unchanged: fixed caller-supplied frequencies in cycles/sample, centered coordinate `u = sampleIndex - (N-1)/2`, coefficient equation `a*cos(2*pi*f*u) + b*sin(2*pi*f*u)`, nullable derived phase `atan2(-b,a)`, explicit rank and condition diagnostics, finite results, and immutable outputs.
@@ -40,10 +40,10 @@ TensorSpace.Core
 TensorSpace.SignalProcessing (Harmonic fit, model snapshot, evaluation)
 	  ^
 	  |
-TensorSpace.Serialization.Json (optional adapter; only if/when T3.3 approves it)
+TensorSpace.Serialization.Json (optional adapter; approved and implemented in T3.3)
 ```
 
-The arrows indicate that the lower package references the package above it. Core does not reference SignalProcessing or serialization. SignalProcessing does not reference a serializer. An optional `TensorSpace.Serialization.Json` adapter references the harmonic contracts and a JSON implementation; console applications may use in-memory snapshots without it. Do not add a package merely to host examples.
+The arrows indicate that the lower package references the package above it. Core does not reference SignalProcessing or serialization. SignalProcessing does not reference a serializer. The optional `TensorSpace.Serialization.Json` adapter references SignalProcessing and uses the BCL JSON implementation; console applications may use in-memory snapshots without it. The consumer example remains a sample project, not a production package.
 
 ### Public API placement
 
@@ -91,11 +91,11 @@ Reject nonfinite coordinates and unrepresentable intermediate/final values expli
 
 ## 7. Serialization and integration
 
-The model contracts remain serializer-neutral. Define a JSON-compatible portable envelope with explicit format version, mandatory model family/type/schema identity, required features, coordinate/parameter conventions, units, finite numeric parameters, and optional fit provenance containing the actual algorithm descriptor and complete diagnostic projection. The JSON adapter is a separate optional package; it does not add JSON attributes or serializer dependencies to Core/SignalProcessing types.
+The model contracts remain serializer-neutral. T3.3 implements the `tensorspace.model-snapshot` JSON envelope in `TensorSpace.Serialization.Json`, with explicit format/model versions, model identity, required features, coordinate/parameter conventions, units, finite parameters, and optional fit provenance containing the supplied algorithm descriptor and complete diagnostic projection. The adapter does not add JSON attributes or serializer dependencies to Core/SignalProcessing types. It validates configurable import limits (defaults: 16 MiB, depth 32, 1,024 harmonics), and exposes only `NumericResult<T>`, model contracts, strings, and adapter-owned options.
 
 Unsupported type/schema/required features, malformed structure, inconsistent center/sample-count metadata, duplicate or invalid frequencies, NaN, and infinities are explicit import failures. Use no CLR type names, assembly-qualified names, arbitrary type activation, database, network, or plugin mechanism. The full compatibility and deterministic-format policy is specified in `T3-SERIALIZATION-SPEC.md`.
 
-A domain-neutral console example is specified in that document and the plan. It uses `HarmonicRegressor`, converts the successful fit to a model snapshot, optionally serializes/restores through the adapter, then calls `HarmonicModelEvaluator` using explicit coordinates. It does not copy fitting code.
+A domain-neutral, compile-ready console example is implemented in `samples/TensorSpace.Serialization.Json.Consumer`. It uses public APIs to create `SampledSeries`, fit through `HarmonicRegressor`, convert the successful fit to a model snapshot, serialize/restore through the optional adapter, and call `HarmonicModelEvaluator` at explicit coordinates. It reports errors/warnings, units, and labels mathematical extrapolation. It does not copy fitting code.
 
 ## 8. Execution and numerical constraints
 
@@ -109,14 +109,13 @@ A domain-neutral console example is specified in that document and the plan. It 
 
 ## 9. ADRs and review gate
 
-Approved T3.0 ADRs are `ADR/ADR-T3-001-model-assembly-boundary.md`, `ADR/ADR-T3-002-coordinate-semantics.md`, `ADR/ADR-T3-003-snapshot-layering.md`, and `ADR/ADR-T3-004-json-compatibility.md`. The JSON adapter implementation remains a T3.3 gate.
+Approved T3 ADRs are `ADR/ADR-T3-001-model-assembly-boundary.md`, `ADR/ADR-T3-002-coordinate-semantics.md`, `ADR/ADR-T3-003-snapshot-layering.md`, and `ADR/ADR-T3-004-json-compatibility.md`. T3.3 implements the approved JSON adapter and remains gated on independent implementation review.
 
 ## 10. Remaining review questions
 
-T3.0 architecture and the T3.1 contract refinements are approved. Remaining decisions belong to later milestones:
+T3.0 architecture and the T3.1/T3.2 contract refinements are approved. T3.3 resolves its adapter and initial-limit decisions; remaining decisions belong to later milestones:
 
-1. What finite default payload limit should the T3.3 JSON adapter use, and should callers be able to override it?
-2. Which older/newer model schema minor versions, if any, should a future reader support beyond the currently implemented exact `1.0` contract?
-3. Should model snapshots preserve additional provenance (e.g. source candidate list) when the current fit result does not provide it? TensorSpace must not fabricate such provenance.
+1. Which older/newer model schema minor versions, if any, should a future reader support beyond the currently implemented exact `1.0` contract?
+2. Should model snapshots preserve additional provenance (e.g. source candidate list) when the current fit result does not provide it? TensorSpace must not fabricate such provenance.
 
-T3.0 architecture approval authorized T3.1 only. Its required refinements were: model identity is mandatory and algorithm provenance optional; provenance is a complete portable projection of current T2 diagnostics; schema 1.0 rejects unsupported type, features, capabilities, and coordinate/coefficient conventions. T3.1 passed independent review. T3.2 evaluation is implemented and stopped for independent review; T3.3 remains gated and unstarted.
+T3.0 architecture approval authorized T3.1 only. Its required refinements were: model identity is mandatory and algorithm provenance optional; provenance is a complete portable projection of current T2 diagnostics; schema 1.0 rejects unsupported type, features, capabilities, and coordinate/coefficient conventions. T3.1 and T3.2 passed independent review. T3.3 implements only the approved adapter, compatibility rules, limits, and sample; it stops for independent review before any T3.4 work.

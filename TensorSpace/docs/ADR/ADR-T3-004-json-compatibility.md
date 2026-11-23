@@ -1,6 +1,6 @@
 # ADR-T3-004: Versioned JSON-compatible snapshots with an optional adapter
 
-- **Status:** Accepted design; adapter implementation remains gated on T3.3
+- **Status:** Accepted; T3.3 adapter implementation complete, awaiting independent review
 - **Date:** 2026-11-23
 - **Decision owner:** TensorSpace architecture review
 
@@ -10,7 +10,7 @@ Downstream applications need to retain/restore immutable models without copying 
 
 ## Decision
 
-Define a neutral JSON-compatible envelope with its own format major/minor version, a nested model schema major/minor version, stable model family/type/convention IDs, separate algorithm ID/implementation version provenance, explicit required-feature IDs, parameter units, and finite numeric coefficients. Implement the parser/writer only in an optional adapter (proposed `TensorSpace.Serialization.Json`), never by adding JSON attributes/dependencies to Core or SignalProcessing.
+Define a neutral JSON-compatible envelope with its own format major/minor version, a nested model schema major/minor version, stable model family/type/convention IDs, separate algorithm ID/implementation version provenance, explicit required-feature IDs, parameter units, and finite numeric coefficients. Implement the parser/writer only in the optional `TensorSpace.Serialization.Json` adapter, never by adding JSON attributes/dependencies to Core or SignalProcessing. T3.3 implements it using .NET 10 `System.Text.Json`; the adapter references SignalProcessing and the numerical assemblies do not reference the adapter or JSON serializer.
 
 Compatibility rules:
 
@@ -22,7 +22,7 @@ Compatibility rules:
 - Reject NaN/Infinity and all inconsistent/invalid model metadata before constructing an immutable snapshot.
 - Use deterministic UTF-8 output, stable property order, invariant round-trip finite doubles, sorted capability/feature sets, and original component order.
 
-The adapter must bound payload size, nesting, and component count. Proposed defaults (16 MiB payload, JSON depth 32, explicit component cap) require review before implementation.
+The adapter bounds imported payload size, nesting, and harmonic component count with configurable validated defaults: 16 MiB UTF-8 payload, JSON depth 32, and 1,024 components. These checks occur before snapshot/component construction; the payload cap is checked before JSON parsing. The adapter returns TensorSpace `NumericResult<T>` contracts and stable `model.*` errors, not serializer-specific objects or raw parser exceptions.
 
 ## Alternatives
 
@@ -37,8 +37,9 @@ The adapter must bound payload size, nesting, and component count. Proposed defa
 - A schema major migration requires explicit versioned migration logic; no shape guessing or CLR type activation.
 - Deterministic bytes are guaranteed only for a given approved adapter/schema implementation, not across unrelated serializer implementations.
 
-## Remaining T3.3 review questions
+## T3.3 decisions
 
-- Approve the optional JSON adapter assembly or defer it until a concrete second consumer exists?
-- Are additive minor fields and ignored unknown optional fields acceptable, or should all unknown fields be rejected for stricter preservation?
-- Approve or revise the proposed import size/depth/component limits?
+- The optional JSON adapter assembly is approved and implemented as `TensorSpace.Serialization.Json`; model contracts remain in SignalProcessing, and the domain-neutral console consumer is a sample project.
+- Format `1.0` rejects unknown fields. Readers accept unknown optional fields only for a newer minor within major `1`; unknown required features remain failures. Model schema support remains exactly `1.0`.
+- The initial configurable import limits are approved as 16 MiB, depth 32, and 1,024 harmonic components.
+- Imported fit provenance is validated metadata, not proof that TensorSpace produced the fit.

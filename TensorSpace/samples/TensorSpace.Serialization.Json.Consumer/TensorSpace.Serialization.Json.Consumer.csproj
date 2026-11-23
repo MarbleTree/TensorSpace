@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>TensorSpace.Serialization.Json.Consumer</AssemblyName>
+    <RootNamespace>TensorSpace.Serialization.Json.Consumer</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TensorSpace.Core\TensorSpace.Core.csproj" />
+    <ProjectReference Include="..\..\src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj" />
+    <ProjectReference Include="..\..\src\TensorSpace.Serialization.Json\TensorSpace.Serialization.Json.csproj" />
+  </ItemGroup>
+
+</Project>

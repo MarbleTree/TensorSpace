@@ -1,12 +1,14 @@
 # T3 Model Snapshot — Serialization Specification
 
-**Status:** T3.0 serialization boundary/compatibility design approved. No serializer, DTO, JSON package, or persistence API is implemented; implementation remains in T3.3.
+**Status:** T3.3 implementation and local Windows Release validation complete; cross-platform CI and independent review remain. The optional `TensorSpace.Serialization.Json` adapter uses .NET 10 `System.Text.Json`; public numerical contracts remain serializer-neutral. It exposes `HarmonicModelJson.Serialize`/`Deserialize`, immutable validated import limits, and stable `model.*` failures. The consumer example is in `samples/TensorSpace.Serialization.Json.Consumer`.
 
 ## 1. Boundary and format
 
-Define a portable, JSON-compatible value schema for a harmonic model snapshot. Do not make Core or SignalProcessing types depend on a particular JSON serializer, database, network, or application. T3.3 should implement the JSON reader/writer in an optional `TensorSpace.Serialization.Json` adapter that references the harmonic contracts. In-memory consumers need not reference that adapter.
+The portable, JSON-compatible value schema is implemented by the optional `TensorSpace.Serialization.Json` adapter. Core and SignalProcessing types do not depend on a JSON serializer, database, network, or application. In-memory consumers need not reference the adapter.
 
 The serialized document contains data only. It must not include CLR full names, assembly-qualified type names, delegates, executable expressions, arbitrary type discriminators, reflection instructions, or data requiring plugin activation.
+
+The supported format identifier is `tensorspace.model-snapshot`, with format version `1.0`. Model schema `1.0` is independently validated. The adapter accepts additive optional fields only for a newer minor version within format major `1`; unknown fields in format `1.0` are rejected. Required fields remain required for every compatible minor. Schema/model conventions are still validated against the exact supported harmonic schema and are never inferred from the envelope version.
 
 Two independent versions are required:
 
@@ -19,9 +21,9 @@ The model descriptor has mandatory model identity but no algorithm field. Algori
 
 The envelope's `requiredFeatures` is the serialized representation of the model descriptor's required-feature set; there is one canonical set and no conflicting nested copy. Compatible-minor additions are optional by default. Any field needed to interpret new semantics must be represented by a required-feature token that older readers reject.
 
-## 2. Proposed JSON shape
+## 2. JSON shape
 
-Illustrative only; exact names are pending approval:
+Canonical property names and ordering used by the adapter:
 
 ```json
 {
@@ -106,7 +108,7 @@ Empty harmonic arrays are valid (intercept-only or trend-only). Array order is s
 
 The adapter treats the document as untrusted input. Validate before constructing the public snapshot:
 
-1. Enforce payload size/depth and component-count limits before large allocation. Proposed defaults to review: 16 MiB, depth 32, and a configurable harmonic count cap; do not accept unbounded payloads.
+1. Enforce payload size/depth and component-count limits before model-array allocation. `HarmonicModelJsonOptions.Default` uses a maximum UTF-8 payload of 16 MiB, maximum JSON nesting depth 32, and maximum 1,024 harmonic components. All three are configurable and must be positive (component count may be zero); over-limit input fails explicitly. The UTF-8 byte limit is checked before JSON parsing/allocation, and component count is checked before constructing harmonic objects/arrays. These limits apply to import; runtime/provider overhead is not a process-wide memory bound.
 2. Validate known format ID/version and required-feature tokens before binding model fields.
 3. Validate recognized family/type/schema/convention/capabilities and required fields.
 4. Require finite values for every parameter and numerical diagnostic. Reject NaN and either infinity (JSON itself disallows named NaN/Infinity tokens; parsers may still accept extensions).
@@ -122,9 +124,9 @@ For an unchanged adapter version and snapshot, serialization must be determinist
 
 Tests compare serialized bytes for repeated writes and compare imported doubles to original double bit patterns, including signed zero and subnormal values. Cross-serializer-version byte identity is not promised unless both implement the same canonicalization contract. Semantic round-trip and exact finite parameter round-trip are required.
 
-## 7. Downstream console example (planned)
+## 7. Downstream console example
 
-The following is conceptual T3 API usage; it is intentionally not compile-ready before T3.1–T3.3 define and implement the signatures. A consumer references TensorSpace packages and never copies the fit algorithm.
+The following illustrates the implemented public-API flow. The complete compile-ready consumer is `samples/TensorSpace.Serialization.Json.Consumer/Program.cs`; it is included in the solution and uses project/package references rather than private implementation access. It does not copy the fitting algorithm.
 
 ```csharp
 using System.Globalization;
@@ -154,7 +156,7 @@ NumericResult<HarmonicFitResult> fit = new HarmonicRegressor().Fit(
 if (!fit.IsSuccess)
 {
 	Console.Error.WriteLine($"{fit.ErrorCode}: {fit.ErrorMessage}");
-	return;
+	return 1;
 }
 foreach (NumericWarning warning in fit.Warnings)
 {
@@ -166,26 +168,26 @@ NumericResult<string> json = HarmonicModelJson.Serialize(snapshot);
 if (!json.IsSuccess)
 {
 	Console.Error.WriteLine($"{json.ErrorCode}: {json.ErrorMessage}");
-	return;
+	return 1;
 }
 NumericResult<HarmonicModelSnapshot> restored = HarmonicModelJson.Deserialize(json.Value);
 if (!restored.IsSuccess)
 {
 	Console.Error.WriteLine($"{restored.ErrorCode}: {restored.ErrorMessage}");
-	return;
+	return 1;
 }
 
-// 128 is outside the training range [0, observations.Count-1]; this is an
+// 128 is outside the training range [0, observations.Length-1]; this is an
 // explicit mathematical extrapolation, not a validated forecast.
 NumericResult<HarmonicEvaluationResult> evaluated = new HarmonicModelEvaluator().EvaluateMany(
 	restored.Value,
-	[observations.Count - 1d, observations.Count],
+	[observations.Length - 1d, observations.Length],
 	context,
-	new HarmonicEvaluationOptions(ExtrapolationPolicy.AllowExtrapolation));
+	new HarmonicEvaluationOptions(allowExtrapolation: true));
 if (!evaluated.IsSuccess)
 {
 	Console.Error.WriteLine($"{evaluated.ErrorCode}: {evaluated.ErrorMessage}");
-	return;
+	return 1;
 }
 
 foreach (double value in evaluated.Value.Values)
@@ -194,8 +196,10 @@ foreach (double value in evaluated.Value.Values)
 }
 ```
 
-A real example must include a small analytic input array, show the model/value units, inspect fit warnings and evaluation errors, and clearly label the out-of-range value as extrapolation. Retaining `snapshot` in memory is valid without JSON; serialization is optional and adapter-owned.
+The implemented sample includes a small analytic input array, reports model/value units, inspects fit warnings and evaluation errors, and labels the out-of-range value as mathematical extrapolation. Retaining `snapshot` in memory is valid without JSON; serialization is optional and adapter-owned.
 
 ## 8. Package boundary
 
-The JSON schema is portable; the .NET adapter is optional. No JSON attributes or serializer-specific types belong on `HarmonicModelSnapshot` or Core data types. The adapter may use the .NET 10 BCL serializer internally, but its public methods expose TensorSpace results and strings/streams, not serializer nodes/options. Stream APIs, if added, must document ownership and cancellation. Database storage and remote transport are outside scope.
+The JSON schema is portable; the .NET adapter is optional. No JSON attributes or serializer-specific types belong on `HarmonicModelSnapshot` or Core data types. The adapter uses the .NET 10 BCL serializer internally; public methods expose only `NumericResult<T>`, model contracts, strings, and adapter-owned validated limit options, not serializer nodes/options. The dependency direction is `Serialization.Json -> SignalProcessing -> Core`; neither numerical assembly references the adapter or `System.Text.Json`. Stream APIs, if added, must document ownership and cancellation. Database storage and remote transport are outside scope.
+
+Imported fit provenance is checked for structural/numeric consistency and agreement with model sample metadata. It remains caller-supplied metadata and is not cryptographic or other proof that TensorSpace performed the fit.

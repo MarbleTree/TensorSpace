@@ -2,9 +2,14 @@
   <Folder Name="/src/">
     <Project Path="src/TensorSpace.Core/TensorSpace.Core.csproj" />
     <Project Path="src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj" />
+    <Project Path="src/TensorSpace.Serialization.Json/TensorSpace.Serialization.Json.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TensorSpace.Core.Tests/TensorSpace.Core.Tests.csproj" />
     <Project Path="tests/TensorSpace.SignalProcessing.Tests/TensorSpace.SignalProcessing.Tests.csproj" />
+    <Project Path="tests/TensorSpace.Serialization.Json.Tests/TensorSpace.Serialization.Json.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/TensorSpace.Serialization.Json.Consumer/TensorSpace.Serialization.Json.Consumer.csproj" />
   </Folder>
 </Solution>
