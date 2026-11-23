@@ -151,5 +151,24 @@
 ### Review status
 - T1.3 numerical hardening complete; stopped before T1.4.
 
+## 2026-11-23 — T1.4 spectral peak detection
+- Added immutable peak-detection options, candidate, and result contracts plus deterministic candidate detection over the existing `SpectrumResult`; no FFT, interpolation, frequency refinement, harmonic regression, or forecasting was added.
+- Documented the exact adjacent-bin neighborhood, equal-valued plateau handling (lowest-index representative, strict superiority over outside neighbors), inclusive physical-frequency range, bin/frequency separation semantics, endpoint policy, ranking, and deterministic tie-break in `docs/NUMERICAL-SPEC.md` before implementing detection.
+- Default ranking is one-sided amplitude; PSD ranking is selectable. Candidates are greedily retained in descending ranking-value then ascending-bin order, rejecting candidates strictly closer than the configured separation. DC and even-length Nyquist are excluded by default; excluded endpoints still participate in local-maximum comparisons.
+- A zero spectrum, flat multi-bin spectrum, or absence of eligible candidates returns a successful empty result with a distinct warning. A nonzero singleton is eligible only as DC when DC inclusion is enabled. Results carry bin index, both frequency representations, amplitude, PSD, ranking metadata, and sample/window/scaling metadata. Input spectra remain immutable.
+- Options and spectrum metadata are validated explicitly; cancellation, estimated iteration/memory limits, and elapsed-time limits are checked. Updated `docs/TEST-STRATEGY.md` for peak-specific known-answer, option, immutability, cancellation, and budget coverage.
+- Numerical/API limitations: candidates identify existing FFT bins only and are bounded by spectrum resolution; exact-value plateaus are based on exact `double` equality. Iteration and memory limits use conservative preflight estimates, not measured operation counts or process-wide memory. Sorting is synchronous and cannot be interrupted mid-sort; cancellation/time checks bracket it.
+
+### T1.4 validation
+- Focused detector tests: `dotnet test tests/TensorSpace.SignalProcessing.Tests/TensorSpace.SignalProcessing.Tests.csproj -c Release --filter FullyQualifiedName~SpectralPeakDetectorTests` ✅ (16/16 passed).
+- Full build: `dotnet build TensorSpace.slnx -c Release` ✅ (0 warnings, 0 errors; warnings treated as errors by project settings).
+- Complete tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 90 passed
+  - Total: 124 passed, 0 failed, 0 skipped
+
+### Review status
+- T1.4 implementation complete; stopped before T1.5 for architectural review.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

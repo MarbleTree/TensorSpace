@@ -14,6 +14,7 @@ Unit tests: types, transforms, option validation, phase conventions. Numerical k
 - Resource-budget tests should verify exact accepted/rejected iteration boundaries and explicit time/memory limit failures where the operation can estimate them.
 - Window fixtures should compare against independently derived coefficient values, including symmetric/periodic N=1 and N=2 edges, coherent gain, and energy; coefficient formula assertions should use precision justified by floating-point cosine evaluation.
 - Spectral tests should independently check forward DFT sign/scaling, odd/even one-sided bins, DC/Nyquist factors, amplitude and PSD separately, and integration of PSD by frequency resolution for analytically known signals.
+- Peak-detection tests should use independent single- and multi-tone signals, equal-ranked and adjacent bins, inclusive physical-frequency filters, separation in bins and physical units, endpoint flags, flat/zero/short spectra, deterministic ordering, immutability, invalid options, cancellation, and iteration/memory/time budget boundaries.
 - Degenerate windows with zero coherent gain or zero energy must fail explicitly; tests must ensure no division by zero or implicit window replacement occurs.
 - CI on Windows and Linux for the core libraries.
 
