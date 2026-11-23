@@ -4,8 +4,7 @@
 A uniformly sampled observation `x[n]`, n=0..N-1, with sample spacing Δt. Frequency is measured in cycles per sample or cycles per specified time unit; conversion must be explicit. For nonuniform observations, resample with a documented policy or use a method designed for irregular sampling.
 
 ## Baseline harmonic model
-`x[n] = b0 + b1*n + Σ_k (a_k cos(2π f_k n) + b_k sin(2π f_k n)) + e[n]`.
-For fixed `f_k`, estimate linear coefficients by least squares with QR/SVD, **not** normal-equation inversion. Amplitude `A_k = sqrt(a_k²+b_k²)`, phase `φ_k = atan2(-b_k, a_k)` for the convention `A cos(ωn+φ)`. Check convention with reference signals.
+For T2, use centered sample coordinate `u_n = n - (N-1)/2` and model `x[n] = c + β*u_n + Σ_k (a_k cos(2π f_k u_n) + b_k sin(2π f_k u_n)) + e[n]`, where the trend term is optional and `f_k` is in cycles/sample. For fixed frequencies, solve the linear least-squares problem with QR; use SVD for rank and condition diagnostics. Do not form normal equations. Component amplitude is `A_k = hypot(a_k,b_k)` and center-referenced phase is `φ_k = atan2(-b_k,a_k)` for `A*cos(ωu+φ)`. See `docs/T2-NUMERICAL-SPEC.md` for the T2.0 proposal, phase origin, rank/conditioning, and failure policy.
 
 ## Estimation pipeline
 1. Validate series length, monotonic time, finite values and sample units.

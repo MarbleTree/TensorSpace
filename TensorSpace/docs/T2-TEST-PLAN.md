@@ -1,0 +1,44 @@
+# T2 Harmonic Fitting — Independent Test Plan
+
+**Status:** T2.0 proposal; acceptance tests are requirements for future implementation, not evidence that T2 is implemented.
+
+## Test principles
+
+- Use direct analytic signal fixtures and independently specified expected parameters. Do not compute expected answers by calling the fitter, its matrix builder, its QR/SVD implementation, or the T1 FFT.
+- Keep the production solver on Math.NET; tests may use closed-form expectations or fixed reference values only. Avoid copying the production design-matrix calculation to generate expected coefficients.
+- State tolerance per fixture. Use a combination of absolute and relative tolerances appropriate to the signal scale; do not rely on one global epsilon. Test coefficient, amplitude, phase, reconstruction, and residual separately.
+- Test deterministic repeatability with the same input/options/provider version and verify that the input and immutable results are not mutable through returned collections.
+- Every failure test asserts `NumericResult.IsSuccess == false`, stable error code, and understandable message/warnings; never read `.Value` on failures.
+
+## Independent known-answer fixtures
+
+1. **Single phased tone, no trend:** e.g. `N=128`, `f=8/128`, `A=3`, `phiCenter=0.37`, `c=1.25`; synthesize samples directly as `c + A*cos(2*pi*f*u + phiCenter)`. Verify frequency, amplitude, phase, intercept, reconstructed values, residual RMS, and phase-origin convention.
+2. **Two tones plus trend:** use nonoverlapping exact-bin frequencies and independently chosen amplitudes/phases, plus `c + beta*u`. Verify both components in caller order, fitted intercept and slope/sample, and residual RMS. Choose fixture frequencies/phases so model terms are identifiable; do not assume every cosine is orthogonal to a trend.
+3. **Sampling interval and units:** repeat a tone with `DeltaT != 1` and a declared unit such as seconds. Verify fit input/output frequency remains cycles/sample and metadata carries the declared interval/unit; independently calculate physical cycles per declared unit as `f/DeltaT`.
+4. **Odd/even lengths and centered origin:** use known formulas with odd and even `N`; verify `u_i`, first-sample vs center phase conversion, and preservation of the original axis.
+5. **Intercept-only and trend-only:** empty frequency list fits a constant; optional trend recovers a known line. Test `N=1` intercept-only, and rank/insufficient behavior for a requested underdetermined trend.
+6. **Zero-amplitude component:** include a requested component absent from the signal. Verify finite zero/near-zero amplitude, null phase at the specified tolerance threshold, and a phase-undefined warning.
+7. **Noisy signal:** add deterministic, explicitly seeded/fixed noise to a known tone. Verify fit remains finite, the expected fixed frequency is used without refinement, and residual diagnostics match independent checks within declared bounds.
+8. **T1 candidate integration:** construct a T1 spectral candidate list, copy only `FrequencyCyclesPerSample` values into options, and fit the original unwindowed observations. Verify no FFT result/window type is required by the fitter contract and that a deliberately windowed input is not the documented fit input.
+
+## Rank, conditioning, invalid data, and edge tests
+
+- Constructor validation: empty list accepted; NaN/infinite/negative/zero/Nyquist/>Nyquist frequencies rejected; exact duplicates rejected; caller list mutation after construction does not affect options; unknown enum rejected.
+- Underdetermined `N<p` returns `harmonic.insufficient_samples` before matrix allocation.
+- Construct a small full-width design with dependent trend/harmonic columns to require `harmonic.rank_deficient`. Verify there is no dropped-column or pseudoinverse success.
+- Use two distinct, extremely close frequencies to exceed the condition threshold while remaining numerically full rank. Default policy fails; explicit `AllowWithWarning` succeeds only if all outputs are finite and reports rank/condition/warning. Include a well-conditioned control.
+- `NaN`, positive/negative infinity, timestamped axis, and malformed/nonuniform inputs fail explicitly and distinctly where the container permits construction.
+- Test extreme finite signal magnitudes and coefficient/reconstruction/residual overflow; success may not contain NaN/infinity. Test residual RMS stability for large but representable residuals.
+- Verify exact sample-axis, value-unit, and input immutability preservation; verify component frequency order follows options order.
+
+## Budget, cancellation, and determinism
+
+- Pin the estimator formulas in `T2-NUMERICAL-SPEC.md`; test the exact accepted `MaxIterations` boundary and one-unit-below rejection, including checked-estimate overflow.
+- Test the minimum accepted integer MiB budget derived from the exact estimate and one MiB below rejection without allocating a matrix larger than the test needs; preflight must occur before large allocations.
+- Pre-cancelled context fails before design allocation. Add cancellation triggered during matrix construction and after a synchronous factorization boundary using controlled test hooks only if needed; do not add production global hooks.
+- Test time budget at preflight, matrix loops, and factorization boundary. Document that a library QR/SVD call cannot be preempted.
+- Run identical fixed-input fits twice and compare every scalar, component, warning, reconstruction, and residual. No global/random seed use is permitted.
+
+## Exit criteria per implementation milestone
+
+Each T2.1-T2.5 milestone in `T2-IMPLEMENTATION-PLAN.md` must pass its listed focused tests before proceeding. T2.5 additionally runs the entire solution, architecture-boundary tests, and configured Windows/Linux CI. No implementation milestone may silently loosen expected tolerances to hide a failure; specification errors must be corrected and reviewed first.

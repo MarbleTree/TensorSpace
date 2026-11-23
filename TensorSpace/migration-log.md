@@ -190,5 +190,13 @@
 ### Review status
 - T1.5 implementation complete; T1 is ready for final milestone review. No T2 work was started.
 
+## 2026-11-23 — T2.0 harmonic-fitting architecture and numerical design
+- Reviewed the accepted Core/SignalProcessing boundaries, numerical contracts, test strategy, roadmap, API sketch, migration history, and T1.1–T1.5 APIs. T2 remains within `TensorSpace.SignalProcessing`; no new assembly or package is proposed.
+- Created `docs/T2-ARCHITECTURE.md`, `docs/T2-NUMERICAL-SPEC.md`, `docs/T2-TEST-PLAN.md`, and `docs/T2-IMPLEMENTATION-PLAN.md`. Updated the shared numerical baseline, roadmap, and this log.
+- Proposed fixed-frequency least squares with centered sample coordinates, cycles/sample inputs, intercept plus optional trend, immutable components/results/diagnostics, Math.NET Numerics 5.0.0 thin QR solve and SVD rank/condition diagnostics. T1 peaks hand off only frequency values; fitting uses original unwindowed observations and has no FFT contract dependency.
+- Specified strict rank-deficiency failure, default ill-conditioning rejection at `conditionNumber > 1/sqrt(machine epsilon)` with explicit warning-only opt-in, phase-unavailable threshold, reconstruction/residual convention, and aggregate work/memory/time/cancellation estimates. No T2 implementation or T2.1 work was started.
+- Carried open T1 items forward: review T1.1 unconditional clamps; synchronous FFT/sort/factorization cancellation limits; estimated rather than process-wide resource limits; T0.1 missing-mask/infinity policy questions; and remote Windows/Linux Actions verification for the latest local T1.5 commit. T1.4 plateau, metadata-consistency, and physical-separation follow-ups are recorded as resolved in T1.5.
+- No build or test run was needed for this documentation-only design change. T2.1 is explicitly blocked until independent review approves the T2.0 decisions.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
