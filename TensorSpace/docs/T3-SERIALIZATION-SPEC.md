@@ -1,6 +1,6 @@
 # T3 Model Snapshot — Serialization Specification
 
-**Status:** T3.3 implementation passed independent review and Windows/Linux Release CI run 21. T3.4 adds adversarial validation and package checks. The optional `TensorSpace.Serialization.Json` adapter uses .NET 10 `System.Text.Json`; public numerical contracts remain serializer-neutral. It exposes `HarmonicModelJson.Serialize`/`Deserialize`, immutable validated import limits, and stable `model.*` failures. The consumer example is in `samples/TensorSpace.Serialization.Json.Consumer`.
+**Status:** T3.3 implementation passed independent review and Windows/Linux Release CI run 21. T3.4 adversarial validation and Windows/Linux Release package checks passed in run 23. The optional `TensorSpace.Serialization.Json` adapter uses .NET 10 `System.Text.Json`; public numerical contracts remain serializer-neutral. It exposes `HarmonicModelJson.Serialize`/`Deserialize`, immutable validated import limits, and stable `model.*` failures. The consumer example is in `samples/TensorSpace.Serialization.Json.Consumer`.
 
 ## 1. Boundary and format
 

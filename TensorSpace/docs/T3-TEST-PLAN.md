@@ -1,6 +1,6 @@
 # T3 Model Contracts — Test Plan
 
-**Status:** T3.1–T3.3 tests are accepted. T3.3 passed Windows/Linux GitHub Actions run 21 (Core 34, SignalProcessing 213, JSON adapter 18; 265 total per platform). T3.4 adds the hardening cases below and repeats the final Release gate.
+**Status:** T3.1–T3.3 tests are accepted. T3.4 hardening passed GitHub Actions run 23 on Windows/Linux for commit `96b007f20b11090b512bc13bddfc7e228c06b628`: Core 34, SignalProcessing 216, JSON adapter 23 (273 total per platform), with 0 skipped and 0 build warnings/errors. All three Release packages packed successfully on both platforms.
 
 ## Test principles
 
@@ -73,6 +73,8 @@ Implemented in `HarmonicModelJsonTests` (18 existing focused tests accepted): de
 - Report Core, SignalProcessing (including Harmonic), and adapter test totals separately on each platform; require zero failures/skips and zero compiler/analyzer warnings under warnings-as-errors.
 - Check public API compatibility against T2 (no removed or reinterpreted T2 members); inspect package dependency graph for cycles and forbidden application-specific references.
 - Exercise the complete fit -> snapshot -> serialize -> restore -> explicit evaluation flow with independent known-frequency and coefficient fixtures, deterministic repeatability, and clear extrapolation labels.
+
+T3.4 release-gate outcome: all items passed in GitHub Actions run 23 and the local Release suite; package IDs, versions, README inclusion, and nuspec dependency edges were inspected from the generated packages. See `../migration-log.md` for exact run links, totals, package graph, and the hosted-runner warning.
 
 ## Acceptance rule
 
