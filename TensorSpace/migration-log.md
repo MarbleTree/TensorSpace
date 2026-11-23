@@ -129,5 +129,27 @@
 ### Review status
 - T1.3 implementation complete; stopped before T1.4 peak detection for architectural review.
 
+## 2026-11-23 — T1.3 spectral numerical hardening
+- Replaced the PSD chain `(|X|/sqrt(E))*sqrt(DeltaT*q)` followed by squaring with exponent-scaled product/quotient evaluation for `q*DeltaT*|X|^2/E`; coherent-gain amplitude normalization uses the same scaled approach for `q*|X|/C`.
+- The scaled calculation avoids avoidable intermediate overflow/underflow and explicitly fails if a nonzero amplitude/PSD rounds to zero or exceeds finite `double` range. No values are clamped, no windows are substituted, and DFT/amplitude/PSD conventions are unchanged.
+- Added checks for nonzero window products that underflow to zero, plus retained finite checks for DFT coefficients, magnitude, frequencies, amplitude, and PSD.
+- Verified the exponent-scaled frequency-resolution calculation at `double.MaxValue`; too-small positive intervals whose reciprocal resolution is not representable return `spectral.numerical_failure`.
+- Added independent regressions for large/small finite sample magnitudes and sample intervals, small Hamming and larger rectangular coherent-gain/energy values, representable PSD despite extreme intermediate scales, and explicit PSD/frequency overflow and underflow failures.
+
+### T1.3 hardening validation
+- Build: `dotnet build TensorSpace.slnx` ✅ (warnings treated as errors)
+- Complete tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+	- `TensorSpace.SignalProcessing.Tests`: 74 passed
+  - Total: 108 passed, 0 failed, 0 skipped
+
+### Numerical limitations for review
+- This hardening guarantees finite published outputs and avoids intermediate range loss for amplitude/PSD factor chains; FFT implementation rounding and input quantization remain governed by IEEE-754 double precision.
+- A zero PSD is valid for an exactly zero transform coefficient; a positive PSD too small to produce a nonzero `double` is reported as numerical failure.
+- The Math.NET transform remains synchronous and cannot be interrupted mid-call; cancellation/time checks remain at FFT dispatch/completion boundaries.
+
+### Review status
+- T1.3 numerical hardening complete; stopped before T1.4.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

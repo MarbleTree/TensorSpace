@@ -126,6 +126,11 @@ public sealed class SpectralEstimator
                 return NumericalFailure($"Windowed input at sample {i} is not finite.");
             }
 
+            if (sample != 0 && coefficient != 0 && windowedSample == 0)
+            {
+                return NumericalFailure($"Windowing underflowed a nonzero sample at index {i} to zero.");
+            }
+
             transform[i] = new Complex(windowedSample, 0);
         }
 
@@ -144,8 +149,6 @@ public sealed class SpectralEstimator
         }
 
         ImmutableArray<SpectrumBin>.Builder bins = ImmutableArray.CreateBuilder<SpectrumBin>(binCount);
-        double energyRoot = Math.Sqrt(window.Energy);
-        double timeIntervalRoot = Math.Sqrt(sampleInterval);
 
         for (int k = 0; k < binCount; k++)
         {
@@ -170,10 +173,16 @@ public sealed class SpectralEstimator
             bool isDc = k == 0;
             bool isNyquist = sampleCount % 2 == 0 && k == sampleCount / 2;
             double oneSidedFactor = isDc || isNyquist ? 1 : 2;
-            double amplitude = (magnitude / window.CoefficientSum) * oneSidedFactor;
-            double normalizedMagnitude = magnitude / energyRoot;
-            double scaledPowerRoot = normalizedMagnitude * timeIntervalRoot * Math.Sqrt(oneSidedFactor);
-            double powerSpectralDensity = scaledPowerRoot * scaledPowerRoot;
+            if (!TryMultiplyDivide(magnitude, oneSidedFactor, 1, 1, window.CoefficientSum, out double amplitude))
+            {
+                return NumericalFailure($"One-sided amplitude for bin {k} cannot be represented as a finite nonzero double.");
+            }
+
+            if (!TryMultiplyDivide(magnitude, magnitude, sampleInterval, oneSidedFactor, window.Energy, out double powerSpectralDensity))
+            {
+                return NumericalFailure($"Power spectral density for bin {k} cannot be represented as a finite double.");
+            }
+
             double frequencyCyclesPerSample = (double)k / sampleCount;
             double frequency = k * frequencyResolution;
 
@@ -233,6 +242,65 @@ public sealed class SpectralEstimator
 
         double ratio = smaller / larger;
         return larger * Math.Sqrt(1 + (ratio * ratio));
+    }
+
+    private static bool TryMultiplyDivide(
+        double numerator1,
+        double numerator2,
+        double numerator3,
+        double numerator4,
+        double denominator,
+        out double result)
+    {
+        result = 0;
+        if (numerator1 == 0 || numerator2 == 0 || numerator3 == 0 || numerator4 == 0)
+        {
+            return true;
+        }
+
+        if (!double.IsFinite(numerator1)
+            || !double.IsFinite(numerator2)
+            || !double.IsFinite(numerator3)
+            || !double.IsFinite(numerator4)
+            || !double.IsFinite(denominator)
+            || numerator1 < 0
+            || numerator2 < 0
+            || numerator3 < 0
+            || numerator4 < 0
+            || denominator <= 0)
+        {
+            return false;
+        }
+
+        double mantissa = 1;
+        long exponent = 0;
+        AccumulateFactor(numerator1, 1, ref mantissa, ref exponent);
+        AccumulateFactor(numerator2, 1, ref mantissa, ref exponent);
+        AccumulateFactor(numerator3, 1, ref mantissa, ref exponent);
+        AccumulateFactor(numerator4, 1, ref mantissa, ref exponent);
+        AccumulateFactor(denominator, -1, ref mantissa, ref exponent);
+
+        if (exponent > 1023 || exponent < -1075)
+        {
+            return false;
+        }
+
+        result = Math.ScaleB(mantissa, (int)exponent);
+        return double.IsFinite(result) && result != 0;
+    }
+
+    private static void AccumulateFactor(double value, int exponentSign, ref double mantissa, ref long exponent)
+    {
+        int factorExponent = Math.ILogB(value);
+        double factorMantissa = Math.ScaleB(value, -factorExponent);
+        mantissa = exponentSign > 0
+            ? mantissa * factorMantissa
+            : mantissa / factorMantissa;
+        exponent += (long)exponentSign * factorExponent;
+
+        int adjustment = Math.ILogB(mantissa);
+        mantissa = Math.ScaleB(mantissa, -adjustment);
+        exponent += adjustment;
     }
 
     private static int GetCeilingLog2(int value)

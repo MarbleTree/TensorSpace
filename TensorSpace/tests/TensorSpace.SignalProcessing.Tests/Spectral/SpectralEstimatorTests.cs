@@ -342,4 +342,115 @@ public class SpectralEstimatorTests
             Assert.Equal(0, bin.OneSidedPowerSpectralDensity);
         });
     }
+
+    [Theory]
+    [InlineData(1e200, 1e-200, 1e200)]
+    [InlineData(1e-200, 1e200, 1e-200)]
+    public void Estimate_PsdAvoidsIntermediateOverflowAndUnderflow(double sample, double sampleInterval, double expectedPsd)
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([sample], sampleInterval, "time-unit");
+        WindowDefinition window = WindowFunction.Create(1, WindowType.Rectangular);
+
+        NumericResult<SpectrumResult> result = _estimator.Estimate(input, window, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(expectedPsd, result.Value.Bins[0].OneSidedPowerSpectralDensity, precision: 12);
+        Assert.True(double.IsFinite(result.Value.Bins[0].OneSidedPowerSpectralDensity));
+    }
+
+    [Fact]
+    public void Estimate_FrequencyResolutionSupportsLargestFiniteInterval()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([1], double.MaxValue, "seconds");
+        WindowDefinition window = WindowFunction.Create(1, WindowType.Rectangular);
+
+        NumericResult<SpectrumResult> result = _estimator.Estimate(input, window, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        double expectedResolution = 1 / double.MaxValue;
+        Assert.True(result.Value.FrequencyResolution > 0);
+        Assert.True(double.IsFinite(result.Value.FrequencyResolution));
+        Assert.True(Math.Abs(result.Value.FrequencyResolution - expectedResolution) <= expectedResolution * 1e-14);
+        Assert.Equal(double.MaxValue, result.Value.Bins[0].OneSidedPowerSpectralDensity);
+    }
+
+    [Fact]
+    public void Estimate_FailsWhenFrequencyResolutionIsNotRepresentable()
+    {
+        SampledSeries input = SeriesFactory.CreateUniformSeries([1], double.Epsilon, "seconds");
+        WindowDefinition window = WindowFunction.Create(1, WindowType.Rectangular);
+
+        NumericResult<SpectrumResult> result = _estimator.Estimate(input, window, new NumericContext());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(SpectrumErrorCodes.NumericalFailure, result.ErrorCode);
+    }
+
+    [Fact]
+    public void Estimate_FailsInsteadOfReturningNonFiniteOrUnderflowedPsd()
+    {
+        WindowDefinition window = WindowFunction.Create(1, WindowType.Rectangular);
+        NumericResult<SpectrumResult> overflow = _estimator.Estimate(
+            SeriesFactory.CreateUniformSeries([1e200], 1e200, "seconds"),
+            window,
+            new NumericContext());
+        NumericResult<SpectrumResult> underflow = _estimator.Estimate(
+            SeriesFactory.CreateUniformSeries([double.Epsilon], double.Epsilon, "seconds"),
+            window,
+            new NumericContext());
+
+        Assert.False(overflow.IsSuccess);
+        Assert.Equal(SpectrumErrorCodes.NumericalFailure, overflow.ErrorCode);
+        Assert.False(underflow.IsSuccess);
+        Assert.Equal(SpectrumErrorCodes.NumericalFailure, underflow.ErrorCode);
+    }
+
+    [Fact]
+    public void Estimate_PreservesAmplitudeAndPsdForLargeSamplesWithSmallInterval()
+    {
+        const int sampleCount = 8;
+        double[] samples = Enumerable.Repeat(1e200, sampleCount).ToArray();
+        SampledSeries input = SeriesFactory.CreateUniformSeries(samples, 1e-200, "time-unit");
+        WindowDefinition rectangular = WindowFunction.Create(sampleCount, WindowType.Rectangular);
+
+        NumericResult<SpectrumResult> result = _estimator.Estimate(input, rectangular, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1e200, result.Value.Bins[0].OneSidedAmplitude, precision: 12);
+        Assert.Equal(8e200, result.Value.Bins[0].OneSidedPowerSpectralDensity, precision: 12);
+    }
+
+    [Fact]
+    public void Estimate_HandlesSmallFiniteCoherentGainAndEnergy()
+    {
+        const double sample = 1e200;
+        SampledSeries input = SeriesFactory.CreateUniformSeries([sample, sample], 1e-200, "time-unit");
+        WindowDefinition window = WindowFunction.Create(2, WindowType.Hamming, WindowConvention.Symmetric);
+
+        NumericResult<SpectrumResult> result = _estimator.Estimate(input, window, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.True(window.CoefficientSum > 0);
+        Assert.True(window.Energy > 0);
+        Assert.Equal(sample, result.Value.Bins[0].OneSidedAmplitude, precision: 12);
+        Assert.Equal(2e200, result.Value.Bins[0].OneSidedPowerSpectralDensity, precision: 12);
+    }
+
+    [Fact]
+    public void Estimate_HandlesLargeFiniteCoherentGainAndEnergy()
+    {
+        const int sampleCount = 1024;
+        const double sample = 1e150;
+        SampledSeries input = SeriesFactory.CreateUniformSeries(
+            Enumerable.Repeat(sample, sampleCount).ToArray(),
+            1e-300,
+            "time-unit");
+        WindowDefinition window = WindowFunction.Create(sampleCount, WindowType.Rectangular);
+
+        NumericResult<SpectrumResult> result = _estimator.Estimate(input, window, new NumericContext());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(sample, result.Value.Bins[0].OneSidedAmplitude, precision: 12);
+        Assert.True(Math.Abs(result.Value.Bins[0].OneSidedPowerSpectralDensity - sampleCount) < 1e-8);
+    }
 }
