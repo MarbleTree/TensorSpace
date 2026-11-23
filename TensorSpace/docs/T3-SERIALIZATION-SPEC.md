@@ -1,6 +1,6 @@
 # T3 Model Snapshot — Serialization Specification
 
-**Status:** T3.0 proposal. No serializer, DTO, JSON package, or persistence API is implemented. T3.3 is gated on review.
+**Status:** T3.0 serialization boundary/compatibility design approved. No serializer, DTO, JSON package, or persistence API is implemented; implementation remains in T3.3.
 
 ## 1. Boundary and format
 
@@ -14,6 +14,8 @@ Two independent versions are required:
 - `model.schemaVersion`: mathematical model snapshot contract version.
 
 The algorithm's implementation version is a third, independent provenance value. None may be substituted for another.
+
+The model descriptor has mandatory model identity but no algorithm field. Algorithm ID/version is present only inside optional fit provenance. The T3.1 runtime contract supports exactly model schema `1.0` represented by two-part major/minor values; readers must reject unsupported majors/minors and versions carrying build/revision components until those versions are explicitly implemented. Schema 1.0 has no recognized required-feature tokens, so its required-feature list must be empty. Model type, coordinate ID, and coefficient-convention ID must match the exact supported harmonic constants.
 
 The envelope's `requiredFeatures` is the serialized representation of the model descriptor's required-feature set; there is one canonical set and no conflicting nested copy. Compatible-minor additions are optional by default. Any field needed to interpret new semantics must be represented by a required-feature token that older readers reject.
 
@@ -30,10 +32,6 @@ Illustrative only; exact names are pending approval:
 	"familyId": "tensorspace.signal-model",
 	"modelTypeId": "tensorspace.harmonic.fixed-frequency",
 	"schemaVersion": { "major": 1, "minor": 0 },
-	"algorithm": {
-	  "id": "tensorspace.signal-processing.fixed-frequency-harmonic-fit",
-	  "implementationVersion": "1.0.0"
-	},
 	"capabilityIds": [ "evaluate.batch", "evaluate.scalar" ],
 	"coordinateSystemId": "tensorspace.sample-index-from-training-start.v1",
 	"coefficientConventionId": "tensorspace.harmonic.centered-cosine-sine.v1",
@@ -52,30 +50,45 @@ Illustrative only; exact names are pending approval:
 		}
 	  ]
 	},
-	"fitDiagnostics": {
-	  "numericalRank": 3,
+	"fitProvenance": {
+	  "algorithmDescriptor": {
+		"id": "tensorspace.signal-processing.fixed-frequency-harmonic-fit",
+		"version": "1.0.0",
+		"capability": "Fit",
+		"requiredSamplingAssumption": "Uniform sampling with an explicit positive sample interval and unit",
+		"optionsSchemaVersion": "1",
+		"outputSchemaVersion": "1"
+	  },
+	  "sampleCount": 128,
+	  "sampleInterval": 0.5,
+	  "sampleIntervalUnit": "seconds",
+	  "frequencyUnit": "cycles per sample",
+	  "centerSampleIndex": 63.5,
 	  "parameterCount": 3,
+	  "numericalRank": 3,
 	  "rankTolerance": 1e-14,
 	  "conditionNumber": 1.2,
 	  "illConditioningPolicy": "Reject",
+	  "solverName": "Math.NET Numerics Householder QR and singular-value-only SVD",
+	  "solverVersion": "5.0.0",
 	  "warnings": []
 	}
   }
 }
 ```
 
-`fitDiagnostics` may be absent only when provenance is unavailable. The example's numeric values are illustrative, not reference fit output. Do not serialize reconstructed/residual training series in the minimal snapshot. If optional training-artifact export is later required, define its own versioned, opt-in payload.
+`fitProvenance` is optional and may be absent when no actual fitting run is being reported. When present, it contains the actual algorithm descriptor and the complete portable projection of current T2 fit diagnostics; neither may be fabricated or defaulted by the library. The example's numeric values are illustrative, not reference fit output. Do not serialize reconstructed/residual training series in the minimal snapshot. If optional training-artifact export is later required, define its own versioned, opt-in payload.
 
 ## 3. Required and optional fields
 
 | Object | Required v1 fields | Optional v1 fields / rules |
 |---|---|---|
 | Envelope | `formatId`, `formatVersion`, `requiredFeatures`, `model` | Extension fields are ignored only under the compatible-minor policy below. |
-| Model identity | `familyId`, `modelTypeId`, `schemaVersion`, `algorithm`, `capabilityIds`, `coordinateSystemId`, `coefficientConventionId`, `parameters` | `fitDiagnostics` is optional and its absence means unavailable, not zero. |
-| Algorithm provenance | Stable `id`, semantic implementation version | No CLR type/assembly. Unknown version is retained; evaluation compatibility is decided from model schema/type/conventions/features. |
+| Model identity | `familyId`, `modelTypeId`, `schemaVersion`, `capabilityIds`, `coordinateSystemId`, `coefficientConventionId`, `parameters` | `fitProvenance` is optional and its absence means unavailable, not zero. Model identity contains no algorithm field. |
+| Fit provenance, if present | Complete `algorithmDescriptor` plus every current `HarmonicFitProvenance` diagnostic field | No CLR type/assembly. Unknown algorithm version is retained as provenance; compatibility is decided from model schema/type/conventions/features. |
 | Parameters | Positive sample count, center sample index, positive finite interval/unit, value unit, finite center intercept, trend field, ordered `harmonics` array | `linearTrendSlopePerSample` may be JSON `null` to mean no trend. No implicit default for required values. |
 | Harmonic coefficient | finite cycles/sample frequency, finite cosine coefficient, finite sine coefficient | No amplitude/phase fields are authoritative; they are derived. |
-| Diagnostics, if present | rank, parameter count, finite threshold/condition, policy ID, warning code/message values | Any future diagnostic extension must be optional or feature-gated. |
+| Fit diagnostic projection, if present | Sample metadata/frequency unit, center, rank, parameter count, finite threshold/condition, policy ID, solver name/version, and warning code/message values | All current projected fields are required together; future projection extensions must be optional or feature-gated. |
 
 Empty harmonic arrays are valid (intercept-only or trend-only). Array order is semantically significant and is preserved. Unit strings are preserved exactly after the same validation/trim policy as Core; no unit conversion occurs during serialization.
 
@@ -87,6 +100,7 @@ Empty harmonic arrays are valid (intercept-only or trend-only). Array order is s
 - The format and model schema versions contain only major/minor fields. Nonsemantic documentation clarifications do not change either version.
 - Unknown fields ignored by a reader are not guaranteed to survive deserialize/serialize forwarding. A future relay/archival product needing lossless unknown-field preservation requires an explicit extension-data contract.
 - Algorithm implementation ID/version is provenance and does not override the recognized model equation. Consumers can report unknown provenance while evaluating a supported parameter schema. A change to parameter meaning requires a convention/type/schema change.
+- T3.1 accepts only schema 1.0; compatible-minor handling for serialized envelopes does not authorize an in-memory descriptor to claim a model schema version the runtime has not explicitly implemented.
 
 ## 5. Import validation
 
@@ -97,7 +111,7 @@ The adapter treats the document as untrusted input. Validate before constructing
 3. Validate recognized family/type/schema/convention/capabilities and required fields.
 4. Require finite values for every parameter and numerical diagnostic. Reject NaN and either infinity (JSON itself disallows named NaN/Infinity tokens; parsers may still accept extensions).
 5. Require `trainingSampleCount > 0`, `centerSampleIndex == (N-1)/2`, finite positive sample interval, nonempty declared units, valid finite frequencies strictly inside `(0,0.5)`, no exact duplicate frequencies, and finite coefficients/intercept/trend.
-6. If diagnostics exist, require sensible dimensions, `0 <= rank <= parameterCount`, and rank/parameter-count consistency with the documented successful-fit contract; reject contradictory warnings/policy metadata. Do not infer missing diagnostics.
+6. If fit provenance exists, require every algorithm-descriptor and projection field, sensible dimensions, `numericalRank == parameterCount`, and sample/center metadata consistent with the model parameters; reject contradictory warnings/policy metadata. Do not infer missing provenance or diagnostics.
 7. Construct immutable arrays only after structural/resource preflight. No partial object is returned on any failure.
 
 Use stable error codes such as `model.serialization_failure`, `model.unsupported_format_version`, `model.unsupported_model_type`, `model.unsupported_schema_version`, `model.unsupported_feature`, and `model.invalid_snapshot`. Do not expose raw parser/library exception messages or perform fallback deserialization.

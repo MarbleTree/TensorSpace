@@ -1,6 +1,6 @@
 # ADR-T3-002: Use centered training-relative sample-index coordinates
 
-- **Status:** Proposed; independent approval required before T3.1/T3.2
+- **Status:** Accepted for T3.1/T3.2
 - **Date:** 2026-11-23
 - **Decision owner:** TensorSpace architecture review
 
@@ -14,7 +14,7 @@ T2 fits harmonic coefficients using cycles/sample and centered coordinate `u = i
 2. Accept sample-index coordinates relative to the first training sample; center internally from stored `N`.
 3. Accept only centered `u` coordinates and require every consumer to compute the offset.
 
-## Proposed decision
+## Decision
 
 Select option 2. Public evaluation coordinates are finite `double` sample indices from the first training observation, in units of samples. Fractional coordinates are valid for evaluating the continuous harmonic function. For each coordinate `x`, the evaluator computes `u = x - (N-1)/2` and uses the exact T2 equation. Store both training sample count and explicit center index in portable parameters; validate that center is exactly `(N-1)/2`.
 
@@ -29,8 +29,6 @@ Training range is `[0,N-1]`. Outside that range, reject by default; an explicit 
 - Large coordinates can lose fractional-cycle precision under IEEE-754 double arithmetic; T3.2 must define tested rejection/precision limits.
 - Timestamped-axis models and absolute-time coordinate systems are not covered by this model type.
 
-## Review questions
+## Implementation boundary
 
-- Approve fractional in-range coordinates?
-- Is explicit extrapolation opt-in acceptable, or should this initial evaluator reject all out-of-range values permanently?
-- Approve storing both `N` and the derived center for interchange consistency checks?
+The coordinate model, fractional-coordinate semantics, explicit extrapolation opt-in, and stored `N`/center consistency rule are accepted. T3.1 stores the training-relative coordinate metadata; evaluator bounds and numerical behavior remain T3.2 work.

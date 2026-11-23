@@ -1,6 +1,6 @@
 # T3 Model Contracts — Implementation Plan
 
-**Status:** T3.0 design only. Every milestone below is planned, not started. Independent approval of T3.0 is a hard prerequisite for T3.1.
+**Status:** T3.0 architecture approved with required refinements; T3.1 implementation and local Release validation complete, awaiting independent review. T3.2–T3.4 remain planned.
 
 ## Governing decisions
 
@@ -9,27 +9,27 @@ Follow `T3-ARCHITECTURE.md`, `T3-MODEL-CONTRACTS.md`, `T3-EVALUATION-SPEC.md`, a
 ## T3.1 — Model descriptors and immutable snapshots
 
 **Scope**
-- Add stable model family/type IDs and a versioned `HarmonicModelDescriptor` distinct from `AlgorithmDescriptor.Version`.
+- Add stable model family/type IDs and a versioned `HarmonicModelDescriptor` that contains no fitting-algorithm identity; support exactly schema `1.0` in this implementation.
 - Add immutable harmonic parameter/snapshot types sufficient to evaluate the model without original observations.
-- Preserve `N`, `(N-1)/2` center, interval and unit, value unit, centered intercept, optional slope/sample, ordered fixed cycles/sample frequencies and cosine/sine coefficients, convention IDs, and optional existing fit diagnostics/provenance.
-- Map successful T2 fit results to snapshots additively; retain all current `HarmonicFitResult` properties and artifacts.
+- Preserve `N`, `(N-1)/2` center, interval and unit, value unit, centered intercept, optional slope/sample, ordered fixed cycles/sample frequencies and cosine/sine coefficients, convention IDs, and optional `HarmonicFitProvenance` projection of all existing T2 diagnostics and actual algorithm identity.
+- Map successful T2 fit results to snapshots additively; retain all current `HarmonicFitResult` properties and artifacts while copying algorithm identity only into optional fit provenance.
 
 **Deliverables**
-- Public contracts in existing SignalProcessing assembly; stable model error-code catalog.
-- Explicit validation rules and an internal/public conversion method selected during API review.
+- Public contracts in existing SignalProcessing assembly; explicit constructor compatibility failures.
+- Exact validation rules and the public `HarmonicFitResult.ToModelSnapshot()` extension method.
 - Unit and compatibility tables updated with exact identifiers and schema major/minor.
 
 **Tests**
-- Constructor validation for null/empty units, sample count, center reference, nonfinite values, invalid/duplicate endpoint frequencies, component order, trend, and descriptor IDs/versions/features.
-- Conversion from analytic T2 fit preserves coefficients/frequencies/order/units/center and diagnostics without retaining or requiring source observations.
-- Immutable copied component/feature arrays; snapshot remains evaluable as parameter data after input/result artifacts are released.
-- Schema-version and unknown-required-feature compatibility checks, no CLR identifiers.
+- Constructor validation for null/empty units, sample count, center reference, nonfinite values, invalid/duplicate endpoint frequencies, component order, trend, and descriptor IDs/versions/features/capabilities/conventions. Test exact schema 1.0 acceptance and rejection of other majors/minors or 3-/4-part versions.
+- Conversion from analytic T2 fit preserves coefficients/frequencies/order/units/center and every projected diagnostic without retaining or requiring source observations. Manually authored parameters have no provenance unless explicitly supplied.
+- Immutable copied component/capability arrays; snapshot remains self-sufficient for later evaluation after input/result artifacts are released.
+- Schema-version and unknown-required-feature compatibility checks, no CLR identifiers, and no forbidden assembly dependencies.
 
 **Dependencies**: T2 contracts only; no T2 algorithm changes, no evaluator, no JSON package.
 
 **Exclusions**: no forecast, coordinate generation, serializer, new Core API, universal model interface, new assembly, frequency refinement, or model-order selection.
 
-**Acceptance**: API review approves names/IDs; every model parameter is finite and sufficient; diagnostics are provenance, not fabricated; an existing fit maps exactly with no T2 behavior change; focused tests pass on Windows/Linux.
+**Acceptance**: approved names/IDs and exact 1.0 compatibility rules are implemented; every model parameter is finite and sufficient; optional provenance is a complete portable projection and never fabricated; an existing fit maps exactly with no T2 behavior change; focused and full Release tests pass. Independent review remains the milestone gate.
 
 ## T3.2 — Model evaluation and numerical validation
 

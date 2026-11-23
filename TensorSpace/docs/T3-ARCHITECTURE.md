@@ -1,6 +1,6 @@
 # T3 Model Contracts — Architecture
 
-**Status:** T3.0 proposal for independent architectural review. No T3 production API, package, or implementation is included. T3.1 is blocked until approval.
+**Status:** T3.0 architecture approved; T3.1 implementation complete and awaiting independent review. T3.0 contract refinements are recorded below.
 
 ## 1. Purpose and boundary
 
@@ -47,13 +47,13 @@ The arrows indicate that the lower package references the package above it. Core
 
 ### Public API placement
 
-Propose immutable harmonic-specific types in the existing `TensorSpace.SignalProcessing.Harmonic` namespace: `HarmonicModelDescriptor`, `HarmonicModelParameters`, `HarmonicModelSnapshot`, `HarmonicFitProvenance` (or a small wrapper around existing diagnostics), `HarmonicModelEvaluator`, `HarmonicEvaluationOptions`, and `HarmonicEvaluationResult`. These names and exact signatures are proposals, not existing APIs.
+Use immutable harmonic-specific types in the existing `TensorSpace.SignalProcessing.Harmonic` namespace: `HarmonicModelDescriptor`, `HarmonicModelParameters`, `HarmonicModelComponent`, `HarmonicModelSnapshot`, and optional `HarmonicFitProvenance`, followed in T3.2 by evaluator contracts. The descriptor identifies the model only; fitting-algorithm identity is optional provenance and is never fabricated for caller-authored parameters.
 
-Reuse `AlgorithmDescriptor`, `HarmonicFitDiagnostics`, `FittedHarmonicComponent` where their semantics fit, and Core's result/context/budget types. Do not introduce a universal `IModel<T>`, plugin registry, reflection-based loader, serializer interface in Core, or duplicated unit/axis abstraction. The model coefficient component should store only its actual parameters (frequency, cosine coefficient, sine coefficient); amplitude and phase remain derived fit-report fields and are recomputed/validated rather than treated as independent model parameters.
+Reuse Core's `AlgorithmDescriptor`, `NumericResult<T>`, context/budget, and immutable data conventions. Use `HarmonicFitDiagnostics` only as the source for the portable `HarmonicFitProvenance` projection; do not retain the T2 diagnostics object in a snapshot. Do not introduce a universal `IModel<T>`, plugin registry, reflection-based loader, serializer interface in Core, or duplicated unit/axis abstraction. The model coefficient component stores only frequency and cosine/sine coefficients; amplitude and phase remain derived fit-report fields.
 
 ## 4. Identity, versions, and compatibility
 
-Use stable, lowercase, namespaced string identifiers independent of CLR names. Proposed initial IDs:
+Use stable, lowercase, namespaced string identifiers independent of CLR names. The approved IDs are:
 
 - family: `tensorspace.signal-model`
 - model type: `tensorspace.harmonic.fixed-frequency`
@@ -63,19 +63,21 @@ Use stable, lowercase, namespaced string identifiers independent of CLR names. P
 
 The type ID identifies the mathematical family, not a C# namespace or class. Renaming a CLR type must not change serialized identity.
 
-`HarmonicModelDescriptor` should contain family/type IDs, model schema version (major/minor), the existing `AlgorithmDescriptor` (algorithm ID and implementation version), stable model capability IDs, the convention IDs, and explicit evaluator compatibility requirements. The model schema version governs the snapshot structure and meaning. `AlgorithmDescriptor.Version` identifies the fitting implementation and is provenance; it is not a schema version. An implementation version may change without changing the model schema if coefficients retain exactly the same interpretation. A semantic change to the model equation or coordinate convention requires a new convention/model type or incompatible schema change.
+`HarmonicModelDescriptor` contains only family/type IDs, model schema version (major/minor), stable model capability IDs, coordinate/coefficient convention IDs, and required-feature IDs. It does not contain `AlgorithmDescriptor`. This implementation supports exactly model schema `1.0`, type `tensorspace.harmonic.fixed-frequency`, coordinate ID `tensorspace.sample-index-from-training-start.v1`, coefficient convention `tensorspace.harmonic.centered-cosine-sine.v1`, and the two declared evaluation capability IDs. No required-feature IDs are defined in schema `1.0`; therefore only an empty required-feature set is supported. Unsupported family/type, schema major or minor, coordinate/convention, capability, or required feature is rejected; no shape-based fallback is allowed.
 
-A consumer accepts a snapshot only if it recognizes the model type, a supported schema version, the coordinate and coefficient conventions, and every required feature/capability. An unknown model type, unsupported major version, or unknown required feature fails explicitly; it must never be guessed from the payload shape. A different or unknown algorithm implementation version does not by itself prevent evaluating recognized parameters; it must be retained as provenance and may affect reproducibility claims.
+Algorithm identity/version belongs only to optional `HarmonicFitProvenance`. A model schema version governs snapshot structure and meaning; `AlgorithmDescriptor.Version` identifies the fitting implementation and is provenance. Algorithm version may change without changing the model schema if coefficients retain exactly the same interpretation. A semantic change to the model equation or coordinate convention requires a new convention/model type or incompatible schema change. T3.1 accepts only two-part schema versions (`major.minor`) and exactly `1.0`; future minor versions must be explicitly added to the supported set after compatibility review.
+
+A consumer accepts a snapshot only if it recognizes the model type, a supported schema version, the coordinate and coefficient conventions, and every required feature/capability. An unknown model type, unsupported major/minor version, or unknown required feature fails explicitly; it must never be guessed from the payload shape. A different or unknown algorithm implementation version does not by itself prevent evaluating recognized parameters; when provenance exists, retain it as supplied and report its limits to reproducibility claims.
 
 ## 5. Snapshot layers
 
 Keep three concepts distinct:
 
 1. **Model parameters** — the minimum immutable values needed to evaluate the function: intercept at center; optional centered linear-trend slope; ordered fixed-frequency coefficient pairs; training sample count and center reference; sample interval/unit; input value unit; and convention/coordinate IDs. No observations are required.
-2. **Fit provenance and diagnostics** — the algorithm descriptor/implementation version and measured T2 diagnostics such as numerical rank, rank threshold, condition number, conditioning policy, and warnings. Reuse existing immutable `HarmonicFitDiagnostics` where compatible; do not invent absent values or add a wall-clock timestamp/random seed merely to make metadata look complete. This layer may be optional for externally authored parameter snapshots, but a snapshot produced from a T2 fit should carry it.
+2. **Fit provenance and diagnostics** — optional `HarmonicFitProvenance` contains a copy of the actual algorithm descriptor and a portable projection of every current `HarmonicFitDiagnostics` value: sample metadata, rank/parameter count, rank tolerance, condition number, conditioning policy, solver name/version, and warnings. The projection deliberately decouples the snapshot contract from future T2 diagnostic implementation changes while retaining all existing measured T2 diagnostics. It is not a duplicate algorithm identifier in the model descriptor. Do not invent absent values or add a wall-clock timestamp/random seed merely to make metadata look complete. Caller-authored parameter snapshots omit provenance unless the caller explicitly supplies truthful provenance.
 3. **Training artifacts** — reconstructed and residual series, residual RMS, and residual degrees of freedom. These describe the particular fit run, are not needed to evaluate the mathematical function, and remain on the existing immutable `HarmonicFitResult` (or a separately named artifact type only if later API use requires it). They are not serialized into the minimal model snapshot by default.
 
-Propose `HarmonicModelSnapshot` as an immutable aggregate of descriptor, model parameters, and optional fit provenance. A conversion from `HarmonicFitResult` must copy only those values and diagnostics, not retain the original series or training artifact arrays. Preserve all existing T2 result fields and behavior; T3 additions are additive.
+`HarmonicModelSnapshot` is an immutable aggregate of descriptor, model parameters, and optional fit provenance. A conversion from `HarmonicFitResult` copies only those values and the portable diagnostic projection, not the result, original series, or training artifact arrays. Preserve all existing T2 result fields and behavior; T3 additions are additive.
 
 ## 6. Evaluation boundary
 
@@ -89,7 +91,7 @@ Reject nonfinite coordinates and unrepresentable intermediate/final values expli
 
 ## 7. Serialization and integration
 
-The model contracts remain serializer-neutral. Define a JSON-compatible portable envelope with explicit format version, model family/type IDs, model schema version, algorithm provenance, required features, coordinate/parameter conventions, units, finite numeric parameters, and optional fit diagnostics. The JSON adapter is a separate optional package; it does not add JSON attributes or serializer dependencies to Core/SignalProcessing types.
+The model contracts remain serializer-neutral. Define a JSON-compatible portable envelope with explicit format version, mandatory model family/type/schema identity, required features, coordinate/parameter conventions, units, finite numeric parameters, and optional fit provenance containing the actual algorithm descriptor and complete diagnostic projection. The JSON adapter is a separate optional package; it does not add JSON attributes or serializer dependencies to Core/SignalProcessing types.
 
 Unsupported type/schema/required features, malformed structure, inconsistent center/sample-count metadata, duplicate or invalid frequencies, NaN, and infinities are explicit import failures. Use no CLR type names, assembly-qualified names, arbitrary type activation, database, network, or plugin mechanism. The full compatibility and deterministic-format policy is specified in `T3-SERIALIZATION-SPEC.md`.
 
@@ -107,16 +109,14 @@ A domain-neutral console example is specified in that document and the plan. It 
 
 ## 9. ADRs and review gate
 
-Proposed ADRs are `ADR/ADR-T3-001-model-assembly-boundary.md`, `ADR/ADR-T3-002-coordinate-semantics.md`, `ADR/ADR-T3-003-snapshot-layering.md`, and `ADR/ADR-T3-004-json-compatibility.md`. They are proposals; independent approval is required before T3.1.
+Approved T3.0 ADRs are `ADR/ADR-T3-001-model-assembly-boundary.md`, `ADR/ADR-T3-002-coordinate-semantics.md`, `ADR/ADR-T3-003-snapshot-layering.md`, and `ADR/ADR-T3-004-json-compatibility.md`. The JSON adapter implementation remains a T3.3 gate.
 
-## 10. Unresolved review questions
+## 10. Remaining review questions
 
-1. Approve Option C and defer a shared `TensorSpace.Models` abstraction until a second model family demonstrates common needs?
-2. Approve the proposed model family/type/convention IDs and schema major/minor policy?
-3. Approve sample-index coordinates, fractional evaluation, in-range default, and explicit-only mathematical extrapolation?
-4. Approve storing fit diagnostics as optional provenance while excluding training artifacts from snapshots?
-5. Approve a separate optional JSON adapter package, forward-compatible unknown optional fields, and rejection of unknown required features?
-6. What finite default payload limit should the T3.3 JSON adapter use, and should callers be able to override it?
-7. Should model snapshots preserve additional provenance (e.g. source candidate list) when the current fit result does not provide it? T3 must not fabricate such provenance.
+T3.0 architecture and the T3.1 contract refinements are approved. Remaining decisions belong to later milestones:
 
-No T3.1 implementation is authorized until these decisions receive review.
+1. What finite default payload limit should the T3.3 JSON adapter use, and should callers be able to override it?
+2. Which older/newer model schema minor versions, if any, should a future reader support beyond the currently implemented exact `1.0` contract?
+3. Should model snapshots preserve additional provenance (e.g. source candidate list) when the current fit result does not provide it? TensorSpace must not fabricate such provenance.
+
+T3.0 architecture approval authorizes T3.1 only. Its required refinements are: model identity is mandatory and algorithm provenance optional; provenance is a complete portable projection of current T2 diagnostics; this implementation accepts exactly schema 1.0 and rejects unsupported type, features, capabilities, and coordinate/coefficient conventions. T3.2 and T3.3 remain gated on their planned review.

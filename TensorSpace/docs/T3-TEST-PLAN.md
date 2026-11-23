@@ -1,6 +1,6 @@
 # T3 Model Contracts — Test Plan
 
-**Status:** T3.0 plan only. No T3 tests or production behavior are implemented. The plan is gated on architecture review.
+**Status:** T3.0 approved; T3.1 descriptor/snapshot tests implemented and passing locally. Later milestone tests remain planned.
 
 ## Test principles
 
@@ -14,14 +14,16 @@
 ## T3.1 descriptor and snapshot tests
 
 1. Stable family/type/convention/coordinate IDs are exact, lowercase, and unrelated to CLR type/assembly names.
-2. Model schema major/minor is independent of `AlgorithmDescriptor.Version`; changing algorithm provenance does not reinterpret parameters.
-3. Descriptor rejects blank IDs, unsupported/duplicate capability or feature IDs, invalid version values, and incompatible convention combinations.
+2. Model schema major/minor is independent of optional `HarmonicFitProvenance.AlgorithmDescriptor.Version`; manually authored parameters have no fabricated provenance.
+3. Descriptor accepts exactly two-part schema version `1.0` and the fixed-frequency model type; rejects unsupported major/minor versions, versions with build/revision components, unsupported coordinate/coefficient conventions, unknown/duplicate capabilities, and nonempty/unknown required features.
 4. Parameter validation covers `N`, center `(N-1)/2`, sample interval/unit, value unit, finite intercept/trend/coefficients, frequencies in `(0,0.5)`, exact duplicate frequencies, and preserved caller order.
 5. Odd/even N fixtures verify center index (integer/half integer) and centered coefficient convention; no absolute timestamp is fabricated.
-6. Convert independently known T2 fits to snapshots and compare all coefficients, frequency units, trend, axis metadata, and rank/conditioning diagnostics exactly as expected.
+6. Convert independently known T2 fits to snapshots and compare all coefficients, frequency units, trend, axis metadata, and every field of the portable provenance projection exactly as expected.
 7. Snapshot remains sufficient after original `SampledSeries` and fit result references are released; no original observations or training artifacts are required for its parameter object.
 8. Mutate constructor source arrays/lists after construction; snapshot arrays remain immutable and unchanged. Ensure reconstruction/residual artifacts remain separate on `HarmonicFitResult`.
 9. Unsupported model type/schema/convention/required feature yields explicit failures; unknown algorithm version is retained as provenance only when parameter semantics are recognized.
+
+T3.1 currently has 26 focused snapshot/provenance tests. The full local Release suite result is recorded in `../migration-log.md`; Windows/Linux CI remains the release-gate coverage defined for T3.4.
 
 ## T3.2 evaluation tests
 
@@ -51,7 +53,7 @@
 ## T3.3 serialization and integration tests
 
 - JSON writer repeated byte-for-byte output for identical snapshots under the same adapter/schema version; fixed property ordering and stable array ordering.
-- Round-trip exact model IDs, schema versions, center/sample count, intervals/units, value unit, ordered frequencies, finite coefficients, optional diagnostics, warnings, signed zero, and subnormals.
+- Round-trip exact model IDs, schema versions, center/sample count, intervals/units, value unit, ordered frequencies, finite coefficients, absent/present optional fit provenance (including algorithm descriptor and all diagnostics), warnings, signed zero, and subnormals.
 - Import invalid/malformed payloads, NaN/Infinity extensions, nonfinite diagnostics, unsupported format/model/schema/convention, unknown required features, missing required fields, duplicate frequencies, mismatched center, inconsistent diagnostics, oversized/deep JSON, and excess component count; assert stable error codes and no partial object.
 - Test supported older minor defaults and compatible newer minor optional fields; reject major mismatch and unknown required semantics. Verify ignored unknown optional fields are not promised to survive forwarding.
 - Verify no `System.Type`/assembly names, arbitrary polymorphism, or executable content is present; no database/network dependency.

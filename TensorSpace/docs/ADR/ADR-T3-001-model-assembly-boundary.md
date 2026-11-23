@@ -1,6 +1,6 @@
 # ADR-T3-001: Keep T3 harmonic model contracts with SignalProcessing
 
-- **Status:** Proposed; independent approval required before T3.1
+- **Status:** Accepted for T3.1
 - **Date:** 2026-11-23
 - **Decision owner:** TensorSpace architecture review
 
@@ -14,9 +14,9 @@ TensorSpace currently has `TensorSpace.Core` for reusable data/numeric contracts
 2. Create `TensorSpace.Models` now and place shared model types there.
 3. Keep harmonic-specific contracts/evaluation in SignalProcessing; put JSON implementation in an optional adapter package.
 
-## Proposed decision
+## Decision
 
-Select option 3 for T3. Keep harmonic model descriptor, parameter snapshot, evaluation, and harmonic-specific errors in `TensorSpace.SignalProcessing.Harmonic`. Reuse Core's `AlgorithmDescriptor`, `NumericResult<T>`, `NumericContext`, `NumericBudget`, and immutable data conventions. Keep serialization DTO/parser/writer out of Core and SignalProcessing; if approved in T3.3, place them in optional `TensorSpace.Serialization.Json` that references SignalProcessing. Do not introduce `TensorSpace.Models`, an abstraction registry, or a plugin system for one model family.
+Select option 3 for T3. Keep harmonic model descriptor, parameter snapshot, optional provenance projection, evaluation, and harmonic-specific errors in `TensorSpace.SignalProcessing.Harmonic`. Reuse Core's `AlgorithmDescriptor`, `NumericResult<T>`, `NumericContext`, `NumericBudget`, and immutable data conventions. Keep serialization DTO/parser/writer out of Core and SignalProcessing; if approved in T3.3, place them in optional `TensorSpace.Serialization.Json` that references SignalProcessing. Do not introduce `TensorSpace.Models`, an abstraction registry, or a plugin system for one model family.
 
 Reconsider a general `TensorSpace.Models` contract only after a second independent model family demonstrates shared semantic requirements and a dependency graph without cycles.
 
@@ -27,7 +27,6 @@ Reconsider a general `TensorSpace.Models` contract only after a second independe
 - A future shared contract extraction may require a package migration; that cost is preferred to premature public abstractions.
 - The optional adapter package has an explicit, narrow responsibility and should be created only in T3.3 after format/API review.
 
-## Review questions
+## Remaining T3.3 question
 
-- Is a second model family needed before committing to the namespace/package names?
-- Should the JSON adapter be a NuGet package or remain a sample/adapter project until a second consumer exists?
+- Should the optional JSON adapter be a NuGet package or remain a sample/adapter project until a concrete external consumer requires distribution?
