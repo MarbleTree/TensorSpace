@@ -12,6 +12,20 @@ namespace TensorSpace.SignalProcessing.Harmonic;
 
 public sealed class HarmonicRegressor
 {
+    private const int ResourceEstimateVersion = 2;
+
+    private readonly Func<string, TimeSpan>? _elapsedTimeProvider;
+
+    public HarmonicRegressor()
+    {
+    }
+
+    internal HarmonicRegressor(Func<string, TimeSpan> elapsedTimeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(elapsedTimeProvider);
+        _elapsedTimeProvider = elapsedTimeProvider;
+    }
+
     public static AlgorithmDescriptor AlgorithmDescriptor { get; } = new(
         "tensorspace.signal-processing.fixed-frequency-harmonic-fit",
         new Version(1, 0, 0),
@@ -62,7 +76,7 @@ public sealed class HarmonicRegressor
         {
             return Failure(
                 HarmonicFitErrorCodes.ResourceBudgetExceeded,
-                $"Estimated fit work {estimatedWork} exceeds MaxIterations {context.Budget.MaxIterations}.");
+                $"Estimated fit work v{ResourceEstimateVersion} {estimatedWork} exceeds MaxIterations {context.Budget.MaxIterations}.");
         }
 
         long estimatedMemoryBytes = EstimateAdditionalMemory(sampleCount, parameterCount);
@@ -71,7 +85,7 @@ public sealed class HarmonicRegressor
         {
             return Failure(
                 HarmonicFitErrorCodes.ResourceBudgetExceeded,
-                $"Estimated fit memory {estimatedMemoryBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
+                $"Estimated fit memory v{ResourceEstimateVersion} {estimatedMemoryBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
         }
 
         double[] observations = new double[sampleCount];
@@ -824,10 +838,10 @@ public sealed class HarmonicRegressor
         try
         {
             return checked(
-                ((long)sampleCount * parameterCount)
+                (2L * sampleCount * parameterCount)
                 + (2L * sampleCount * parameterCount * parameterCount)
                 + (4L * parameterCount * parameterCount * parameterCount)
-                + (12L * sampleCount));
+                + (14L * sampleCount));
         }
         catch (OverflowException)
         {
@@ -842,8 +856,8 @@ public sealed class HarmonicRegressor
             long doubles = checked(
                 (3L * sampleCount * parameterCount)
                 + (8L * parameterCount * parameterCount)
-                + (2L * sampleCount)
-                + (16L * parameterCount)
+                + (6L * sampleCount)
+                + (18L * parameterCount)
                 + 128);
             return checked(doubles * sizeof(double));
         }
@@ -853,7 +867,7 @@ public sealed class HarmonicRegressor
         }
     }
 
-    private static NumericResult<bool>? CheckExecution(NumericContext context, Stopwatch stopwatch, string phase)
+    private NumericResult<bool>? CheckExecution(NumericContext context, Stopwatch stopwatch, string phase)
     {
         if (context.CancellationToken.IsCancellationRequested)
         {
@@ -862,11 +876,15 @@ public sealed class HarmonicRegressor
                 $"Cancellation was requested during {phase}.");
         }
 
-        if (context.Budget.MaxWallClockTime.HasValue && stopwatch.Elapsed >= context.Budget.MaxWallClockTime.Value)
+        if (context.Budget.MaxWallClockTime.HasValue)
         {
-            return NumericResult<bool>.Failure(
-                HarmonicFitErrorCodes.TimeBudgetExceeded,
-                $"MaxWallClockTime was exceeded during {phase}.");
+            TimeSpan elapsed = _elapsedTimeProvider?.Invoke(phase) ?? stopwatch.Elapsed;
+            if (elapsed >= context.Budget.MaxWallClockTime.Value)
+            {
+                return NumericResult<bool>.Failure(
+                    HarmonicFitErrorCodes.TimeBudgetExceeded,
+                    $"MaxWallClockTime was exceeded during {phase}.");
+            }
         }
 
         return null;

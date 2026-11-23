@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Implementation Plan
 
-**Status:** T2.0 approved. T2.1–T2.3 implementations are complete; T2.3 is awaiting independent review. Do not begin T2.4 until approved.
+**Status:** T2.0 approved. T2.1–T2.4 implementations are complete; T2.4 is awaiting independent review. Do not begin T2.5 until approved.
 
 T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no project assembly or package by default. Reuse Math.NET Numerics 5.0.0 already present. T2 covers fixed-frequency harmonic fitting only; bounded frequency refinement requires a separately approved milestone. The implementation must follow the design in `T2-ARCHITECTURE.md` and `T2-NUMERICAL-SPEC.md`; a change to the API, rank policy, frequency convention, solver, or budget model requires review before coding.
 
@@ -30,11 +30,11 @@ T2 remains in the existing `TensorSpace.SignalProcessing` project and adds no pr
 
 ## T2.4 — T1 candidate handoff and execution limits
 
-**Work:** Document and test candidate handoff by copying cycles/sample values from T1 peaks into options. Fit the original unwindowed observations, not the T1 windowed spectrum or windowed series. Complete cancellation checks, checked work/memory preflights, remaining-time boundaries, and stage-specific error messages/warnings.
+**Work:** Document and test candidate handoff by copying cycles/sample values from T1 peaks into options. Fit the original unwindowed observations, not the T1 windowed spectrum or windowed series. Reassess/version work and memory preflights after reconstruction, scaled-term scratch, and output-copy changes. Complete cancellation checks, remaining-time boundaries, and stage-specific error messages/warnings. Document the T2.3 intercept-only compensated-mean refinement.
 
 **Independent acceptance:** T1 candidates map to expected known components; original-vs-windowed fixture exposes the distinction; exact work/memory budget boundaries; pre-cancellation, loop cancellation, elapsed-time checks; numerical-library factorization boundaries; stable errors for invalid data and exceeded budgets.
 
-**Gate:** No FFT package/type is referenced by the fitter contract and no unbounded matrix allocation occurs before budget checks.
+**Gate:** No FFT package/type is referenced by the fitter contract and no matrix allocation occurs before budget checks. T2.4 passes focused and full-solution verification before independent review.
 
 ## T2.5 — Hardening and final T2 review package
 

@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Independent Test Plan
 
-**Status:** T2.0 test design approved. T2.1–T2.3 test groups are implemented; later milestone test groups remain planned. See `migration-log.md` for executed results.
+**Status:** T2.0 test design approved. T2.1–T2.4 test groups are implemented; T2.5 tests remain planned. See `migration-log.md` for executed results.
 
 ## Test principles
 
@@ -28,6 +28,14 @@
 - Verify zero/constant signals, exactly determined `N=p` warning, finite output arrays, and explicit reconstruction/residual overflow and coefficient-underflow failures.
 - Verify returned series are immutable and repeated fits return identical components, reconstruction, residual, and RMS.
 - Verify reconstruction work remains inside existing cancellation/time checks and budget preflight estimate; Math.NET QR/SVD remain synchronous and are not interruptible mid-call.
+
+## T2.4 T1 handoff and execution-hardening tests
+
+- Discover single- and two-tone candidates with T1; copy only `FrequencyCyclesPerSample` into `HarmonicFitOptions`. Include a windowed discovery record but fit the original unwindowed series, and verify the windowed series would yield different fit amplitudes.
+- Verify deterministic fitted components, reconstruction, and residuals after handoff. Reject discovered DC/Nyquist frequencies as fit candidates, and report `harmonic.insufficient_samples` when a caller transfers more candidates than a shorter fit record can support.
+- Pin resource-estimate version 2 formulas and assert exact work boundary acceptance/one-unit rejection. Assert exact memory-MiB preflight acceptance and one-MiB-below rejection before matrix dispatch; below-boundary must fail with `harmonic.resource_budget_exceeded`.
+- Verify pre-cancellation and cancellation during sample processing, reconstruction, and result construction. Use a deterministic internal elapsed-time seam to exercise preflight, SVD/QR dispatch/completion, and final result time-budget checkpoints. Public fitting continues to use `Stopwatch`.
+- Confirm the Harmonic namespace depends only on Core and Math.NET types; T1 discovery is test/caller-side and adds no finance, UI, database, network, or FFT dependency to the fitter.
 
 ## T2.2 rank and conditioning classification tests
 

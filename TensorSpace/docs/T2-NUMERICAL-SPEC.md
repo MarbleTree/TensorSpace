@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Numerical Specification
 
-**Status:** T2.0 design approved; T2.1–T2.3 are implemented. T2.3 is stopped for independent review; T2.4+ remain unimplemented.
+**Status:** T2.0 design approved; T2.1–T2.4 are implemented. T2.4 is stopped for independent review; T2.5+ remain unimplemented.
 
 ## 1. Input and frequency domain
 
@@ -48,6 +48,8 @@ The threshold is a design default, not a claim that every accepted fit is scient
 
 T2.2 uses column-normalized design and maximum-absolute-observation scaling; a zero maximum produces an all-zero scaled RHS. Coefficients are restored with exponent-scaled product/quotient arithmetic and unrepresentable or nonzero-underflow results fail with `harmonic.numerical_failure`. Math.NET's singular-value-only mode is used, and the code scans all singular values for extrema instead of assuming their returned order. The synchronous QR/SVD calls remain uninterruptible; cancellation and elapsed-time checks bracket them.
 
+For intercept-only fits (`p=1`), T2.3 recomputes the scalar mean using Neumaier-compensated summation of the already-scaled observations and rescales it. This is the same least-squares intercept, avoids avoidable QR roundoff at extreme magnitudes, and agrees with the ordinary arithmetic mean on well-conditioned fixtures. QR/SVD rank and conditioning validation still runs; this is not a separate general solver path.
+
 ## 4. Reconstruction and residuals
 
 Reconstruction is evaluated only at training samples on the original uniform axis using the model above. Preserve the input value unit and axis. Return immutable reconstructed and residual `SampledSeries`; residual convention is `r[i] = y[i] - y_hat[i]`. Return residual RMS `sqrt(sum(r[i]^2)/N)` using a scaled sum-of-squares algorithm. Report residual degrees of freedom `N-p`; a full-rank solution with zero degrees of freedom may succeed but must carry a `harmonic.no_residual_degrees_of_freedom` warning. T2.1/T2.2 returned fit parameters/components and rank/condition diagnostics only; T2.3 adds the measured reconstruction, residual, RMS, and degrees-of-freedom values without placeholders.
@@ -56,15 +58,17 @@ Every fitted coefficient, component amplitude, reconstruction, residual, and res
 
 ## 5. Budgets, cancellation, and determinism
 
-Let `N` be rows and `p` columns. Pin a documented conservative estimated-work formula for one fit before coding, covering design construction, QR, SVD diagnostics, reconstruction, and residual evaluation. Proposed version-1 estimator:
+Let `N` be rows and `p` columns. Resource-estimate formula version 2 covers design construction, QR, SVD diagnostics, reconstruction, residual evaluation, scaled accumulation, and the intercept-only mean pass. It replaces version 1 because T2.3 added a per-sample model-evaluation pass, output copies, scaled-term scratch, and the intercept-only compensated-mean refinement.
 
-`work = N*p + 2*N*p^2 + 4*p^3 + 12*N` scalar-work units.
+`work_v2 = 2*N*p + 2*N*p^2 + 4*p^3 + 14*N` scalar-work units.
 
-Use checked/saturating integer arithmetic; an unrepresentable estimate exceeds any valid `MaxIterations`. Reject when `work > NumericContext.Budget.MaxIterations`; equality is accepted. These are estimated work units, not QR iteration counts or exact machine instructions.
+Use checked/saturating integer arithmetic; an unrepresentable estimate exceeds any valid `MaxIterations`. Reject when `work_v2 > NumericContext.Budget.MaxIterations`; equality is accepted. These are estimated work units, not QR iteration counts or exact machine instructions. Resource-failure messages identify estimate version 2.
 
-Preflight additional memory before allocating. Proposed version-1 estimate is `(3*N*p + 8*p^2 + 2*N + 16*p + 128) * sizeof(double)` bytes, accounting conservatively for design/scaled/factorization storage, residual/reconstruction copies, parameters, and fixed overhead. SVD must not materialize full singular vectors. Convert `MaxMemoryMegabytes` to MiB using 64-bit arithmetic; reject when estimated bytes exceed it. This is not a process-wide memory cap and excludes the caller-owned input, CLR/runtime overhead, and allocations inside the numerical provider not represented in the estimate. The formulas and acceptance-boundary fixtures must be versioned with the algorithm.
+Preflight additional memory before allocating. Version 2 is `(3*N*p + 8*p^2 + 6*N + 18*p + 128) * sizeof(double)` bytes. The `6*N` term accounts for observation/scaled-observation work arrays, reconstruction/residual arrays, and immutable output copies; the `18*p` term includes the scaled-term scratch in addition to coefficient/norm workspaces. The remaining terms cover design/factorization estimates, small SVD work, and fixed overhead. `Svd(computeVectors:false)` is requested, but estimates remain conservative and do not cap provider-internal allocations. Convert `MaxMemoryMegabytes` to MiB using 64-bit arithmetic; reject when estimated bytes exceed it. This is not a process-wide memory cap and excludes the caller-owned input, CLR/runtime overhead, and allocations inside the numerical provider not represented in the estimate. The formula version and exact-boundary fixtures are maintained with the implementation.
 
-Check cancellation/time during sample validation, matrix construction, output evaluation, residual computation, and before/after QR and SVD. A synchronous library factorization cannot be interrupted mid-call. Carry the original `NumericContext` seed/tolerances/token; the solver is deterministic and has no random initialization. Promise repeatability for identical software/library/provider versions and inputs/options, not cross-version bitwise equality.
+Check cancellation/time during sample validation, matrix construction, output evaluation, residual computation, component/result construction, and before/after QR and SVD. A synchronous library factorization cannot be interrupted mid-call; elapsed-time overrun is returned at the first post-call checkpoint. Carry the original `NumericContext` seed/tolerances/token; the solver is deterministic and has no random initialization. Promise repeatability for identical software/library/provider versions and inputs/options, not cross-version bitwise equality.
+
+T1 handoff is caller-owned: discover candidates with T1, filter candidates outside the fitter's open interval `(0, 0.5)`, and copy only `SpectralPeak.FrequencyCyclesPerSample` values into `HarmonicFitOptions`. Do not pass physical-frequency fields or FFT/window objects to the fitter. T1 may use a windowed series for candidate discovery; T2 must receive the original unwindowed observations for regression. This is tested as an integration workflow and does not create a SignalProcessing dependency from Harmonic to Spectral or Windows.
 
 ## 6. Public failure/warning semantics
 

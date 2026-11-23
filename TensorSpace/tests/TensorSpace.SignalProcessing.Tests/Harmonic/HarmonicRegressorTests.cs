@@ -61,6 +61,18 @@ public class HarmonicRegressorTests
     }
 
     [Fact]
+    public void Fit_CompensatedInterceptMeanMatchesOrdinaryLeastSquaresExpectation()
+    {
+        double[] values = [0.25, 1.5, 2.75, -0.5, 4.125, 3.25];
+        double expectedMean = values.Average();
+
+        HarmonicFitResult result = Fit(values, []).Value;
+
+        Assert.Equal(expectedMean, result.InterceptAtCenter, precision: 14);
+        Assert.All(result.ReconstructedSeries.Values, reconstructed => Assert.Equal(expectedMean, reconstructed, precision: 14));
+    }
+
+    [Fact]
     public void Fit_RecoversInterceptAndCenteredLinearTrend()
     {
         const int sampleCount = 65;
@@ -276,24 +288,64 @@ public class HarmonicRegressorTests
     {
         const int sampleCount = 64;
         const int parameterCount = 3;
-        const int estimatedWork = (sampleCount * parameterCount)
-            + (2 * sampleCount * parameterCount * parameterCount)
-            + (4 * parameterCount * parameterCount * parameterCount)
-            + (12 * sampleCount);
+        const long estimatedWork = (2L * sampleCount * parameterCount)
+            + (2L * sampleCount * parameterCount * parameterCount)
+            + (4L * parameterCount * parameterCount * parameterCount)
+            + (14L * sampleCount);
         SampledSeries input = SeriesFactory.CreateUniformSeries(CreateTone(sampleCount, 7d / sampleCount, 1, 0, 0));
         HarmonicFitOptions options = new([7d / sampleCount]);
 
         NumericResult<HarmonicFitResult> atBoundary = _regressor.Fit(
             input,
             options,
-            new NumericContext(budget: new NumericBudget(estimatedWork, 1, TimeSpan.FromSeconds(10))));
+            new NumericContext(budget: new NumericBudget(checked((int)estimatedWork), 1, TimeSpan.FromSeconds(10))));
         NumericResult<HarmonicFitResult> belowBoundary = _regressor.Fit(
             input,
             options,
-            new NumericContext(budget: new NumericBudget(estimatedWork - 1, 1, TimeSpan.FromSeconds(10))));
+            new NumericContext(budget: new NumericBudget(checked((int)(estimatedWork - 1)), 1, TimeSpan.FromSeconds(10))));
 
         Assert.True(atBoundary.IsSuccess);
         AssertFailure(belowBoundary, HarmonicFitErrorCodes.ResourceBudgetExceeded);
+        Assert.Contains("work v2", belowBoundary.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Fit_EnforcesMemoryBudgetAtExactMiBBoundary()
+    {
+        const int sampleCount = 50_000;
+        const int parameterCount = 3;
+        const long bytesPerMiB = 1024L * 1024;
+        long estimatedDoubles = (3L * sampleCount * parameterCount)
+            + (8L * parameterCount * parameterCount)
+            + (6L * sampleCount)
+            + (18L * parameterCount)
+            + 128;
+        long estimatedBytes = estimatedDoubles * sizeof(double);
+        int requiredMiB = (int)((estimatedBytes + bytesPerMiB - 1) / bytesPerMiB);
+        const long estimatedWork = (2L * sampleCount * parameterCount)
+            + (2L * sampleCount * parameterCount * parameterCount)
+            + (4L * parameterCount * parameterCount * parameterCount)
+            + (14L * sampleCount);
+        double[] values = CreateTone(sampleCount, 7d / sampleCount, 1.2, 0.13, 0.2);
+        SampledSeries input = SeriesFactory.CreateUniformSeries(values);
+        HarmonicRegressor preflightVerifier = new(
+            phase => phase == "SVD dispatch" ? TimeSpan.FromTicks(2) : TimeSpan.Zero);
+        NumericContext exactBudgetContext = new(
+            budget: new NumericBudget((int)estimatedWork, requiredMiB, TimeSpan.FromTicks(1)));
+
+        NumericResult<HarmonicFitResult> atBoundary = preflightVerifier.Fit(
+            input,
+            new HarmonicFitOptions([7d / sampleCount]),
+            exactBudgetContext);
+        NumericResult<HarmonicFitResult> belowBoundary = _regressor.Fit(
+            input,
+            new HarmonicFitOptions([7d / sampleCount]),
+            new NumericContext(budget: new NumericBudget((int)estimatedWork, requiredMiB - 1, null)));
+
+        AssertFailure(atBoundary, HarmonicFitErrorCodes.TimeBudgetExceeded);
+        Assert.Contains("SVD dispatch", atBoundary.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        AssertFailure(belowBoundary, HarmonicFitErrorCodes.ResourceBudgetExceeded);
+        Assert.Contains("memory v2", belowBoundary.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -331,6 +383,78 @@ public class HarmonicRegressorTests
 
         AssertFailure(canceled, HarmonicFitErrorCodes.CancellationRequested);
         AssertFailure(timedOut, HarmonicFitErrorCodes.TimeBudgetExceeded);
+    }
+
+    [Theory]
+    [InlineData("fit preflight")]
+    [InlineData("SVD dispatch")]
+    [InlineData("SVD completion")]
+    [InlineData("QR factorization dispatch")]
+    [InlineData("QR factorization completion")]
+    [InlineData("fit result construction")]
+    public void Fit_EnforcesElapsedTimeAtExecutionBoundaries(string expiredPhase)
+    {
+        HarmonicRegressor regressor = new(phase => phase == expiredPhase ? TimeSpan.FromTicks(2) : TimeSpan.Zero);
+        SampledSeries input = SeriesFactory.CreateUniformSeries(CreateTone(64, 7d / 64, 1, 0, 0));
+        NumericContext context = new(budget: new NumericBudget(1_000_000, 16, TimeSpan.FromTicks(1)));
+
+        NumericResult<HarmonicFitResult> result = regressor.Fit(input, new HarmonicFitOptions([7d / 64]), context);
+
+        AssertFailure(result, HarmonicFitErrorCodes.TimeBudgetExceeded);
+        Assert.Contains(expiredPhase, result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Fit_ObservesCancellationDuringSampleProcessing()
+    {
+        const int sampleCount = 1_000_000;
+        SampledSeries input = SeriesFactory.CreateUniformSeries(new double[sampleCount]);
+        using CancellationTokenSource cancellation = new();
+        using ManualResetEventSlim fitStarted = new();
+        NumericContext context = new(
+            budget: new NumericBudget(100_000_000, 256, TimeSpan.FromMinutes(2)),
+            cancellationToken: cancellation.Token);
+        Task<NumericResult<HarmonicFitResult>> fitTask = Task.Run(() =>
+        {
+            fitStarted.Set();
+            return _regressor.Fit(input, new HarmonicFitOptions([]), context);
+        });
+
+        fitStarted.Wait();
+        await Task.Delay(TimeSpan.FromMilliseconds(5));
+        cancellation.Cancel();
+        NumericResult<HarmonicFitResult> result = await fitTask;
+
+        AssertFailure(result, HarmonicFitErrorCodes.CancellationRequested);
+        Assert.DoesNotContain("fit preflight", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("reconstruction and residual evaluation", "reconstruction and residual evaluation")]
+    [InlineData("residual series construction", "fit result construction")]
+    public void Fit_ObservesCancellationDuringReconstructionAndResultConstruction(
+        string cancellationPhase,
+        string detectedPhase)
+    {
+        using CancellationTokenSource cancellation = new();
+        HarmonicRegressor regressor = new(phase =>
+        {
+            if (phase == cancellationPhase)
+            {
+                cancellation.Cancel();
+            }
+
+            return TimeSpan.Zero;
+        });
+        SampledSeries input = SeriesFactory.CreateUniformSeries([0.5, 1.25, -0.75, 2.0]);
+        NumericContext context = new(
+            budget: new NumericBudget(1_000_000, 16, TimeSpan.FromSeconds(10)),
+            cancellationToken: cancellation.Token);
+
+        NumericResult<HarmonicFitResult> result = regressor.Fit(input, new HarmonicFitOptions([]), context);
+
+        AssertFailure(result, HarmonicFitErrorCodes.CancellationRequested);
+        Assert.Contains(detectedPhase, result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -431,7 +555,12 @@ public class HarmonicRegressorTests
             .Select(index => intercept + (slope * (index - center)))
             .ToArray();
 
-        HarmonicFitResult result = Fit(values, [], includeLinearTrend: true).Value;
+        NumericResult<HarmonicFitResult> fit = _regressor.Fit(
+            SeriesFactory.CreateUniformSeries(values),
+            new HarmonicFitOptions([], includeLinearTrend: true),
+            new NumericContext(budget: new NumericBudget(1_000_000, 16, TimeSpan.FromSeconds(30))));
+        Assert.True(fit.IsSuccess, fit.IsSuccess ? string.Empty : fit.ErrorMessage);
+        HarmonicFitResult result = fit.Value;
 
         Assert.Equal(intercept, result.InterceptAtCenter, precision: 10);
         Assert.Equal(slope, result.LinearTrendSlopePerSample!.Value, precision: 12);

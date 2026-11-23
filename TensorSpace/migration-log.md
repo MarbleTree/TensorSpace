@@ -266,5 +266,26 @@
 - Synchronous Math.NET QR/SVD calls remain uninterruptible mid-call; cancellation/time checks bracket those calls and run through sample and reconstruction work. Budget values remain conservative operation estimates, not process-wide caps.
 - T2.3 is complete and stopped for independent review. T2.4 candidate handoff/execution-limit work and all later milestones remain unstarted.
 
+## 2026-11-23 — T2.4 T1 handoff and execution hardening
+- Added integration tests for T1 spectral peak discovery followed by fixed-frequency fitting. Handoff copies only `FrequencyCyclesPerSample`; DC and Nyquist candidates are rejected by `HarmonicFitOptions`. A periodic-Hann discovery fixture fits the original unwindowed samples and confirms fitting the windowed values changes amplitudes. Single-/two-tone results, caller ordering, deterministic reconstruction/residuals, and insufficient sample counts are covered.
+- Kept production assembly boundaries unchanged: `TensorSpace.SignalProcessing.Harmonic` references no Spectral, Windows, FFT, or finance-specific types; no project or package dependency was added.
+- Versioned the resource preflight estimates as v2. Work is `2*N*p + 2*N*p^2 + 4*p^3 + 14*N`; memory is `(3*N*p + 8*p^2 + 6*N + 18*p + 128) * sizeof(double)`. The work increment budgets reconstruction/compensated accumulation and the intercept-only mean pass; memory now explicitly budgets observations, scaled observations, reconstruction/residual arrays and immutable copies, plus scaled-term scratch. Overflow still saturates to an exceeded budget. Resource errors identify estimate version 2.
+- Added exact work acceptance/one-unit rejection and memory-MiB acceptance/one-MiB-below rejection tests. The memory acceptance test verifies preflight reaches the SVD dispatch boundary; it uses the internal deterministic elapsed-time seam to stop before provider allocation. Added deterministic elapsed-budget tests at preflight, SVD/QR dispatch/completion, and result construction, plus cancellation while processing, reconstructing, and finalizing output.
+- Documented that intercept-only fits use the T2.3 compensated scaled mean while retaining QR/SVD rank and conditioning validation; an independent well-conditioned fixture matches the ordinary least-squares arithmetic mean.
+
+### T2.4 validation
+- Focused harmonic and T1-to-T2 integration tests: 53 passed, 0 failed.
+- Full Release build: `dotnet build TensorSpace.slnx -c Release` ✅ (0 warnings, 0 errors; warnings are treated as errors).
+- Complete Release tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 162 passed
+  - Total: 196 passed, 0 failed, 0 skipped
+- `git diff --check` passed; Harmonic source inspection confirmed no T1 spectral/window/FFT references.
+
+### T2.4 limitations and review status
+- Cancellation and elapsed-time checks cover loops and bracket synchronous Math.NET QR/SVD operations; the provider calls themselves cannot be interrupted. The internal elapsed-time seam exists only for deterministic tests; production uses `Stopwatch`.
+- Version-2 work and memory formulas remain conservative operation estimates, not process-wide caps; runtime and numerical-provider allocations not represented by the estimator are excluded.
+- T2.4 is complete and stopped for independent review. T2.5 hardening remains unstarted; no frequency refinement, model-order selection, forecasting, or T3 contract was added.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

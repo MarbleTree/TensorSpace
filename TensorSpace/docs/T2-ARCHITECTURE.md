@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Architecture
 
-**Status:** T2.0 design approved; T2.1–T2.3 are implemented. T2.3 is stopped for independent review; later milestones remain gated.
+**Status:** T2.0 design approved; T2.1–T2.4 are implemented. T2.4 is stopped for independent review; later milestones remain gated.
 
 ## Goals and boundary
 
@@ -12,14 +12,15 @@ The first implementation accepts caller-specified frequencies and solves only th
 
 1. A caller may use the T1 spectral estimator and peak detector to discover candidate bins.
 2. The caller copies each candidate's `FrequencyCyclesPerSample` into `HarmonicFitOptions.FrequenciesCyclesPerSample`.
-3. `HarmonicRegressor.Fit` builds its own harmonic design matrix and fits the **original, unwindowed `SampledSeries` observations**.
-4. The immutable result contains fitted components, the fitted in-sample reconstruction, residuals, and diagnostics.
+3. The caller copies only `SpectralPeak.FrequencyCyclesPerSample` values into `HarmonicFitOptions`; endpoint candidates outside the fitter's open frequency interval are rejected by options validation.
+4. `HarmonicRegressor.Fit` builds its own harmonic design matrix and fits the **original, unwindowed `SampledSeries` observations**.
+5. The immutable result contains fitted components, the fitted in-sample reconstruction, residuals, and diagnostics.
 
 The fitter accepts only Core data, options, and `NumericContext`; it does not accept or reference `SpectrumResult`, `SpectrumBin`, `SpectralPeak`, an FFT interface, or window coefficients. This keeps the numerical solver independent of FFT implementation details. T1 windows are for candidate discovery; they are not applied to regression observations. The API cannot determine whether a caller has mislabeled an already-windowed series as original data, so this is a documented caller responsibility.
 
 ## Proposed public contracts
 
-The contracts below were approved in T2.0; T2.1–T2.3 implement their stated stages.
+The contracts below were approved in T2.0; T2.1–T2.4 implement their stated stages.
 
 | Contract | Responsibility |
 |---|---|
@@ -59,9 +60,9 @@ A successful result always represents a full-rank solve. `AllowWithWarning` only
 
 ## Resource and cancellation contract
 
-Preflight dense dimensions and checked work/memory estimates before allocating matrices. Reject a design whose dimensions or estimates exceed `NumericBudget`; overflow in an estimate is treated as an exceeded budget. The work estimate covers matrix construction, QR, SVD rank/condition diagnostics, reconstruction, and residual evaluation. The memory estimate includes design/scaled/factorization workspace, SVD values, and immutable output copies, but excludes the caller-owned input and process/runtime overhead.
+Preflight dense dimensions and checked work/memory estimates before allocating matrices. Reject a design whose dimensions or estimates exceed `NumericBudget`; overflow in an estimate is treated as an exceeded budget. Estimate version 2 covers scaled reconstruction/intercept accumulation and output-copy storage; exact formulas are pinned in `T2-NUMERICAL-SPEC.md` and acceptance/rejection boundaries are tested. The memory estimate includes design/scaled/factorization workspace, SVD values, term scratch, reconstruction/residual arrays and immutable output copies, but excludes the caller-owned input, process/runtime overhead, and unrepresented numerical-provider allocations.
 
-Check cancellation and elapsed time during input validation, design construction, reconstruction, and residual passes, and before/after QR and SVD calls. Math.NET factorizations are synchronous and cannot be interrupted mid-call. Propagate `NumericContext` tolerances and token; no random procedure is planned, so the seed is recorded only as part of the execution context and does not change results.
+Check cancellation and elapsed time during input validation, design construction, reconstruction, residual passes, and result construction, and immediately before/after QR and SVD calls. Math.NET factorizations are synchronous and cannot be interrupted mid-call. Propagate `NumericContext` tolerances and token; no random procedure is planned, so the seed is recorded only as part of the execution context and does not change results. The only elapsed-time injection seam is internal to the test assembly; public execution always uses `Stopwatch`.
 
 ## T1 technical debt carried forward
 
