@@ -32,7 +32,11 @@ public class HarmonicRegressorTests
         Assert.Equal(sampleCount, result.Diagnostics.SampleCount);
         Assert.Equal((sampleCount - 1) / 2d, result.Diagnostics.CenterSampleIndex);
         Assert.Equal(3, result.Diagnostics.ParameterCount);
-        Assert.Equal("Math.NET Numerics Householder QR", result.Diagnostics.SolverName);
+        Assert.Equal(3, result.Diagnostics.NumericalRank);
+        Assert.True(result.Diagnostics.RankTolerance > 0);
+        Assert.True(result.Diagnostics.ConditionNumber < 1 / Math.Sqrt(2.2204460492503131e-16));
+        Assert.Equal(IllConditioningPolicy.Reject, result.Diagnostics.IllConditioningPolicy);
+        Assert.Equal("Math.NET Numerics Householder QR and singular-value-only SVD", result.Diagnostics.SolverName);
         Assert.Equal("5.0.0", result.Diagnostics.SolverVersion);
     }
 
@@ -189,6 +193,7 @@ public class HarmonicRegressorTests
 
         Assert.Throws<ArgumentException>(() => new HarmonicFitOptions([0.1, 0.1]));
         Assert.Throws<ArgumentNullException>(() => new HarmonicFitOptions(null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HarmonicFitOptions([0.1], illConditioningPolicy: (IllConditioningPolicy)999));
     }
 
     [Fact]
@@ -311,6 +316,149 @@ public class HarmonicRegressorTests
         AssertFailure(timedOut, HarmonicFitErrorCodes.TimeBudgetExceeded);
     }
 
+    [Fact]
+    public void Fit_RejectsFullRankIllConditionedSystemByDefaultWithDiagnosticsWarning()
+    {
+        (SampledSeries input, double firstFrequency, double secondFrequency) = CreateCloseFrequencySeries(
+            separation: 1e-11,
+            observationScale: 1);
+        HarmonicFitOptions options = new([firstFrequency, secondFrequency]);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(input, options, new NumericContext());
+
+        AssertFailure(result, HarmonicFitErrorCodes.IllConditioned);
+        Assert.Contains(result.Warnings, warning => warning.Code == HarmonicFitErrorCodes.IllConditioned);
+        Assert.Contains("condition number", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Fit_AllowsFullRankIllConditionedSystemOnlyWithWarningPolicy()
+    {
+        (SampledSeries input, double firstFrequency, double secondFrequency) = CreateCloseFrequencySeries(
+            separation: 1e-11,
+            observationScale: 1);
+        HarmonicFitOptions options = new(
+            [firstFrequency, secondFrequency],
+            illConditioningPolicy: IllConditioningPolicy.AllowWithWarning);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(input, options, new NumericContext());
+
+        Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : $"{result.ErrorCode}: {result.ErrorMessage}");
+        Assert.Equal(result.Value.Diagnostics.ParameterCount, result.Value.Diagnostics.NumericalRank);
+        Assert.True(
+            result.Value.Diagnostics.ConditionNumber > 1 / Math.Sqrt(2.2204460492503131e-16),
+            $"Observed condition number {result.Value.Diagnostics.ConditionNumber:G17} with rank threshold {result.Value.Diagnostics.RankTolerance:G17}.");
+        Assert.Equal(IllConditioningPolicy.AllowWithWarning, result.Value.Diagnostics.IllConditioningPolicy);
+        Assert.Contains(result.Warnings, warning => warning.Code == HarmonicFitErrorCodes.IllConditioned);
+        Assert.All(result.Value.Components, component =>
+        {
+            Assert.True(double.IsFinite(component.CosineCoefficient));
+            Assert.True(double.IsFinite(component.SineCoefficient));
+            Assert.True(double.IsFinite(component.Amplitude));
+        });
+    }
+
+    [Theory]
+    [InlineData(IllConditioningPolicy.Reject)]
+    [InlineData(IllConditioningPolicy.AllowWithWarning)]
+    public void Fit_RejectsNumericallyRankDeficientSystemUnderEitherPolicy(IllConditioningPolicy policy)
+    {
+        const int sampleCount = 2048;
+        double firstFrequency = 0.1;
+        double secondFrequency = Math.BitIncrement(firstFrequency);
+        double[] values = CreateTone(sampleCount, firstFrequency, 1, 0.2, 0.3);
+        SampledSeries input = SeriesFactory.CreateUniformSeries(values);
+        HarmonicFitOptions options = new([firstFrequency, secondFrequency], illConditioningPolicy: policy);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(
+            input,
+            options,
+            new NumericContext(budget: new NumericBudget(1_000_000, 16, TimeSpan.FromSeconds(30))));
+
+        string classificationMessage = result.IsSuccess
+            ? $"Expected numerical rank deficiency, got rank {result.Value.Diagnostics.NumericalRank}/{result.Value.Diagnostics.ParameterCount}, condition {result.Value.Diagnostics.ConditionNumber:G17}, tolerance {result.Value.Diagnostics.RankTolerance:G17}."
+            : $"Expected numerical rank deficiency; received {result.ErrorCode}: {result.ErrorMessage}";
+        Assert.True(!result.IsSuccess, classificationMessage);
+        Assert.Equal(HarmonicFitErrorCodes.RankDeficient, result.ErrorCode);
+        Assert.Contains(result.Warnings, warning => warning.Code == HarmonicFitErrorCodes.RankDeficient);
+        Assert.Contains("rank", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(1e-300, 3.0)]
+    [InlineData(1e300, 3.0)]
+    public void Fit_ScalesVerySmallAndLargeFiniteObservations(double scale, double expectedAmplitudeRatio)
+    {
+        const int sampleCount = 128;
+        double frequency = 9d / sampleCount;
+        double intercept = 0.4 * scale;
+        double amplitude = expectedAmplitudeRatio * scale;
+        double[] values = CreateTone(sampleCount, frequency, amplitude, 0.31, intercept);
+
+        NumericResult<HarmonicFitResult> result = Fit(values, [frequency]);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(expectedAmplitudeRatio, Assert.Single(result.Value.Components).Amplitude / scale, precision: 11);
+        Assert.Equal(0.4, result.Value.InterceptAtCenter / scale, precision: 11);
+        Assert.Equal(result.Value.Diagnostics.ParameterCount, result.Value.Diagnostics.NumericalRank);
+    }
+
+    [Fact]
+    public void Fit_NormalizesLargeTrendColumnWithoutChangingCenteredSlope()
+    {
+        const int sampleCount = 4096;
+        const double intercept = -0.75;
+        const double slope = 0.03125;
+        double center = (sampleCount - 1) / 2d;
+        double[] values = Enumerable.Range(0, sampleCount)
+            .Select(index => intercept + (slope * (index - center)))
+            .ToArray();
+
+        HarmonicFitResult result = Fit(values, [], includeLinearTrend: true).Value;
+
+        Assert.Equal(intercept, result.InterceptAtCenter, precision: 10);
+        Assert.Equal(slope, result.LinearTrendSlopePerSample!.Value, precision: 12);
+        Assert.Equal(2, result.Diagnostics.NumericalRank);
+    }
+
+    [Fact]
+    public void Fit_ZeroObservationsReturnFiniteZeroAmplitudesAndUndefinedPhase()
+    {
+        const int sampleCount = 64;
+        NumericResult<HarmonicFitResult> result = Fit(
+            new double[sampleCount],
+            [7d / sampleCount]);
+
+        Assert.True(result.IsSuccess);
+        FittedHarmonicComponent component = Assert.Single(result.Value.Components);
+        Assert.Equal(0, result.Value.InterceptAtCenter);
+        Assert.Equal(0, component.CosineCoefficient);
+        Assert.Equal(0, component.SineCoefficient);
+        Assert.Equal(0, component.Amplitude);
+        Assert.Null(component.PhaseRadians);
+        Assert.Contains(result.Warnings, warning => warning.Code == HarmonicFitErrorCodes.PhaseUndefinedWarning);
+    }
+
+    [Fact]
+    public void Fit_FailsWhenFiniteObservationsRequireAnUnrepresentableCoefficient()
+    {
+        const int sampleCount = 128;
+        const double firstFrequency = 0.1;
+        const double secondFrequency = 0.1000000001;
+        double[] values = Enumerable.Range(0, sampleCount)
+            .Select(index => index % 2 == 0 ? double.MaxValue : -double.MaxValue)
+            .ToArray();
+        SampledSeries input = SeriesFactory.CreateUniformSeries(values);
+        HarmonicFitOptions options = new(
+            [firstFrequency, secondFrequency],
+            illConditioningPolicy: IllConditioningPolicy.AllowWithWarning);
+
+        NumericResult<HarmonicFitResult> result = _regressor.Fit(input, options, new NumericContext());
+
+        AssertFailure(result, HarmonicFitErrorCodes.NumericalFailure);
+        Assert.Contains("coefficient", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
     private NumericResult<HarmonicFitResult> Fit(
         double[] values,
         double[] frequencies,
@@ -328,6 +476,19 @@ public class HarmonicRegressorTests
         return Enumerable.Range(0, sampleCount)
             .Select(index => intercept + (amplitude * Math.Cos((2 * Math.PI * frequency * (index - center)) + phase)))
             .ToArray();
+    }
+
+    private static (SampledSeries Input, double FirstFrequency, double SecondFrequency) CreateCloseFrequencySeries(
+        double separation,
+        double observationScale)
+    {
+        const int sampleCount = 128;
+        double firstFrequency = 8d / sampleCount;
+        double secondFrequency = firstFrequency + separation;
+        double[] first = CreateTone(sampleCount, firstFrequency, observationScale, 0.23, 0);
+        double[] second = CreateTone(sampleCount, secondFrequency, 0.8 * observationScale, -0.41, 0);
+        double[] values = first.Zip(second, static (a, b) => a + b).ToArray();
+        return (SeriesFactory.CreateUniformSeries(values), firstFrequency, secondFrequency);
     }
 
     private static void AssertFailure(NumericResult<HarmonicFitResult> result, string expectedErrorCode)

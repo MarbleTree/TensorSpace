@@ -142,6 +142,185 @@ public sealed class HarmonicRegressor
             }
         }
 
+        double[] columnNorms = new double[parameterCount];
+        for (int column = 0; column < parameterCount; column++)
+        {
+            double scale = 0;
+            double sumSquares = 1;
+            for (int row = 0; row < sampleCount; row++)
+            {
+                executionFailure = CheckExecution(context, stopwatch, "design-column norm calculation");
+                if (executionFailure is not null)
+                {
+                    return Fail(executionFailure);
+                }
+
+                double absoluteValue = Math.Abs(design[row, column]);
+                if (absoluteValue == 0)
+                {
+                    continue;
+                }
+
+                if (scale < absoluteValue)
+                {
+                    double ratio = scale / absoluteValue;
+                    sumSquares = 1 + (sumSquares * ratio * ratio);
+                    scale = absoluteValue;
+                }
+                else
+                {
+                    double ratio = absoluteValue / scale;
+                    sumSquares += ratio * ratio;
+                }
+            }
+
+            double columnNorm = scale == 0 ? 0 : scale * Math.Sqrt(sumSquares);
+            if (columnNorm == 0 || !double.IsFinite(columnNorm))
+            {
+                return Failure(
+                    HarmonicFitErrorCodes.RankDeficient,
+                    $"Design column {column} has a zero or non-finite scaled Euclidean norm.",
+                    [new NumericWarning(HarmonicFitErrorCodes.RankDeficient, $"Design column {column} cannot be normalized.")]);
+            }
+
+            columnNorms[column] = columnNorm;
+        }
+
+        for (int row = 0; row < sampleCount; row++)
+        {
+            executionFailure = CheckExecution(context, stopwatch, "design-column normalization");
+            if (executionFailure is not null)
+            {
+                return Fail(executionFailure);
+            }
+
+            for (int column = 0; column < parameterCount; column++)
+            {
+                double normalizedValue = design[row, column] / columnNorms[column];
+                if (!double.IsFinite(normalizedValue))
+                {
+                    return Failure(HarmonicFitErrorCodes.NumericalFailure, $"Normalized design entry ({row}, {column}) is not finite.");
+                }
+
+                design[row, column] = normalizedValue;
+            }
+        }
+
+        executionFailure = CheckExecution(context, stopwatch, "SVD dispatch");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        Svd<double> singularValueDecomposition;
+        try
+        {
+            singularValueDecomposition = design.Svd(computeVectors: false);
+        }
+        catch (ArgumentException)
+        {
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "Math.NET SVD rejected the normalized harmonic design matrix.");
+        }
+        catch (InvalidOperationException)
+        {
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "Math.NET SVD could not process the normalized harmonic design matrix.");
+        }
+
+        executionFailure = CheckExecution(context, stopwatch, "SVD completion");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        Vector<double> singularValues = singularValueDecomposition.S;
+        if (singularValues.Count != parameterCount)
+        {
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "Math.NET SVD returned an unexpected number of singular values.");
+        }
+
+        double sigmaMinimum = double.PositiveInfinity;
+        double sigmaMaximum = 0;
+        for (int index = 0; index < singularValues.Count; index++)
+        {
+            executionFailure = CheckExecution(context, stopwatch, "SVD singular-value validation");
+            if (executionFailure is not null)
+            {
+                return Fail(executionFailure);
+            }
+
+            double singularValue = singularValues[index];
+            if (!double.IsFinite(singularValue) || singularValue < 0)
+            {
+                return Failure(HarmonicFitErrorCodes.NumericalFailure, $"SVD returned an invalid singular value at index {index}.");
+            }
+
+            sigmaMinimum = Math.Min(sigmaMinimum, singularValue);
+            sigmaMaximum = Math.Max(sigmaMaximum, singularValue);
+        }
+
+        const double machineEpsilon = 2.2204460492503131e-16;
+        double rankTolerance = Math.Max(sampleCount, parameterCount) * machineEpsilon * sigmaMaximum;
+        if (!double.IsFinite(rankTolerance))
+        {
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The numerical-rank threshold is not finite.");
+        }
+
+        int numericalRank = 0;
+        for (int index = 0; index < singularValues.Count; index++)
+        {
+            executionFailure = CheckExecution(context, stopwatch, "numerical-rank classification");
+            if (executionFailure is not null)
+            {
+                return Fail(executionFailure);
+            }
+
+            if (singularValues[index] > rankTolerance)
+            {
+                numericalRank++;
+            }
+        }
+
+        if (numericalRank < parameterCount)
+        {
+            string rankMessage = $"Normalized design numerical rank is {numericalRank} of {parameterCount}; singular-value threshold is {rankTolerance:G17}.";
+            return Failure(
+                HarmonicFitErrorCodes.RankDeficient,
+                rankMessage,
+                [new NumericWarning(HarmonicFitErrorCodes.RankDeficient, rankMessage)]);
+        }
+
+        double conditionNumber = sigmaMaximum / sigmaMinimum;
+        if (!double.IsFinite(conditionNumber))
+        {
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The full-rank normalized design condition number is not finite.");
+        }
+
+        double illConditioningThreshold = 1 / Math.Sqrt(machineEpsilon);
+        bool isIllConditioned = conditionNumber > illConditioningThreshold;
+        string illConditioningMessage = $"Normalized design condition number {conditionNumber:G17} exceeds the threshold {illConditioningThreshold:G17}.";
+        if (isIllConditioned && options.IllConditioningPolicy == IllConditioningPolicy.Reject)
+        {
+            return Failure(
+                HarmonicFitErrorCodes.IllConditioned,
+                illConditioningMessage,
+                [new NumericWarning(HarmonicFitErrorCodes.IllConditioned, $"Numerical rank is {numericalRank} of {parameterCount}; {illConditioningMessage}")]);
+        }
+
+        double[] scaledObservations = new double[sampleCount];
+        if (maximumAbsoluteObservation > 0)
+        {
+            for (int i = 0; i < sampleCount; i++)
+            {
+                executionFailure = CheckExecution(context, stopwatch, "observation scaling");
+                if (executionFailure is not null)
+                {
+                    return Fail(executionFailure);
+                }
+
+                scaledObservations[i] = observations[i] / maximumAbsoluteObservation;
+            }
+        }
+
         executionFailure = CheckExecution(context, stopwatch, "QR factorization dispatch");
         if (executionFailure is not null)
         {
@@ -155,11 +334,11 @@ public sealed class HarmonicRegressor
         }
         catch (ArgumentException)
         {
-            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR factorization rejected the harmonic design matrix.");
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR factorization rejected the normalized harmonic design matrix.");
         }
         catch (InvalidOperationException)
         {
-            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR factorization could not process the harmonic design matrix.");
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR factorization could not process the normalized harmonic design matrix.");
         }
 
         executionFailure = CheckExecution(context, stopwatch, "QR factorization completion");
@@ -185,9 +364,7 @@ public sealed class HarmonicRegressor
 
             if (pivot == 0)
             {
-                return Failure(
-                    HarmonicFitErrorCodes.RankDeficient,
-                    $"The QR factorization found an exactly zero pivot at parameter {column}; tolerance-based rank analysis is not available until T2.2.");
+                return Failure(HarmonicFitErrorCodes.NumericalFailure, $"The QR factorization produced a zero pivot at parameter {column} despite the SVD full-rank classification.");
             }
         }
 
@@ -197,14 +374,14 @@ public sealed class HarmonicRegressor
             return Fail(executionFailure);
         }
 
-        Vector<double> solution;
+        Vector<double> scaledSolution;
         try
         {
-            solution = factorization.Solve(DenseVector.OfArray(observations));
+            scaledSolution = factorization.Solve(DenseVector.OfArray(scaledObservations));
         }
         catch (ArgumentException)
         {
-            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR least-squares solve rejected the validated design or observation dimensions.");
+            return Failure(HarmonicFitErrorCodes.NumericalFailure, "The QR least-squares solve rejected the validated normalized design or scaled observation dimensions.");
         }
         catch (InvalidOperationException)
         {
@@ -217,17 +394,29 @@ public sealed class HarmonicRegressor
             return Fail(executionFailure);
         }
 
+        double[] coefficients = new double[parameterCount];
         for (int parameter = 0; parameter < parameterCount; parameter++)
         {
-            executionFailure = CheckExecution(context, stopwatch, "fitted coefficient validation");
+            executionFailure = CheckExecution(context, stopwatch, "coefficient rescaling");
             if (executionFailure is not null)
             {
                 return Fail(executionFailure);
             }
 
-            if (!double.IsFinite(solution[parameter]))
+            if (!double.IsFinite(scaledSolution[parameter]))
             {
-                return Failure(HarmonicFitErrorCodes.NumericalFailure, $"The fitted coefficient at parameter {parameter} is not finite.");
+                return Failure(HarmonicFitErrorCodes.NumericalFailure, $"The scaled fitted coefficient at parameter {parameter} is not finite.");
+            }
+
+            if (!TryScaleProductQuotient(
+                maximumAbsoluteObservation,
+                scaledSolution[parameter],
+                columnNorms[parameter],
+                out coefficients[parameter]))
+            {
+                return Failure(
+                    HarmonicFitErrorCodes.NumericalFailure,
+                    $"The fitted coefficient at parameter {parameter} cannot be represented as a finite nonzero double after rescaling.");
             }
         }
 
@@ -238,6 +427,13 @@ public sealed class HarmonicRegressor
             out bool phaseThresholdExceedsFiniteRange);
         ImmutableArray<FittedHarmonicComponent>.Builder components = ImmutableArray.CreateBuilder<FittedHarmonicComponent>(options.FrequenciesCyclesPerSample.Length);
         ImmutableArray<NumericWarning>.Builder warnings = ImmutableArray.CreateBuilder<NumericWarning>();
+        if (isIllConditioned)
+        {
+            warnings.Add(new NumericWarning(
+                HarmonicFitErrorCodes.IllConditioned,
+                $"Numerical rank is {numericalRank} of {parameterCount}; {illConditioningMessage}"));
+        }
+
         for (int frequencyIndex = 0; frequencyIndex < options.FrequenciesCyclesPerSample.Length; frequencyIndex++)
         {
             executionFailure = CheckExecution(context, stopwatch, "component result construction");
@@ -248,8 +444,8 @@ public sealed class HarmonicRegressor
 
             double frequency = options.FrequenciesCyclesPerSample[frequencyIndex];
             int cosineColumn = firstFrequencyColumn + (2 * frequencyIndex);
-            double cosineCoefficient = solution[cosineColumn];
-            double sineCoefficient = solution[cosineColumn + 1];
+            double cosineCoefficient = coefficients[cosineColumn];
+            double sineCoefficient = coefficients[cosineColumn + 1];
             double amplitude = CalculateHypotenuse(cosineCoefficient, sineCoefficient);
             if (!double.IsFinite(amplitude))
             {
@@ -282,11 +478,15 @@ public sealed class HarmonicRegressor
             sampleIntervalUnit,
             centerSampleIndex,
             parameterCount,
+            numericalRank,
+            rankTolerance,
+            conditionNumber,
+            options.IllConditioningPolicy,
             immutableWarnings);
         HarmonicFitResult result = new(
             options,
-            solution[0],
-            options.IncludeLinearTrend ? solution[1] : null,
+            coefficients[0],
+            options.IncludeLinearTrend ? coefficients[1] : null,
             components.ToImmutable(),
             diagnostics);
 
@@ -307,6 +507,51 @@ public sealed class HarmonicRegressor
 
         double ratio = smaller / larger;
         return larger * Math.Sqrt(1 + (ratio * ratio));
+    }
+
+    private static bool TryScaleProductQuotient(
+        double scale,
+        double coefficient,
+        double divisor,
+        out double result)
+    {
+        result = 0;
+        if (!double.IsFinite(scale)
+            || !double.IsFinite(coefficient)
+            || !double.IsFinite(divisor)
+            || scale < 0
+            || divisor <= 0)
+        {
+            return false;
+        }
+
+        if (scale == 0 || coefficient == 0)
+        {
+            return true;
+        }
+
+        double absoluteCoefficient = Math.Abs(coefficient);
+        int scaleExponent = Math.ILogB(scale);
+        int coefficientExponent = Math.ILogB(absoluteCoefficient);
+        int divisorExponent = Math.ILogB(divisor);
+        double scaleMantissa = Math.ScaleB(scale, -scaleExponent);
+        double coefficientMantissa = Math.ScaleB(absoluteCoefficient, -coefficientExponent);
+        double divisorMantissa = Math.ScaleB(divisor, -divisorExponent);
+        double mantissa = scaleMantissa * coefficientMantissa / divisorMantissa;
+        int exponent = scaleExponent + coefficientExponent - divisorExponent;
+        if (mantissa >= 2)
+        {
+            mantissa *= 0.5;
+            exponent++;
+        }
+        else if (mantissa < 1)
+        {
+            mantissa *= 2;
+            exponent--;
+        }
+
+        result = Math.ScaleB(Math.CopySign(mantissa, coefficient), exponent);
+        return double.IsFinite(result) && result != 0;
     }
 
     private static double ComputePhaseThreshold(
@@ -385,9 +630,12 @@ public sealed class HarmonicRegressor
         return null;
     }
 
-    private static NumericResult<HarmonicFitResult> Failure(string errorCode, string message)
+    private static NumericResult<HarmonicFitResult> Failure(
+        string errorCode,
+        string message,
+        IEnumerable<NumericWarning>? warnings = null)
     {
-        return NumericResult<HarmonicFitResult>.Failure(errorCode, message);
+        return NumericResult<HarmonicFitResult>.Failure(errorCode, message, warnings);
     }
 
     private static NumericResult<HarmonicFitResult> Fail(NumericResult<bool> failure)

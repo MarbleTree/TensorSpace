@@ -4,9 +4,16 @@ namespace TensorSpace.SignalProcessing.Harmonic;
 
 public sealed record HarmonicFitOptions
 {
-    public HarmonicFitOptions(IEnumerable<double> frequenciesCyclesPerSample, bool includeLinearTrend = false)
+    public HarmonicFitOptions(
+        IEnumerable<double> frequenciesCyclesPerSample,
+        bool includeLinearTrend = false,
+        IllConditioningPolicy illConditioningPolicy = IllConditioningPolicy.Reject)
     {
         ArgumentNullException.ThrowIfNull(frequenciesCyclesPerSample);
+        if (!Enum.IsDefined(illConditioningPolicy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(illConditioningPolicy), illConditioningPolicy, "Unsupported ill-conditioning policy.");
+        }
 
         ImmutableArray<double>.Builder frequencies = ImmutableArray.CreateBuilder<double>();
         HashSet<double> seen = new();
@@ -32,9 +39,12 @@ public sealed record HarmonicFitOptions
 
         FrequenciesCyclesPerSample = frequencies.ToImmutable();
         IncludeLinearTrend = includeLinearTrend;
+        IllConditioningPolicy = illConditioningPolicy;
     }
 
     public ImmutableArray<double> FrequenciesCyclesPerSample { get; }
 
     public bool IncludeLinearTrend { get; }
+
+    public IllConditioningPolicy IllConditioningPolicy { get; }
 }

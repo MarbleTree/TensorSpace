@@ -12,6 +12,10 @@ public sealed class HarmonicFitDiagnostics
         string sampleIntervalUnit,
         double centerSampleIndex,
         int parameterCount,
+        int numericalRank,
+        double rankTolerance,
+        double conditionNumber,
+        IllConditioningPolicy illConditioningPolicy,
         ImmutableArray<NumericWarning> warnings)
     {
         SampleCount = sampleCount;
@@ -19,6 +23,10 @@ public sealed class HarmonicFitDiagnostics
         SampleIntervalUnit = sampleIntervalUnit;
         CenterSampleIndex = centerSampleIndex;
         ParameterCount = parameterCount;
+        NumericalRank = numericalRank;
+        RankTolerance = rankTolerance;
+        ConditionNumber = conditionNumber;
+        IllConditioningPolicy = illConditioningPolicy;
         Warnings = warnings;
     }
 
@@ -36,7 +44,15 @@ public sealed class HarmonicFitDiagnostics
 
     public int ParameterCount { get; }
 
-    public string SolverName => "Math.NET Numerics Householder QR";
+    public int NumericalRank { get; }
+
+    public double RankTolerance { get; }
+
+    public double ConditionNumber { get; }
+
+    public IllConditioningPolicy IllConditioningPolicy { get; }
+
+    public string SolverName => "Math.NET Numerics Householder QR and singular-value-only SVD";
 
     public string SolverVersion => "5.0.0";
 

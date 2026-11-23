@@ -7,6 +7,7 @@ public static class HarmonicFitErrorCodes
     public const string NonFiniteInput = "harmonic.non_finite_input";
     public const string InsufficientSamples = "harmonic.insufficient_samples";
     public const string RankDeficient = "harmonic.rank_deficient";
+    public const string IllConditioned = "harmonic.ill_conditioned";
     public const string NumericalFailure = "harmonic.numerical_failure";
     public const string CancellationRequested = "harmonic.cancellation_requested";
     public const string ResourceBudgetExceeded = "harmonic.resource_budget_exceeded";

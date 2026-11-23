@@ -224,5 +224,27 @@
 ### Review status
 - T2.1 implementation complete and stopped for independent review. No T2.2 work was started.
 
+## 2026-11-23 — T2.2 numerical hardening
+- Added validated `IllConditioningPolicy` options with `Reject` as the default and `AllowWithWarning` as the only opt-in. The existing two-argument `HarmonicFitOptions` construction remains source-compatible.
+- Replaced the unscaled solve with scaled Euclidean column norms, in-place column normalization, and right-hand-side scaling by maximum absolute observation. Coefficients are restored using exponent-scaled product/quotient arithmetic; an unrepresentable or nonzero-underflow coefficient returns `harmonic.numerical_failure`.
+- Added Math.NET Numerics 5.0.0 singular-value-only SVD (`Matrix.Svd(computeVectors: false)`) of the normalized design. Numerical rank uses `max(N,p) * 2^-52 * sigmaMax`, with strict `singularValue > rankTolerance`; condition is `sigmaMax/sigmaMin`; ill-conditioning is `condition > 1/sqrt(2^-52)`. Rank deficiency is rejected under either policy, and full-rank ill-conditioned fits are rejected or warning-enabled according to policy.
+- Extended immutable diagnostics with numerical rank, rank tolerance, condition number, policy, and the QR/SVD strategy. Failures for rank deficiency and rejected ill-conditioning include actionable numeric warnings. No normal equations, regularization, column dropping, pseudoinverse, or T2.3 reconstruction/residual outputs were introduced.
+- Verified the Math.NET 5.0.0 API documentation and tests for thin Householder QR and singular-value-only SVD. The installed package XML describes an ordering for `S`, but observed `Svd(false)` results in the target runtime did not match that ordering; the implementation scans all singular values for minimum/maximum rather than depending on order. No vectors are requested or consumed.
+- Added independent regressions for a well-conditioned full-rank fit, close distinct frequencies above the ill-conditioning threshold (default reject and explicit warning path), near-duplicate distinct frequencies below the numerical-rank threshold under both policies, very small/large finite observations, a large trend-column norm, zero observations/component amplitude, coefficient recovery after scaling, and explicit unrepresentable-coefficient failure. Existing T2.1 analytic, validation, determinism, budget, cancellation, and immutability tests remain passing.
+
+### T2.2 validation
+- Focused harmonic regression tests: 27 passed, 0 failed.
+- Full Release build: `dotnet build TensorSpace.slnx -c Release` ✅ (0 warnings, 0 errors; warnings are treated as errors).
+- Complete tests: `dotnet test TensorSpace.slnx -c Release` ✅
+  - `TensorSpace.Core.Tests`: 34 passed
+  - `TensorSpace.SignalProcessing.Tests`: 136 passed
+  - Total: 170 passed, 0 failed, 0 skipped
+
+### T2.2 limitations and review status
+- Numerical rank remains tolerance- and normalized-matrix-dependent. `AllowWithWarning` permits finite full-rank coefficients but does not guarantee scientific identifiability or high accuracy for nearly collinear basis columns.
+- Maximum-magnitude response scaling can lose contributions far below the representable ratio of the dominant observations; coefficients that cannot be represented after rescaling fail explicitly. Phase may still be unavailable under the existing absolute-plus-relative threshold.
+- Synchronous Math.NET QR and SVD calls cannot be interrupted mid-call; elapsed-time and cancellation checks run around the calls and through surrounding loops. Resource estimates remain operation-owned estimates, not process-wide caps.
+- T2.3 reconstruction/residual metrics, bounded frequency refinement, model-order selection, forecasting, and T3 contracts remain out of scope. T2.2 is complete and stopped for independent review.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

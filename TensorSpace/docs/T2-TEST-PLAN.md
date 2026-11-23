@@ -1,6 +1,6 @@
 # T2 Harmonic Fitting — Independent Test Plan
 
-**Status:** T2.0 test design approved. T2.1 tests are implemented; later milestone test groups remain planned. See `migration-log.md` for executed results.
+**Status:** T2.0 test design approved. T2.1 and T2.2 test groups are implemented; later milestone test groups remain planned. See `migration-log.md` for executed results.
 
 ## Test principles
 
@@ -21,9 +21,9 @@
 7. **Noisy signal:** add deterministic, explicitly seeded/fixed noise to a known tone. Verify fit remains finite, the expected fixed frequency is used without refinement, and residual diagnostics match independent checks within declared bounds.
 8. **T1 candidate integration:** construct a T1 spectral candidate list, copy only `FrequencyCyclesPerSample` values into options, and fit the original unwindowed observations. Verify no FFT result/window type is required by the fitter contract and that a deliberately windowed input is not the documented fit input.
 
-## T2.2 planned rank and conditioning classification tests
+## T2.2 rank and conditioning classification tests
 
-These are planned tests, not T2.1 behavior or acceptance claims. Keep the three matrix classes separate and assert the SVD tolerance/condition values against the approved thresholds:
+Keep the three matrix classes separate and assert the SVD tolerance/condition values against the approved thresholds:
 
 1. **Well-conditioned full rank:** independent centered design columns; SVD rank equals `p` and condition is below `1/sqrt(epsilon)`.
 2. **Full-rank but ill-conditioned:** distinct near-colliding frequencies; SVD rank still equals `p`, condition exceeds `1/sqrt(epsilon)`, default policy rejects, explicit allow-with-warning returns only finite results.
