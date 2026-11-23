@@ -304,7 +304,13 @@
 - Fixed candidate frequencies are not refined. Off-bin spectral candidates may bias fitted coefficients and residuals. Aliasing, leakage, input quantization, and short-record identifiability remain intrinsic limitations.
 - Synchronous Math.NET QR/SVD calls cannot be interrupted mid-call. Version-2 work and memory budgets are estimates, not process-wide caps; caller input, CLR/runtime overhead, and unrepresented provider allocations are excluded.
 - Carried T1/T0 technical debt remains: review T1.1 unconditional clamping; synchronous FFT and peak-sort interruption/budget limits; explicit missing-value mask and Core infinity-policy questions. Harmonic fitting itself rejects NaN and infinity distinctly.
-- T2.5 validation is complete on the local Windows environment and stopped for independent final T2 review. Remote CI must be rerun after these changes are pushed. No T3, frequency refinement, model-order selection, or forecasting was started.
+- T2.5 local validation was complete and the cross-platform release gate was pending at that point; the successful Windows/Linux run is recorded in the follow-up entry below. No T3, frequency refinement, model-order selection, or forecasting was started.
+
+## 2026-11-23 — T2 cross-platform release gate
+- Confirmed commit `e1cda07e0eb54ad797b072e1567d3cf3ad12015b` is present on `origin/main` and tested by GitHub Actions workflow run [45228092470](https://github.com/MarbleTree/TensorSpace/actions/runs/45228092470).
+- Both Release matrix jobs passed against that exact SHA: [Windows job](https://github.com/MarbleTree/TensorSpace/actions/runs/45228092470/job/137879932903) (`windows-latest`) and [Linux job](https://github.com/MarbleTree/TensorSpace/actions/runs/45228092470/job/137879933515) (`ubuntu-latest`). Each built the complete .NET 10 solution with 0 build warnings and 0 errors, then passed all tests: Core 34/34 and SignalProcessing 164/164 (including harmonic regression), total 198/198; 0 skipped.
+- The Actions workflow completed successfully. Hosted action setup emitted non-failing Node.js deprecation warnings; no project build/test warning or failure was reported.
+- T2 release gate is closed. Fixed-frequency-only behavior, tolerance-dependent conditioning, uninterruptible synchronous numerical-library calls, and estimated (non-process-wide) resource budgets remain limitations. T3 remains unstarted and requires separate approval.
 
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
