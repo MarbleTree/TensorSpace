@@ -34,3 +34,9 @@ jobs:
 
       - name: Test
         run: dotnet test TensorSpace/TensorSpace.slnx -c Release --no-build
+
+      - name: Pack TensorSpace libraries
+        run: |
+          dotnet pack TensorSpace/src/TensorSpace.Core/TensorSpace.Core.csproj -c Release --no-build
+          dotnet pack TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj -c Release --no-build
+          dotnet pack TensorSpace/src/TensorSpace.Serialization.Json/TensorSpace.Serialization.Json.csproj -c Release --no-build

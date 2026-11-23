@@ -1,6 +1,6 @@
 # T3 Model Snapshot — Serialization Specification
 
-**Status:** T3.3 implementation and local Windows Release validation complete; cross-platform CI and independent review remain. The optional `TensorSpace.Serialization.Json` adapter uses .NET 10 `System.Text.Json`; public numerical contracts remain serializer-neutral. It exposes `HarmonicModelJson.Serialize`/`Deserialize`, immutable validated import limits, and stable `model.*` failures. The consumer example is in `samples/TensorSpace.Serialization.Json.Consumer`.
+**Status:** T3.3 implementation passed independent review and Windows/Linux Release CI run 21. T3.4 adds adversarial validation and package checks. The optional `TensorSpace.Serialization.Json` adapter uses .NET 10 `System.Text.Json`; public numerical contracts remain serializer-neutral. It exposes `HarmonicModelJson.Serialize`/`Deserialize`, immutable validated import limits, and stable `model.*` failures. The consumer example is in `samples/TensorSpace.Serialization.Json.Consumer`.
 
 ## 1. Boundary and format
 
@@ -115,6 +115,8 @@ The adapter treats the document as untrusted input. Validate before constructing
 5. Require `trainingSampleCount > 0`, `centerSampleIndex == (N-1)/2`, finite positive sample interval, nonempty declared units, valid finite frequencies strictly inside `(0,0.5)`, no exact duplicate frequencies, and finite coefficients/intercept/trend.
 6. If fit provenance exists, require every algorithm-descriptor and projection field, sensible dimensions, `numericalRank == parameterCount`, and sample/center metadata consistent with the model parameters; reject contradictory warnings/policy metadata. Do not infer missing provenance or diagnostics.
 7. Construct immutable arrays only after structural/resource preflight. No partial object is returned on any failure.
+
+Import limits do not constrain `Serialize`: it can produce a payload larger than 16 MiB, which will then be rejected by default `Deserialize` unless the caller selects a larger import limit. This is intentional; the limits defend the untrusted-input path and are not an output cap. Unknown optional fields accepted in a compatible newer format minor are discarded and are not preserved when a document is forwarded. Only model schema 1.0 is supported, regardless of the envelope format minor. Imported fit provenance remains structurally checked caller-supplied metadata and is not authenticated.
 
 Use stable error codes such as `model.serialization_failure`, `model.unsupported_format_version`, `model.unsupported_model_type`, `model.unsupported_schema_version`, `model.unsupported_feature`, and `model.invalid_snapshot`. Do not expose raw parser/library exception messages or perform fallback deserialization.
 

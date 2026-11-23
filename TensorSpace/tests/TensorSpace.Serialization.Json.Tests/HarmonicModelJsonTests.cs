@@ -91,6 +91,7 @@ public class HarmonicModelJsonTests
         Assert.Equal(originalProvenance.SolverVersion, restoredProvenance.SolverVersion);
         Assert.Equal(originalProvenance.Warnings.ToArray(), restoredProvenance.Warnings.ToArray());
         Assert.NotSame(originalProvenance, restoredProvenance);
+        Assert.Equal(json, Success(HarmonicModelJson.Serialize(restored)));
     }
 
     [Fact]
@@ -171,6 +172,50 @@ public class HarmonicModelJsonTests
             "\"formatId\":\"tensorspace.model-snapshot\",\"formatId\":\"tensorspace.model-snapshot\"",
             StringComparison.Ordinal);
         AssertFailure(HarmonicModelJson.Deserialize(duplicate), HarmonicModelJsonErrorCodes.SerializationFailure);
+    }
+
+    [Fact]
+    public void Deserialize_RejectsDuplicatePropertiesAtNestedObjectLevels()
+    {
+        string json = Success(HarmonicModelJson.Serialize(CreateSnapshot(withProvenance: true)));
+        string duplicateVersion = json.Replace(
+            "\"formatVersion\":{\"major\":1,\"minor\":0}",
+            "\"formatVersion\":{\"major\":1,\"major\":1,\"minor\":0}",
+            StringComparison.Ordinal);
+        string duplicateParameter = json.Replace(
+            "\"interceptAtCenter\":-0",
+            "\"interceptAtCenter\":-0,\"interceptAtCenter\":-0",
+            StringComparison.Ordinal);
+        string duplicateWarningField = json.Replace(
+            "\"code\":\"fit.warning\"",
+            "\"code\":\"fit.warning\",\"code\":\"fit.warning\"",
+            StringComparison.Ordinal);
+
+        AssertFailure(HarmonicModelJson.Deserialize(duplicateVersion), HarmonicModelJsonErrorCodes.SerializationFailure);
+        AssertFailure(HarmonicModelJson.Deserialize(duplicateParameter), HarmonicModelJsonErrorCodes.SerializationFailure);
+        AssertFailure(HarmonicModelJson.Deserialize(duplicateWarningField), HarmonicModelJsonErrorCodes.SerializationFailure);
+    }
+
+    [Fact]
+    public void Deserialize_RejectsInvalidUnicodeAndEscapingWithoutReturningSnapshots()
+    {
+        string json = Success(HarmonicModelJson.Serialize(CreateSnapshot(withProvenance: false, valueUnit: "unitless")));
+        string escapedUnpairedSurrogate = json.Replace(
+            "\"valueUnit\":\"unitless\"",
+            "\"valueUnit\":\"\\uD800\"",
+            StringComparison.Ordinal);
+        string invalidEscape = json.Replace(
+            "\"valueUnit\":\"unitless\"",
+            "\"valueUnit\":\"\\uZZZZ\"",
+            StringComparison.Ordinal);
+        string invalidUtf16 = json.Replace(
+            "\"valueUnit\":\"unitless\"",
+            "\"valueUnit\":\"\ud800\"",
+            StringComparison.Ordinal);
+
+        AssertFailure(HarmonicModelJson.Deserialize(escapedUnpairedSurrogate), HarmonicModelJsonErrorCodes.SerializationFailure);
+        AssertFailure(HarmonicModelJson.Deserialize(invalidEscape), HarmonicModelJsonErrorCodes.SerializationFailure);
+        AssertFailure(HarmonicModelJson.Deserialize(invalidUtf16), HarmonicModelJsonErrorCodes.SerializationFailure);
     }
 
     [Fact]
@@ -280,6 +325,59 @@ public class HarmonicModelJsonTests
     }
 
     [Fact]
+    public void Deserialize_RejectsOversizedOptionalStringArraysAndDeepUnknownMinorFields()
+    {
+        string json = Success(HarmonicModelJson.Serialize(CreateSnapshot(withProvenance: false)));
+        string compatible = json.Replace(
+            "\"formatVersion\":{\"major\":1,\"minor\":0}",
+            "\"formatVersion\":{\"major\":1,\"minor\":1}",
+            StringComparison.Ordinal);
+        string oversizedString = new string('x', 512);
+        string optionalStrings = compatible.Insert(
+            compatible.Length - 1,
+            $",\"extensions\":{{\"labels\":[\"{oversizedString}\",\"{oversizedString}\"]}}");
+        int optionalArrayLimit = Encoding.UTF8.GetByteCount(compatible) + 128;
+        string nestedValue = string.Concat(Enumerable.Repeat("{\"next\":", HarmonicModelJsonOptions.DefaultMaximumDepth + 1))
+            + "null"
+            + new string('}', HarmonicModelJsonOptions.DefaultMaximumDepth + 1);
+        string deeplyNested = compatible.Insert(compatible.Length - 1, $",\"extension\":{nestedValue}");
+
+        AssertFailure(
+            HarmonicModelJson.Deserialize(optionalStrings, new HarmonicModelJsonOptions(maximumPayloadBytes: optionalArrayLimit)),
+            HarmonicModelJsonErrorCodes.PayloadTooLarge);
+        AssertFailure(HarmonicModelJson.Deserialize(deeplyNested), HarmonicModelJsonErrorCodes.SerializationFailure);
+    }
+
+    [Fact]
+    public void Deserialize_RejectsLargeWarningCollectionsBeforeConstructingProvenance()
+    {
+        string json = Success(HarmonicModelJson.Serialize(CreateSnapshot(withProvenance: true)));
+        string existingWarnings = "\"warnings\":[{\"code\":\"fit.warning\",\"message\":\"measured warning\"}]";
+        string largeWarnings = "\"warnings\":["
+            + string.Join(",", Enumerable.Repeat("{\"code\":\"fit.warning\",\"message\":\"measured warning\"}", 256))
+            + "]";
+        string changed = json.Replace(existingWarnings, largeWarnings, StringComparison.Ordinal);
+
+        AssertFailure(
+            HarmonicModelJson.Deserialize(changed, new HarmonicModelJsonOptions(maximumPayloadBytes: 4_096)),
+            HarmonicModelJsonErrorCodes.PayloadTooLarge);
+    }
+
+    [Fact]
+    public void Serialize_OutputMayExceedDefaultImportLimit()
+    {
+        string largeWarning = new('w', HarmonicModelJsonOptions.DefaultMaximumPayloadBytes + 1);
+        HarmonicModelSnapshot snapshot = CreateSnapshot(withProvenance: true, warningMessage: largeWarning);
+
+        string json = Success(HarmonicModelJson.Serialize(snapshot));
+
+        Assert.True(Encoding.UTF8.GetByteCount(json) > HarmonicModelJsonOptions.DefaultMaximumPayloadBytes);
+        AssertFailure(
+            HarmonicModelJson.Deserialize(json),
+            HarmonicModelJsonErrorCodes.PayloadTooLarge);
+    }
+
+    [Fact]
     public void Deserialize_AcceptsExactlyTheDefaultHarmonicLimit()
     {
         const int componentCount = HarmonicModelJsonOptions.DefaultMaximumHarmonicComponents;
@@ -346,7 +444,10 @@ public class HarmonicModelJsonTests
         Assert.Contains(adapterReferences, reference => reference.Name == "System.Text.Json");
     }
 
-    private static HarmonicModelSnapshot CreateSnapshot(bool withProvenance)
+    private static HarmonicModelSnapshot CreateSnapshot(
+        bool withProvenance,
+        string valueUnit = " µV ",
+        string warningMessage = "measured warning")
     {
         double negativeZero = BitConverter.Int64BitsToDouble(long.MinValue);
         HarmonicModelParameters parameters = new(
@@ -354,7 +455,7 @@ public class HarmonicModelJsonTests
             centerSampleIndex: 8,
             sampleInterval: 0.25,
             sampleIntervalUnit: " seconds ",
-            valueUnit: " µV ",
+            valueUnit: valueUnit,
             interceptAtCenter: negativeZero,
             linearTrendSlopePerSample: double.Epsilon,
             harmonics:
@@ -383,7 +484,7 @@ public class HarmonicModelJsonTests
                 illConditioningPolicy: IllConditioningPolicy.Reject,
                 solverName: "Test QR solver",
                 solverVersion: "1.2",
-                warnings: [new NumericWarning("fit.warning", "measured warning")])
+                warnings: [new NumericWarning("fit.warning", warningMessage)])
             : null;
 
         return new HarmonicModelSnapshot(HarmonicModelDescriptor.Current, parameters, provenance);

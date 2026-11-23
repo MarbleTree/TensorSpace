@@ -7,6 +7,14 @@
   <PropertyGroup>
     <AssemblyName>TensorSpace.Serialization.Json</AssemblyName>
     <RootNamespace>TensorSpace.Serialization.Json</RootNamespace>
+    <PackageId>TensorSpace.Serialization.Json</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>MarbleTree</Authors>
+    <Description>Optional portable JSON import and export for immutable TensorSpace harmonic model snapshots.</Description>
+    <PackageTags>numerics;scientific-computing;signal-processing;json;net10</PackageTags>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/MarbleTree/TensorSpace</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/MarbleTree/TensorSpace</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

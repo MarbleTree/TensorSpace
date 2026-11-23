@@ -1,6 +1,6 @@
 # T3 Model Contracts — Test Plan
 
-**Status:** T3.1 and T3.2 tests are accepted; T3.3 serializer tests and consumer sample are implemented and pass local Windows Release validation. T3.3 has 18 focused JSON adapter tests passing; cross-platform CI is pending.
+**Status:** T3.1–T3.3 tests are accepted. T3.3 passed Windows/Linux GitHub Actions run 21 (Core 34, SignalProcessing 213, JSON adapter 18; 265 total per platform). T3.4 adds the hardening cases below and repeats the final Release gate.
 
 ## Test principles
 
@@ -54,7 +54,7 @@ Implemented in `HarmonicModelEvaluatorTests` (23 focused tests passing): analyti
 
 ## T3.3 serialization and integration tests
 
-Implemented in `HarmonicModelJsonTests` (18 focused tests passing): deterministic BOM-free UTF-8 property order; exact bitwise round trips for signed zero and subnormal parameters and diagnostics; component/unit/order preservation; optional and actual provenance handling; unknown algorithm-version retention; compatible future format minor optional fields; malformed/duplicate/missing fields; unsupported format/model/schema/convention/features/capabilities; invalid units/frequencies/duplicates/nonfinite values and contradictory provenance; payload/depth/component limits including exact 1,024 component capacity; configurable option validation; and assembly-boundary checks. The public-API console sample builds and runs. The full local suite passed Core 34, SignalProcessing 213, and adapter 18 tests (265 total); cross-platform CI remains pending.
+Implemented in `HarmonicModelJsonTests` (18 existing focused tests accepted): deterministic BOM-free UTF-8 property order; exact bitwise round trips for signed zero and subnormal parameters and diagnostics; component/unit/order preservation; optional and actual provenance handling; unknown algorithm-version retention; compatible future format minor optional fields; malformed/duplicate/missing fields; unsupported format/model/schema/convention/features/capabilities; invalid units/frequencies/duplicates/nonfinite values and contradictory provenance; payload/depth/component limits including exact 1,024 component capacity; configurable option validation; and assembly-boundary checks. The public-API console sample builds and runs. Windows/Linux GitHub Actions run 21 passed Core 34, SignalProcessing 213, and adapter 18 tests (265 total per platform).
 
 - JSON writer repeated byte-for-byte output for identical snapshots under the same adapter/schema version; fixed property ordering and stable array ordering. (Implemented.)
 - Round-trip exact model IDs, schema versions, center/sample count, intervals/units, value unit, ordered frequencies, finite coefficients, absent/present optional fit provenance (including algorithm descriptor and all diagnostics), warnings, signed zero, and subnormals. (Implemented.)
@@ -62,9 +62,13 @@ Implemented in `HarmonicModelJsonTests` (18 focused tests passing): deterministi
 - Test supported older minor defaults and compatible newer minor optional fields; reject major mismatch and unknown required semantics. Verify ignored unknown optional fields are not promised to survive forwarding.
 - Verify no `System.Type`/assembly names, arbitrary polymorphism, or executable content is present; no database/network dependency.
 - Build/run the minimal console integration sample using public packages only; prove a serialized/restored model evaluates without source observations and without copied fitting logic.
+- T3.4 additionally tests optional string arrays and warning collections against payload limits, unknown extension nesting against depth limits, malformed escapes and unpaired Unicode, duplicate fields at nested objects, unknown required features, output larger than the default import cap, and canonical byte equality after import/export. Failure helpers verify that no partial snapshot is accessible.
 
 ## T3.4 release-gate tests
 
+- Compare large-coordinate phase results with an independently computed exact binary-product remainder; include a frequency not exactly representable in binary and document the conservative `2^52` rejection boundary without promising accuracy immediately below it.
+- Exercise large positive/negative cancellation, mixed-scale intercept/trend/harmonic terms, subnormal harmonic output, maximum finite output, and exact scalar/batch parity.
+- Verify all distributable NuGet package IDs, versions, README inclusion, metadata, and declared dependency edges from Release artifacts.
 - Full solution Release build and all tests on `windows-latest` and `ubuntu-latest` for the exact release commit.
 - Report Core, SignalProcessing (including Harmonic), and adapter test totals separately on each platform; require zero failures/skips and zero compiler/analyzer warnings under warnings-as-errors.
 - Check public API compatibility against T2 (no removed or reinterpreted T2 members); inspect package dependency graph for cycles and forbidden application-specific references.

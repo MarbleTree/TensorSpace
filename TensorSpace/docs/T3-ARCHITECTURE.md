@@ -109,13 +109,13 @@ A domain-neutral, compile-ready console example is implemented in `samples/Tenso
 
 ## 9. ADRs and review gate
 
-Approved T3 ADRs are `ADR/ADR-T3-001-model-assembly-boundary.md`, `ADR/ADR-T3-002-coordinate-semantics.md`, `ADR/ADR-T3-003-snapshot-layering.md`, and `ADR/ADR-T3-004-json-compatibility.md`. T3.3 implements the approved JSON adapter and remains gated on independent implementation review.
+Approved T3 ADRs are `ADR/ADR-T3-001-model-assembly-boundary.md`, `ADR/ADR-T3-002-coordinate-semantics.md`, `ADR/ADR-T3-003-snapshot-layering.md`, and `ADR/ADR-T3-004-json-compatibility.md`. T3.3 passed independent review. T3.4 is the final hardening and cross-platform release gate.
 
 ## 10. Remaining review questions
 
-T3.0 architecture and the T3.1/T3.2 contract refinements are approved. T3.3 resolves its adapter and initial-limit decisions; remaining decisions belong to later milestones:
+T3.0 architecture and the T3.1–T3.3 contract/implementation decisions are approved. Remaining decisions belong to later milestones:
 
 1. Which older/newer model schema minor versions, if any, should a future reader support beyond the currently implemented exact `1.0` contract?
 2. Should model snapshots preserve additional provenance (e.g. source candidate list) when the current fit result does not provide it? TensorSpace must not fabricate such provenance.
 
-T3.0 architecture approval authorized T3.1 only. Its required refinements were: model identity is mandatory and algorithm provenance optional; provenance is a complete portable projection of current T2 diagnostics; schema 1.0 rejects unsupported type, features, capabilities, and coordinate/coefficient conventions. T3.1 and T3.2 passed independent review. T3.3 implements only the approved adapter, compatibility rules, limits, and sample; it stops for independent review before any T3.4 work.
+ T3.0 architecture approval authorized T3.1 only. Its required refinements were: model identity is mandatory and algorithm provenance optional; provenance is a complete portable projection of current T2 diagnostics; schema 1.0 rejects unsupported type, features, capabilities, and coordinate/coefficient conventions. T3.1–T3.3 passed independent review. T3.4 is the final cross-platform hardening/release gate; it does not add a new model family or change approved mathematical/serialization conventions.

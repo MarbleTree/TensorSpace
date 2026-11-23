@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Numerics;
 using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
@@ -193,13 +194,104 @@ public class HarmonicModelEvaluatorTests
         double belowCoordinate = immediatelyBelow / 0.25;
 
         NumericResult<double> below = _evaluator.Evaluate(model, belowCoordinate, new NumericContext(), extrapolate);
-        AssertSuccess(-1, below);
+        double expected = Math.Cos(2 * Math.PI * ExactFractionalProduct(0.25, belowCoordinate));
+        AssertSuccess(expected, below);
+        AssertSuccess(
+            expected,
+            _evaluator.Evaluate(model, -belowCoordinate, new NumericContext(), extrapolate));
         AssertFailure(
             _evaluator.Evaluate(model, maximumCycles / 0.25, new NumericContext(), extrapolate),
             HarmonicModelErrorCodes.NumericalFailure);
         AssertFailure(
             _evaluator.Evaluate(model, Math.BitIncrement(maximumCycles) / 0.25, new NumericContext(), extrapolate),
             HarmonicModelErrorCodes.NumericalFailure);
+    }
+
+    [Fact]
+    public void Evaluate_LargeCoordinatesAndNonBinaryFrequencyMatchExactProductPhaseReference()
+    {
+        const double frequency = 0.1;
+        double coordinate = Math.ScaleB(1d, 40);
+        HarmonicModelSnapshot model = CreateModel(
+            sampleCount: 1,
+            harmonics: [new HarmonicModelComponent(frequency, 1, 0)]);
+        double[] coordinates = [coordinate, -coordinate];
+        HarmonicEvaluationOptions extrapolate = new(allowExtrapolation: true);
+
+        NumericResult<HarmonicEvaluationResult> batch = _evaluator.EvaluateMany(
+            model,
+            coordinates,
+            new NumericContext(),
+            extrapolate);
+
+        Assert.True(batch.IsSuccess, batch.IsSuccess ? string.Empty : batch.ErrorMessage);
+        for (int i = 0; i < coordinates.Length; i++)
+        {
+            double exactFractionalCycles = ExactFractionalProduct(frequency, coordinates[i]);
+            double expected = Math.Cos(2 * Math.PI * exactFractionalCycles);
+            Assert.True(Math.Abs(batch.Value.Values[i] - expected) <= 1e-4);
+
+            NumericResult<double> scalar = _evaluator.Evaluate(
+                model,
+                coordinates[i],
+                new NumericContext(),
+                extrapolate);
+            Assert.True(scalar.IsSuccess, scalar.IsSuccess ? string.Empty : scalar.ErrorMessage);
+            Assert.Equal(
+                BitConverter.DoubleToInt64Bits(batch.Value.Values[i]),
+                BitConverter.DoubleToInt64Bits(scalar.Value));
+        }
+    }
+
+    [Fact]
+    public void Evaluate_CompensatedAccumulationRetainsLargeCancellationAndMixedScaleTerms()
+    {
+        HarmonicModelSnapshot cancellationModel = CreateModel(
+            sampleCount: 1,
+            intercept: double.MaxValue,
+            harmonics:
+            [
+                new HarmonicModelComponent(0.125, -double.MaxValue, 0),
+                new HarmonicModelComponent(0.25, 1e100, 0),
+            ]);
+        HarmonicModelSnapshot mixedScaleModel = CreateModel(
+            sampleCount: 1,
+            intercept: double.MaxValue / 2,
+            trend: -double.MaxValue / 4,
+            harmonics: [new HarmonicModelComponent(0.25, -1e100, 0)]);
+        HarmonicEvaluationOptions extrapolate = new(allowExtrapolation: true);
+
+        NumericResult<double> cancellation = _evaluator.Evaluate(cancellationModel, 0, new NumericContext());
+        NumericResult<double> mixedScaleScalar = _evaluator.Evaluate(
+            mixedScaleModel,
+            2,
+            new NumericContext(),
+            extrapolate);
+        NumericResult<HarmonicEvaluationResult> mixedScaleBatch = _evaluator.EvaluateMany(
+            mixedScaleModel,
+            [2],
+            new NumericContext(),
+            extrapolate);
+
+        AssertFiniteBitsEqual(1e100, cancellation);
+        AssertFiniteBitsEqual(1e100, mixedScaleScalar);
+        Assert.True(mixedScaleBatch.IsSuccess, mixedScaleBatch.IsSuccess ? string.Empty : mixedScaleBatch.ErrorMessage);
+        Assert.Equal(
+            BitConverter.DoubleToInt64Bits(1e100),
+            BitConverter.DoubleToInt64Bits(mixedScaleBatch.Value.Values[0]));
+        Assert.Equal(
+            BitConverter.DoubleToInt64Bits(mixedScaleScalar.Value),
+            BitConverter.DoubleToInt64Bits(mixedScaleBatch.Value.Values[0]));
+    }
+
+    [Fact]
+    public void Evaluate_PreservesSubnormalHarmonicContribution()
+    {
+        HarmonicModelSnapshot model = CreateModel(
+            sampleCount: 1,
+            harmonics: [new HarmonicModelComponent(0.25, double.Epsilon, 0)]);
+
+        AssertSuccess(double.Epsilon, _evaluator.Evaluate(model, 0, new NumericContext()));
     }
 
     [Fact]
@@ -370,6 +462,55 @@ public class HarmonicModelEvaluatorTests
         }
 
         return value;
+    }
+
+    private static double ExactFractionalProduct(double first, double second)
+    {
+        (BigInteger firstSignificand, int firstExponent) = DecomposeFiniteDouble(first);
+        (BigInteger secondSignificand, int secondExponent) = DecomposeFiniteDouble(second);
+        int exponent = firstExponent + secondExponent;
+        BigInteger productSignificand = firstSignificand * secondSignificand;
+        if (exponent >= 0)
+        {
+            return 0;
+        }
+
+        BigInteger denominator = BigInteger.One << -exponent;
+        BigInteger remainder = productSignificand % denominator;
+        return (double)remainder / (double)denominator;
+    }
+
+    private static (BigInteger Significand, int Exponent) DecomposeFiniteDouble(double value)
+    {
+        ulong bits = unchecked((ulong)BitConverter.DoubleToInt64Bits(value));
+        int exponentBits = (int)((bits >> 52) & 0x7FF);
+        ulong fraction = bits & 0x000F_FFFF_FFFF_FFFF;
+        BigInteger significand;
+        int exponent;
+        if (exponentBits == 0)
+        {
+            significand = fraction;
+            exponent = -1074;
+        }
+        else
+        {
+            significand = (1UL << 52) | fraction;
+            exponent = exponentBits - 1023 - 52;
+        }
+
+        if ((bits & (1UL << 63)) != 0)
+        {
+            significand = -significand;
+        }
+
+        return (significand, exponent);
+    }
+
+    private static void AssertFiniteBitsEqual(double expected, NumericResult<double> result)
+    {
+        Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorMessage);
+        Assert.True(double.IsFinite(result.Value));
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(result.Value));
     }
 
     private static NumericContext Context(int maxIterations)

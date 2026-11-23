@@ -11,6 +11,19 @@
   <PropertyGroup>
     <AssemblyName>TensorSpace.SignalProcessing</AssemblyName>
     <RootNamespace>TensorSpace.SignalProcessing</RootNamespace>
+    <PackageId>TensorSpace.SignalProcessing</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>MarbleTree</Authors>
+    <Description>General-purpose .NET 10 signal processing and fixed-frequency harmonic regression.</Description>
+    <PackageTags>numerics;scientific-computing;signal-processing;net10</PackageTags>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/MarbleTree/TensorSpace</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/MarbleTree/TensorSpace</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
 
 </Project>

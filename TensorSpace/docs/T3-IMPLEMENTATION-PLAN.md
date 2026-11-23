@@ -1,6 +1,6 @@
 # T3 Model Contracts — Implementation Plan
 
-**Status:** T3.0 architecture approved with required refinements; T3.1 and T3.2 passed independent review. T3.3 implementation, full local Windows Release validation, and sample execution are complete; cross-platform CI and independent review remain. T3.4 remains planned.
+**Status:** T3.0 architecture approved with required refinements; T3.1, T3.2, and T3.3 passed independent review. T3.3 passed local Windows Release validation and GitHub Actions run 21 on Windows/Linux. T3.4 hardening and final release validation are in progress.
 
 ## Governing decisions
 
@@ -80,12 +80,14 @@ Follow `T3-ARCHITECTURE.md`, `T3-MODEL-CONTRACTS.md`, `T3-EVALUATION-SPEC.md`, a
 
 **Exclusions**: databases, remote services, application DTOs, reflection activation, plugin discovery, custom binary formats, mandatory serializer dependency in Core/SignalProcessing.
 
-**Acceptance**: import/export preserves the model function and exact finite parameter/provenance values; errors are explicit; deterministic output follows schema rules; optional package has only the SignalProcessing dependency direction and no cycle; sample consumes only public APIs. Locally, the Release build passed with 0 warnings/errors; tests passed Core 34/34, SignalProcessing 213/213, and Serialization.Json 18/18 (265 total, 0 skipped); the sample built and ran. Cross-platform CI on the pushed T3.3 commit remains before the independent review handoff.
+**Acceptance**: import/export preserves the model function and exact finite parameter/provenance values; errors are explicit; deterministic output follows schema rules; optional package has only the SignalProcessing dependency direction and no cycle; sample consumes only public APIs. Release build passed with 0 compiler warnings/errors; tests passed Core 34/34, SignalProcessing 213/213, and Serialization.Json 18/18 (265 total, 0 skipped) locally and in GitHub Actions run 21 on Windows/Linux. The sample built and ran. T3.3 passed independent review.
 
 ## T3.4 — Final hardening and cross-platform release review
 
 **Scope**
 - Review all T3 contracts/implementation against approved ADRs/specifications, including API compatibility, units, schema evolution, finite behavior, warnings, and package boundaries.
+- Extend evaluation and serializer regression coverage for near-limit phases, mixed-scale accumulation, invalid Unicode, large optional/warning fields, forwarding, and import/export limits without changing the model equation or compatibility policy.
+- Package all distributable assemblies in Release, verify explicit package IDs/versions/readmes/metadata and inspect declared dependency relationships.
 - Run full Release build/tests with warnings as errors on Windows and Linux; inspect package assets/dependency graph; update roadmap/migration log with actual evidence.
 - Stop for independent T3 review; no T4 or forecasting work.
 
@@ -95,14 +97,16 @@ Follow `T3-ARCHITECTURE.md`, `T3-MODEL-CONTRACTS.md`, `T3-EVALUATION-SPEC.md`, a
 
 **Tests**
 - All T0–T3 unit, numerical, integration, serialization, compatibility, determinism, cancellation, and budget tests.
+- Independent exact-product phase references for large coordinates and a non-binary-exact frequency; large cancellation, mixed-scale intercept/trend/harmonic, and subnormal/max-finite cases; scalar/batch parity.
+- Adversarial JSON tests for payload limits on optional string arrays and warning collections, nested unknown fields, invalid Unicode/escaping, duplicates at multiple levels, unsupported versions/features, serializer output larger than import defaults, and deterministic import/export.
 - Both OS CI matrix jobs on the exact final commit; no code analyzer warnings.
-- Package/reference checks ensure Core remains dependency-light, SignalProcessing does not reference serializer, and no financial/application-specific assembly is introduced.
+- Package checks ensure all three library packages have intended IDs/version/README metadata and the dependency graph is `Serialization.Json -> SignalProcessing -> Core`, with MathNet only on SignalProcessing; no cycle, serializer reference from numerical assemblies, or application-specific dependency.
 
 **Dependencies**: T3.1–T3.3 accepted; no unresolved correctness defect.
 
 **Exclusions**: T4 work, model selection, bounded/nonlinear frequency refinement, forecasting, domain adapters.
 
-**Acceptance**: all explicit tests and Windows/Linux gates pass; limitations and warnings are reported accurately; independent review approves T3 before any later milestone.
+**Acceptance**: all explicit tests and Windows/Linux gates pass; packages contain the intended metadata and dependencies; limitations and external warnings are reported accurately; independent review approves T3 before any later milestone.
 
 ## Cross-milestone change control
 
