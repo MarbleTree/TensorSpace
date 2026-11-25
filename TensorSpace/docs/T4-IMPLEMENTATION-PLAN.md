@@ -1,6 +1,6 @@
 # T4 Smoothing — Implementation Plan
 
-**Status:** T4.0 passed independent architecture review. T4.1 contracts and identity are implemented; full solution and cross-platform validation/review remain. T4.2 is not authorized.
+**Status:** T4.0 passed independent architecture review. T4.1 contracts and identity are implemented and full Release validation passed on Windows and Linux; independent implementation review remains. T4.2 is not authorized.
 
 ## T4.0 — Architecture and numerical design (current)
 
@@ -11,7 +11,7 @@
 
 **Acceptance gate:** independent architecture review approved T4.0 and authorized T4.1. ADR-T4-001 through ADR-T4-003 are accepted; ADR-T4-004 is accepted as the T4.2 prototype strategy subject to correctness/performance validation.
 
-## T4.1 — Common contracts and identity (implemented; validation pending)
+## T4.1 — Common contracts and identity (implemented; cross-platform validation passed)
 
 Implemented approved `ISignalSmoother`, `IdentitySmoother`, immutable `SmoothingResult`/`SmoothingDiagnostics`, and `SmoothingErrorCodes` in `TensorSpace.SignalProcessing.Smoothing`. Identity shares the immutable input, returns positive-zero residuals, offset 0, and preserves finite input bits/axis/value units. Its identity-specific estimates are version 1: work `4*N`, additional memory `16*N+256` bytes. Focused tests cover exact-bit identity, metadata/ownership, invalid inputs, budgets, cancellation, and time checks. SMA remains out of scope.
 
@@ -21,7 +21,7 @@ Implement immutable positive-window `SimpleMovingAverageOptions` and configurabl
 
 ## T4.3 — Integration and scientific validation
 
-Use only public smoothing results in FFT/harmonic integration tests. Confirm transformed data use local output indices, unchanged interval, shortened-record frequency resolution, and explicit mapping back to original endpoint indices. Validate frequency response, attenuation/nulls, phase delay, endpoint effects, and causal prefix invariance. Do not alter FFT or harmonic contracts or automatically compensate/undo smoothing.
+Use only public smoothing results in FFT/harmonic integration tests. Confirm transformed data use local output indices, unchanged interval, shortened-record frequency resolution, and explicit mapping back to original endpoint indices. Validate frequency response, attenuation/nulls, phase against the full complex response including positive and negative lobes (no phase assertion at nulls), endpoint effects, and causal prefix invariance. Do not alter FFT or harmonic contracts or automatically compensate/undo smoothing.
 
 ## T4.4 — Final hardening and release gate
 
@@ -44,8 +44,8 @@ Cancellation/time checks are planned at initial validation, each sample-validati
 - Stable IDs/errors and identity metadata are accepted. Identity estimates are version-1 `4*N` work units and `16*N+256` additional bytes.
 - The T4.2 exact superaccumulator/rounding prototype is accepted as a direction, subject to independently verified capacity/update invariants, correct rounding, representative benchmarks, and final SMA budget estimates.
 - T4.3 phase tests must compare the full complex response, include positive/negative lobes, and omit assertions at nulls.
-- T4.1 still requires full cross-platform CI and independent implementation review. T4.2 remains blocked until that review explicitly authorizes it.
+- T4.1 cross-platform CI passed; independent implementation review is still required. T4.2 remains blocked until that review explicitly authorizes it.
 
 ## Compatibility and stop condition
 
-All additions are additive inside the existing SignalProcessing assembly. No Core type, current transformation, FFT, harmonic fit/model, serialization format, assembly reference, or package boundary changes. If alignment needs an origin field on `TimeAxis`, that is a separate breaking Core proposal and blocks T4 rather than being added silently. Stop after T4.0 and await independent review; do not start T4.1.
+All additions are additive inside the existing SignalProcessing assembly. No Core type, current transformation, FFT, harmonic fit/model, serialization format, assembly reference, or package boundary changes. If alignment needs an origin field on `TimeAxis`, that is a separate breaking Core proposal and blocks T4 rather than being added silently. Stop after T4.1 and await independent implementation review; do not start T4.2 until explicitly authorized.

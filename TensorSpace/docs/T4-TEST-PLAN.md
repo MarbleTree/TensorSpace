@@ -1,6 +1,6 @@
 # T4 Smoothing — Test Plan
 
-**Status:** T4.0 approved. T4.1 identity tests are implemented (17 focused tests pass on the current Windows worktree); full solution and Windows/Linux CI validation are pending.
+**Status:** T4.0 approved. T4.1 identity tests are implemented (17 focused tests pass locally); full Release validation passed on Windows and Linux in GitHub Actions. Independent T4.1 implementation review remains.
 
 ## Contract and identity
 
@@ -17,8 +17,8 @@ Test endpoint mapping for each output (`inputIndex=outputIndex+w-1`) and last/fi
 
 ## Frequency response and causality
 
-- Generate sinusoidal inputs with known amplitude/phase and frequencies away from DC, Nyquist, and SMA nulls. Compare observed interior amplitude to input amplitude times `|H|`; compare phase at endpoint coordinates to `-(w-1)/2` sample delay with phase wrapping and explicit tolerances.
-- Verify exact/near nulls for `ω=2πm/w`, DC gain 1, `w=1`, and even-window Nyquist cancellation; avoid claiming phase at a zero.
+- Generate sinusoidal inputs with known amplitude/phase and frequencies away from DC, Nyquist, and SMA nulls. Compare observed interior amplitude and phase to the full complex SMA response, including positive and negative response lobes.
+- Verify exact/near nulls for `ω=2πm/w`, DC gain 1, `w=1`, and even-window Nyquist cancellation; do not assert phase at a null.
 - Verify output `TimeAxis` only reports local uniform interval and that mapping is separately available. Run FFT on output: output sample count drives frequency resolution. Run harmonic regression on output: local indices/center are used; original-coordinate mapping is explicit and no existing FFT/harmonic API changes.
 - Prefix invariance/future-data independence: for any shared prefix containing complete windows, smoothing values and residuals match when later observations are appended; changing only future samples cannot change earlier outputs. Confirm no look-ahead beyond the trailing window and document unavoidable initial warm-up omission.
 
@@ -50,4 +50,4 @@ T4.2 must independently verify the signed 2,130-bit capacity bound and all inter
 
 ## Stage gates
 
-T4.0 architecture review is complete. The 17 focused T4.1 identity tests pass locally; full solution and cross-platform evidence are tracked separately in the migration log. T4.2 numerical oracle and stability criteria are mandatory before SMA release; T4.3 adds scientific integrations; T4.4 adds clean consumer and cross-platform gates. No T4.2 production code is present.
+T4.0 architecture review is complete and T4.1 full Release validation passed locally and in cross-platform CI; exact CI evidence is in the migration log. Independent T4.1 implementation review remains the stop gate. T4.2 numerical oracle and stability criteria are mandatory before SMA release; T4.3 adds scientific integrations; T4.4 adds clean consumer and cross-platform gates. No T4.2 production code is present.

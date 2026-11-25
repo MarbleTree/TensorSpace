@@ -1,6 +1,6 @@
 # T4 Signal Smoothing — Architecture
 
-**Status:** T4.0 passed independent architecture review; T4.1 foundation and identity are implemented locally. T4.1 cross-platform validation and independent implementation review remain. T4.2 SMA is not authorized.
+**Status:** T4.0 passed independent architecture review; T4.1 foundation and identity are implemented and cross-platform validation is complete. Independent T4.1 implementation review remains. T4.2 SMA is not authorized.
 
 ## Independent architecture review decisions
 
@@ -27,7 +27,7 @@ No existing API expresses smoothing warm-up, an output-to-input index map, or an
 
 ## Proposed API shape
 
-Names are proposals subject to T4.0 review. Keep types in `TensorSpace.SignalProcessing.Smoothing`:
+Keep the approved types in `TensorSpace.SignalProcessing.Smoothing`:
 
 ```csharp
 public interface ISignalSmoother
@@ -44,7 +44,7 @@ public sealed class SmoothingDiagnostics { /* immutable diagnostics */ }
 public static class SmoothingErrorCodes { /* stable codes */ }
 ```
 
-The sketch is not compile-ready. `SimpleMovingAverageOptions` is immutable and algorithm-specific; `WindowSize <= 0` is rejected at option construction. A `SimpleMovingAverageSmoother` owns validated options. SMA-2, SMA-3, and SMA-5 are option values, not separate algorithms. Identity has no universal options object. Both algorithms expose stable `AlgorithmDescriptor` values and return `NumericResult<SmoothingResult>`.
+Only `ISignalSmoother`, `IdentitySmoother`, `SmoothingResult`, `SmoothingDiagnostics`, and `SmoothingErrorCodes` are implemented in T4.1. The SMA declarations remain a future proposal. `SimpleMovingAverageOptions` is intended to be immutable and algorithm-specific; `WindowSize <= 0` will be rejected at option construction. SMA-2, SMA-3, and SMA-5 are configurations, not separate algorithms. Identity has no universal options object. The interface exposes the approved `AlgorithmDescriptor` property and `NumericResult<SmoothingResult>` operation.
 
 `SmoothingResult` owns immutable `SmoothedSeries`, `ResidualSeries`, and `SmoothingDiagnostics`. Results are internally constructed only after successful full calculation. Identity may safely reuse the immutable input as its smoothed series; it still returns a zero-valued residual aligned to the output. SMA creates new series. The residual is the endpoint observation minus its corresponding smoothed output; it is not a full-length padded residual.
 
@@ -64,7 +64,7 @@ The finite-input rule is unconditional. Uniform sampling is required. The result
 
 ## Identifiers and execution
 
-Proposed stable IDs: `tensorspace.signal.identity` and `tensorspace.signal.smoothing.simple-moving-average.trailing`. Proposed implementation version starts at `1.0`; option schema `1.0`; output schema `1.0`. Descriptor capability is `Transform`; sampling assumption names finite uniformly sampled observations. IDs and descriptor strings must be reviewed before T4.1 and never inferred from CLR type names.
+Accepted stable IDs: `tensorspace.signal.identity` and `tensorspace.signal.smoothing.simple-moving-average.trailing`. Identity implementation version is `1.0.0`; its option/output schemas are `1.0`. The initial SMA implementation will have its own reviewed descriptor version. Descriptor capability is `Transform`; sampling assumption names finite uniformly sampled observations. IDs and descriptor strings are never inferred from CLR type names.
 
 Reuse Core context/result/budget/descriptor contracts. Each implementation validates axis and every sample, preflights a documented conservative work/memory estimate before output allocation, checks cancellation and elapsed time at sample/phase checkpoints, checks all calculated values for finiteness, and returns stable `smoothing.*` failures. Estimates are operation-owned additional-memory/work bounds, not process-wide guarantees. A cancellation token cannot interrupt an allocation/runtime call already in progress. Refer to the contracts, numerical spec, and implementation plan for proposed codes and estimates.
 
@@ -80,4 +80,4 @@ The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; exist
 - T4.3: FFT/harmonic integration and scientific validation.
 - T4.4: API/package hardening and release gate.
 
-T4.1 is blocked until independent architecture review explicitly approves T4.0. Open questions and review decisions are listed in `T4-IMPLEMENTATION-PLAN.md`.
+T4.2 is blocked until T4.1 passes independent implementation review. T4.2 numerical correctness/performance gates and review decisions are listed in `T4-IMPLEMENTATION-PLAN.md`.

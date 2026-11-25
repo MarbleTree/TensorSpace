@@ -21,7 +21,7 @@ public sealed class SmoothingDiagnostics { /* immutable diagnostics */ }
 public static class SmoothingErrorCodes { /* stable codes */ }
 ```
 
-The declarations are conceptual only. Prefer immutable algorithm-specific options; the SMA constructor accepts a validated `SimpleMovingAverageOptions`. No common options bag, generic algorithm framework, or Core API is proposed. Constructor misuse (null arguments, invalid option values) follows current .NET argument-exception patterns. Input-dependent/execution failures return `NumericResult<SmoothingResult>.Failure`.
+T4.1 implements `ISignalSmoother`, `IdentitySmoother`, `SmoothingResult`, `SmoothingDiagnostics`, and `SmoothingErrorCodes`; the SMA declarations remain a future T4.2 proposal. Prefer immutable algorithm-specific options; the SMA constructor will accept validated `SimpleMovingAverageOptions`. No common options bag, generic algorithm framework, or Core API is proposed. Constructor misuse (null arguments, invalid option values) follows current .NET argument-exception patterns. Input-dependent/execution failures return `NumericResult<SmoothingResult>.Failure`.
 
 `SmoothingResult` exposes immutable `SampledSeries SmoothedSeries`, immutable `SampledSeries ResidualSeries`, and immutable `SmoothingDiagnostics Diagnostics`. Construction stays internal. Diagnostics include the algorithm descriptor, window size, input/output counts, valid first/last input indices, output-to-input index offset, endpoint coordinate convention, and versioned work/memory estimates. All data needed to interpret coordinates is explicit; no consumer infers alignment from series length alone.
 
@@ -70,7 +70,8 @@ Input is never mutated. `SampledSeries` already owns immutable copied values; Id
 |---|---|
 | Identity algorithm ID | `tensorspace.signal.identity` |
 | Trailing SMA algorithm ID | `tensorspace.signal.smoothing.simple-moving-average.trailing` |
-| Implementation version | `1.0` initial released implementation; behavior changes require compatibility review/versioning |
+| Identity implementation version | `1.0.0`; behavior changes require compatibility review/versioning |
+| SMA implementation version | To be finalized before T4.2 release |
 | Options schema | `1.0` |
 | Output schema | `1.0` |
 | Capability | `AlgorithmCapability.Transform` |
