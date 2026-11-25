@@ -1,6 +1,6 @@
 # T4 Smoothing Contracts
 
-**Status:** T4.0 proposal; no smoothing implementation is included.
+**Status:** T4.0 approved. T4.1 common contracts and identity are implemented; no SMA implementation is included.
 
 ## Public surface proposal
 
@@ -64,9 +64,9 @@ The residual is endpoint-aligned:
 
 Input is never mutated. `SampledSeries` already owns immutable copied values; Identity may share the input instance because it is immutable. New SMA and residual series are immutable and fully owned by the result. Temporary mutable buffers are private to the operation and never escape. Build/publish both series and diagnostics only after all calculations and final cancellation/time checks succeed. Failure returns no partially populated result.
 
-## Stable metadata and errors (proposed)
+## Stable metadata and errors (accepted)
 
-| Field | Proposed value |
+| Field | Accepted value |
 |---|---|
 | Identity algorithm ID | `tensorspace.signal.identity` |
 | Trailing SMA algorithm ID | `tensorspace.signal.smoothing.simple-moving-average.trailing` |
@@ -76,7 +76,7 @@ Input is never mutated. `SampledSeries` already owns immutable copied values; Id
 | Capability | `AlgorithmCapability.Transform` |
 | Sampling assumption | `finite-uniform-sampled-series` |
 
-Proposed stable error strings in `SmoothingErrorCodes`: `smoothing.invalid_axis_kind`, `smoothing.non_finite_input`, `smoothing.window_exceeds_input`, `smoothing.cancellation_requested`, `smoothing.resource_budget_exceeded`, `smoothing.time_budget_exceeded`, and `smoothing.numerical_failure`. Positive window validation is an options-construction exception, not an execution error. This error set and identifiers require review before implementation; errors must not reuse unrelated subsystem prefixes.
+The stable error strings in `SmoothingErrorCodes` are: `smoothing.invalid_axis_kind`, `smoothing.non_finite_input`, `smoothing.window_exceeds_input`, `smoothing.cancellation_requested`, `smoothing.resource_budget_exceeded`, `smoothing.time_budget_exceeded`, and `smoothing.numerical_failure`. Positive window validation is an options-construction exception, not an execution error. Identity uses the axis, nonfinite, cancellation, budget, and time failures. Errors do not reuse unrelated subsystem prefixes.
 
 Warnings should be absent for ordinary successful output. If a valid but exceptional numerical condition is later represented as a warning, it needs a specified stable code and must not disguise failure or nonfinite output.
 
@@ -85,3 +85,9 @@ Warnings should be absent for ordinary successful output. If a valid but excepti
 Use `NumericContext.CancellationToken`, `NumericBudget.MaxIterations`, `MaxMemoryMegabytes`, and `MaxWallClockTime`. Before output allocation, estimate work and additional operation-owned memory using versioned conservative formulas from the implementation plan. Reject when the estimate exceeds a limit; equality is permitted. Check cancellation and elapsed time at input-validation/sample-loop checkpoints, between phases, before output construction, and immediately before success publication. These checks cannot interrupt a single managed allocation/runtime operation. Estimates are not process-wide CPU or memory enforcement.
 
 All result values must be finite. Residual overflow is a numerical failure even when both input and smoothed values are individually finite. Arithmetic underflow follows the accepted numerical method's specified IEEE-754 rounding policy; it must not be silently clamped.
+
+## Implemented T4.1 identity contract
+
+Identity uses algorithm ID `tensorspace.signal.identity`, implementation version `1.0.0`, options/output schema `1.0`, and capability `Transform`. It reuses the immutable input as `SmoothedSeries`, emits a newly owned aligned residual containing positive zero at every sample, and preserves input value bits including negative zero and subnormals. It requires a uniform axis and rejects every nonfinite input regardless of stored/context policies.
+
+Identity diagnostics report input/output count N, window size 1, first/last valid indices 0/N-1, warm-up 0, offset 0, endpoint convention `input-sample`, causal true, theoretical group delay 0 samples, and the input interval/units. Work estimate version 1 is `4*N` sample visits: finite-input validation, residual zero fill, immutable-array copy, and `SampledSeries` finite-value validation. Memory estimate version 1 is `16*N + 256` bytes: the temporary residual array, immutable residual storage, and fixed result/diagnostic overhead; immutable input/output identity storage is shared. These are conservative operation-owned estimates, excluding input and runtime/GC overhead. Wide checked arithmetic saturates estimates at `long.MaxValue`; budget equality succeeds.

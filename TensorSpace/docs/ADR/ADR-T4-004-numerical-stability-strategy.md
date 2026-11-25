@@ -1,6 +1,6 @@
 # ADR-T4-004: Require a reviewed stable numerical strategy for trailing SMA
 
-- **Status:** Proposed for T4.0 independent architecture review; implementation and validation pending
+- **Status:** Accepted as the T4.2 prototype strategy; correctness and performance validation remain mandatory
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 
@@ -8,11 +8,11 @@
 
 A naive rolling floating sum is O(N) but can drift, lose low-order terms under cancellation, and overflow in the intermediate sum although the average is finite. Global scaling can underflow small terms that become significant after cancellation of large terms. Direct summation costs O(Nw) and is also vulnerable to intermediate overflow/cancellation. Existing preprocessing uses scaling and compensated accumulation, but that is not an exact rolling-sum guarantee.
 
-## Decision proposed
+## Decision
 
 Prototype a signed fixed-width exact superaccumulator representing finite binary64 values in units of `2^-1074`. Initialize one window exactly; slide by exact subtraction of the outgoing value and addition of the incoming value. Derive and prove limb capacity for the maximum supported input count. Convert exact sum divided by w to binary64 with explicitly implemented round-to-nearest, ties-to-even, including normal/subnormal/underflow cases. Use deterministic sequential updates, fixed scratch, and O(N) sample traversal. Check endpoint residual subtraction for finiteness and fail atomically on overflow.
 
-This is a design choice pending independent review, not a claim of implemented correctness or measured performance. T4.2 must validate against a separate exact reference and report error/performance evidence before any accuracy statement. If the design is changed to compensated or periodically recomputed floating sums, revise this ADR/spec first and establish an explicit quantitative error bound across mixed-scale cancellation and long records.
+This is the accepted prototype direction, not a claim of implemented correctness or measured performance. T4.2 targets 2,130 signed bits under the int-sized input invariant; 34 64-bit limbs provide 2,176 bits. T4.2 must independently verify the capacity proof and intermediate update invariants, validate against a separate exact reference, benchmark representative sizes, and report evidence before any accuracy statement. BigInteger may be evaluated as a prototype or oracle. If the design changes to compensated or periodically recomputed floating sums, revise this ADR/spec first and establish an explicit quantitative error bound across mixed-scale cancellation and long records.
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # T4 Smoothing — Test Plan
 
-**Status:** Proposed validation plan only; no smoothing implementation exists in T4.0.
+**Status:** T4.0 approved. T4.1 identity tests are implemented (17 focused tests pass on the current Windows worktree); full solution and Windows/Linux CI validation are pending.
 
 ## Contract and identity
 
@@ -30,6 +30,10 @@ Cover ±maximum finite, adjacent extreme values, `Math.BitIncrement`/decrement a
 
 Long-series drift test uses several long deterministic signals and windows, compares start/middle/end and distributed windows with independent references, records max ULP error, and enforces the chosen numerical contract. Do not claim or infer numerical accuracy before actual results.
 
+For signed zero, require identity and future SMA window 1 to preserve exact input bits; require identity residuals to be positive zero. For future SMA windows >1, exact-zero sums produce positive zero and negative nonzero means rounded to zero produce negative zero. The independent oracle must separately test these cases.
+
+T4.2 must independently verify the signed 2,130-bit capacity bound and all intermediate rolling-update invariants for the proposed 34-limb (2,176-bit) accumulator. BigInteger may be used for a prototype or independent oracle. Establish production correct rounding independently and benchmark representative input lengths/window sizes before finalizing SMA estimates.
+
 ## Execution limits and atomicity
 
 - Already-cancelled and cancellation-during-validation/update/output/residual cases return `smoothing.cancellation_requested`, no result.
@@ -46,4 +50,4 @@ Long-series drift test uses several long deterministic signals and windows, comp
 
 ## Stage gates
 
-T4.1 tests begin only after architecture review approves T4.0; T4.2 numerical oracle and stability criteria are mandatory before SMA release; T4.3 adds scientific integrations; T4.4 adds clean consumer and cross-platform gates. These are planned tests, not completed evidence.
+T4.0 architecture review is complete. The 17 focused T4.1 identity tests pass locally; full solution and cross-platform evidence are tracked separately in the migration log. T4.2 numerical oracle and stability criteria are mandatory before SMA release; T4.3 adds scientific integrations; T4.4 adds clean consumer and cross-platform gates. No T4.2 production code is present.

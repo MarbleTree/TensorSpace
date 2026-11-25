@@ -1,6 +1,6 @@
 # T4 Smoothing — Numerical Specification
 
-**Status:** T4.0 numerical proposal. The numerical strategy below is unimplemented and unvalidated; no accuracy claim is made. It must pass the independent reference tests and architecture review before release.
+**Status:** T4.0 design approved. T4.1 identity has no arithmetic transformation beyond exact value reuse and positive-zero residual generation. SMA numerical strategy remains unimplemented and unvalidated; no accuracy claim is made.
 
 ## Definition and response
 
@@ -45,7 +45,8 @@ The sample-operation budget is a conservative estimate, not a count of individua
 - The exact accumulator avoids floating accumulation overflow. The averaged result is rounded once, correctly, to binary64 by the proposed conversion routine. Correct rounding is a target that must be demonstrated, not presently established.
 - Residual uses the endpoint input minus rounded output; a nonfinite subtraction fails the complete operation.
 - Do not clamp an output, replace NaN/Infinity, or silently use a partial window. Rounding underflow is permitted only as the correctly rounded IEEE-754 result and will be tested explicitly.
-- Preserve signed-zero behavior only if the selected exact conversion contract specifies it; decide and test before API freeze. Mathematically exact zero from mixed signs normally maps to +0 under the proposed canonical rule; identity preserves input signed zeros bit-for-bit.
+- Identity and future SMA with window size 1 preserve input bits, including signed zero and subnormals. Identity residuals are positive zero.
+- For future SMA windows larger than 1, an exactly zero mathematical sum maps to positive zero. A nonzero negative mean that correctly rounds to zero maps to negative zero. The production conversion must distinguish exact zero from negative underflow.
 
 ## Independent reference and quantitative gates
 
@@ -54,6 +55,14 @@ Build a test-only oracle independent of production accumulator code: decode each
 For residuals, compute `inputEndpoint - oracleRoundedMean` in an independently expressed binary64 operation and require exact bitwise equality for finite results; separately verify nonfinite mathematical/result cases fail. Analytic constant/ramp/step and interior sinusoid checks use a mixed absolute/relative threshold: `abs(actual-reference) <= 1e-12*signalScale + 8*ulp(reference)` for ordinary non-extreme analytic fixtures, with `signalScale=max(1, max(abs(input)))` only when units/scales make that absolute floor meaningful. For subnormal/near-zero fixtures, use exact reference/ULP checks instead of a unit-sized floor. These are proposed test thresholds, not demonstrated accuracy claims; record actual worst-case errors and revise only with reviewed evidence.
 
 The independent oracle must cover ±`double.MaxValue`, values around exponent transitions, minimum/subnormal values, cancellation (`large + opposite large + small`), alternating signs, windows of 1/N, and randomized deterministic mixtures. Long-series tests compare windows at the beginning/middle/end and report maximum ULP error/drift; do not infer safety from a short run.
+
+## Accepted future refinement gates
+
+- The T4.2 prototype target is a signed capacity of 2,130 bits under the int-sized input/window invariant; 34 64-bit limbs provide 2,176 bits. Independently verify the capacity proof, signed representation, and every intermediate add/remove invariant before relying on this bound.
+- `BigInteger` may be evaluated for a prototype or used in the test-only independent oracle. It is not automatically selected as the production representation.
+- Independently establish production round-to-nearest, ties-to-even correctness, including normal, subnormal, exact-zero, negative-underflow-to-zero, and exponent-boundary cases.
+- Benchmark representative input lengths and window sizes; report measured throughput and allocations. Finalize SMA work/memory estimates before release and revise the public estimate version if the implementation differs from the planned cost model.
+- T4.3 sinusoidal phase validation compares against the full complex SMA response, including positive and negative response lobes. Never assert phase at a spectral null; phase is undefined there.
 
 ## Determinism and scientific limits
 

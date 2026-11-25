@@ -1,6 +1,12 @@
 # T4 Signal Smoothing — Architecture
 
-**Status:** T4.0 design proposal; awaiting independent architecture review. No T4 production implementation is authorized.
+**Status:** T4.0 passed independent architecture review; T4.1 foundation and identity are implemented locally. T4.1 cross-platform validation and independent implementation review remain. T4.2 SMA is not authorized.
+
+## Independent architecture review decisions
+
+- Accepted ADR-T4-001 through ADR-T4-003: preserve Core `TimeAxis`, label trailing outputs at the window endpoint with explicit output-to-input mapping, define causal complete-window behavior, and reject nonfinite/timestamped inputs independent of permissive policies.
+- Accepted ADR-T4-004 as the intended T4.2 numerical prototype strategy. The proposed exact accumulator and correctly rounded conversion remain subject to independent correctness, invariant, benchmark, and release validation; T4.0 makes no accuracy/performance claim.
+- T4.1 adds only common smoothing contracts and identity. No SMA/options implementation, Core contract change, assembly, dependency, registry, or pipeline is authorized here.
 
 ## Purpose and boundary
 
@@ -64,12 +70,12 @@ Reuse Core context/result/budget/descriptor contracts. Each implementation valid
 
 ## Dependencies and compatibility
 
-The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; existing Math.NET dependency and package boundaries are unchanged. No T4 code exists at this milestone. Existing Core, preprocessing, FFT, harmonic fitting, model, serialization, and packaging contracts remain unchanged. Downstream FFT/harmonic consumers see a shorter series; a transformed record changes spectral resolution/fit sampling span and must use its output-local coordinates deliberately.
+The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; existing Math.NET dependency and package boundaries are unchanged. T4.1 adds only the identity/common result contracts. Existing Core, preprocessing, FFT, harmonic fitting, model, serialization, and packaging contracts remain unchanged. Downstream FFT/harmonic consumers see a shorter series once SMA is approved and must use output-local coordinates deliberately.
 
 ## Milestones and gate
 
-- T4.0: design and ADR proposals only — this document set.
-- T4.1: reviewed common contracts and identity only.
+- T4.0: architecture and numerical design — approved.
+- T4.1: reviewed common contracts and identity — implemented; independent review required.
 - T4.2: configurable trailing SMA, with accepted numerical strategy.
 - T4.3: FFT/harmonic integration and scientific validation.
 - T4.4: API/package hardening and release gate.

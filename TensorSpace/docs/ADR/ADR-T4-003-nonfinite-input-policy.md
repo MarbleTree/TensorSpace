@@ -1,6 +1,6 @@
 # ADR-T4-003: Reject missing and nonfinite observations for T4 smoothing
 
-- **Status:** Proposed for T4.0 independent architecture review
+- **Status:** Accepted for T4.1
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 
@@ -8,7 +8,7 @@
 
 `SampledSeries` can be constructed with explicit policies that permit NaN or infinity, and `NumericContext` carries corresponding policies. Existing signal-processing algorithms validate finite values and return subsystem-specific errors. T4 has no approved missing-data interpolation, mask propagation, or partial-window behavior.
 
-## Decision proposed
+## Decision
 
 Identity and SMA reject every NaN and either infinity with stable `smoothing.non_finite_input`, regardless of construction/context policy. Do not omit, impute, interpolate, or treat a missing value as zero. Require a uniform axis; timestamped input fails `smoothing.invalid_axis_kind`. Option validation is separate: nonpositive window size is rejected by immutable option construction; a positive window exceeding N is an execution failure.
 

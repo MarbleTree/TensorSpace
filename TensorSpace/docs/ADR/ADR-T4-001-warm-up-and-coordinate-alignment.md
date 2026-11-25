@@ -1,6 +1,6 @@
 # ADR-T4-001: Represent smoothing warm-up and coordinate alignment explicitly
 
-- **Status:** Proposed for T4.0 independent architecture review
+- **Status:** Accepted for T4.1
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 
@@ -8,7 +8,7 @@
 
 `SampledSeries` uses immutable values and a `TimeAxis`. A uniform `TimeAxis` records count, interval, and interval unit but no start coordinate/origin. A trailing SMA of a length-N input with window w has only N-w+1 complete outputs. Relabeling the output as if it began at the original start would lose which input observations the values represent. Changing Core to add origins would alter a shared contract and is not required for T4.
 
-## Decision proposed
+## Decision
 
 For each local output `j`, use `y[j]=mean(x[j..j+w-1])` and label it at its right endpoint `i=j+w-1`. Store output on a uniform axis of count N-w+1 with unchanged interval/unit and preserve value unit. Do not add padding or shift values. Carry `FirstValidInputIndex=w-1`, valid last index N-1, and explicit mapping `inputIndex=outputIndex+(w-1)` in immutable smoothing result/diagnostics. Identity has offset zero. Consumers use local output indices for FFT/harmonic fitting and must explicitly apply this offset to map back to original input samples.
 

@@ -1,6 +1,6 @@
 # ADR-T4-002: Define trailing smoothing causality and endpoint behavior
 
-- **Status:** Proposed for T4.0 independent architecture review
+- **Status:** Accepted for T4.1
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 
@@ -8,7 +8,7 @@
 
 Smoothing algorithms differ in look-ahead, edge padding, and sample labeling. T4 is limited to identity and a general configurable trailing SMA; downstream SMA-2/3/5 are configurations, not separate algorithms. FFT and harmonic analysis consume a concrete finite output series and cannot infer filter edge conventions.
 
-## Decision proposed
+## Decision
 
 Define `y[j]=(1/w) sum(r=0..w-1,x[j+r])`, `j=0..N-w`; output `j` is available/labeled at endpoint `j+w-1`. Use complete windows only, no padding, no partial averages, and no implicit coordinate shift. Require `w>0`; `w=1` is identity-equivalent; `w=N` returns one value; `w>N` fails. Define residual as `x[j+w-1]-y[j]` and align it to the same output endpoint/index. Identity returns same values and a zero residual.
 
