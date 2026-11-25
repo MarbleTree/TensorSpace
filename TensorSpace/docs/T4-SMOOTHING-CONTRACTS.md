@@ -1,6 +1,6 @@
 # T4 Smoothing Contracts
 
-**Status:** T4.0–T4.2 contracts passed independent review. T4.3 was accepted before T4.4 after runs #31 and #34 passed on Windows/Linux. T4.4 numerical, architectural, and release validation passed independent review; hosted run #35 passed on both platforms. Follow-up commit `17dc22a2a97c8c64bc5a726d143693c757f4fe85` passed local Release and consumer validation; final hosted Windows/Linux evidence for that commit is not available in this session. Public contracts remain unchanged.
+**Status:** T0–T4 are accepted and complete. T4.3 was accepted before T4.4 after runs #31 and #34 passed on Windows/Linux. T4.4 passed final independent numerical, architectural, and release review; correction run #38 and documentation run #39 passed on both platforms with 405 tests, packages, and both consumers. No blocking findings remain. Public contracts remain unchanged; T4 is accepted for downstream integration and research use by Aetherion.
 
 ## Public surface
 

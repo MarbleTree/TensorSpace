@@ -1,6 +1,6 @@
 # T4 Smoothing — Test Plan
 
-**Status:** T4.3 was accepted before T4.4 after runs #31 and #34 passed on both platforms. T4.4 independent review passed; implementation run #35 passed on Windows/Linux with 405 tests per platform, packages, scientific consumer, and external package consumer. Follow-up commit `17dc22a2a97c8c64bc5a726d143693c757f4fe85` passed local Release and consumer validation; exact-commit hosted Windows/Linux results are unavailable here. The workflow upgrades to Node24-compatible actions and checks package dependency versions.
+**Status:** T0–T4 are accepted and complete. T4.4 passed final independent review; correction commit `17dc22a2a97c8c64bc5a726d143693c757f4fe85` passed run #38, and documentation commit `8116a6004dc60425ae69b4043ba71c0fb40afabc` passed run #39. Both Windows/Linux runs passed 405 tests, package builds, scientific smoothing consumer, and isolated external NuGet consumer with dependency ID/version checks; there were zero compiler warnings/errors and no prior Node deprecation warnings. All findings F1–F5 are resolved or formally deferred; none block acceptance.
 
 ## Contract and identity
 
@@ -32,7 +32,7 @@ Long-series drift test uses several long deterministic signals and windows, comp
 
 For signed zero, require identity and SMA window 1 to preserve exact input bits; require identity residuals to be positive zero. For SMA windows >1, exact-zero sums produce positive zero and negative nonzero means rounded to zero produce negative zero. The independent oracle tests these cases separately.
 
-The 2,130-bit signed bound and 34-limb (2,176-bit) capacity are derived in the numerical specification and tested, including long carry/borrow propagation and remove-before-add active counts. BigInteger is test-only. Correct rounding was compared against an independent rational oracle on 3,000 deterministic mean cases plus randomized full SMA outputs and boundary fixtures. The 15 requested N/window combinations were benchmarked on the recorded Windows hardware with 3 warm-ups and 7 measured repetitions; performance overhead and allocation results are documented. Independent numerical review remains required.
+The 2,130-bit signed bound and 34-limb (2,176-bit) capacity are derived in the numerical specification and tested, including long carry/borrow propagation and remove-before-add active counts. BigInteger is test-only. Correct rounding was compared against an independent rational oracle on 3,000 deterministic mean cases plus randomized full SMA outputs and boundary fixtures. The 15 requested N/window combinations were benchmarked on the recorded Windows hardware with 3 warm-ups and 7 measured repetitions; performance overhead and allocation results are documented. Independent numerical review passed; all version-1 resource estimates are retained and Identity memory estimate v2 is deferred. Matched T4.2 benchmark comparison is optional future work.
 
 ## Execution limits and atomicity
 
@@ -56,4 +56,4 @@ The 2,130-bit signed bound and 34-limb (2,176-bit) capacity are derived in the n
 
 ## Stage gates
 
-T4.3 was accepted before T4.4 using runs #31 and #34. T4.4 independent review passed and run #35 passed on Windows/Linux with 405/405 tests per platform, packages, scientific consumer, and external package consumer. The final correction commit must pass the full Release build/tests and consumer checks on both platforms before closure. Exact implementation and validation history is recorded in the migration log. Do not start T5, additional smoothing algorithms, or Aetherion work before final closure review.
+T4.3 was accepted before T4.4 using runs #31 and #34. T4.4 final independent review passed. Correction run #38 and documentation run #39 passed on Windows/Linux with 405/405 tests per platform, packages, scientific consumer, and external package consumer. T0–T4 are accepted and complete; no blocking findings remain. T4 is accepted for downstream integration and research use by Aetherion. No T5 implementation, additional smoothing algorithms, package publishing, or release tag is included or authorized.
