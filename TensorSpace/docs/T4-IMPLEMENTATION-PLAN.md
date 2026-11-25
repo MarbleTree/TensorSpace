@@ -1,6 +1,6 @@
 # T4 Smoothing — Implementation Plan
 
-**Status:** T4.0 passed independent architecture review. T4.1 implementation and validation commits passed independent review and authorized T4.2. T4.2 implementation and Windows benchmarks are complete; Windows/Linux Release CI run 29 passed. Independent numerical/implementation review remains; T4.3 is not authorized.
+**Status:** T4.0 and T4.1 passed their reviews. T4.2 implementation commit `6f816be0af597a5791940944530fed6dc37590dd` passed independent numerical and implementation review and T4.3 is authorized. T4.3 public-API integration tests and scientific consumer example are implemented; focused tests/example pass locally. Full Release solution/package/Windows/Linux CI validation remains.
 
 ## T4.0 — Architecture and numerical design (current)
 
@@ -21,7 +21,11 @@ Implemented immutable positive-window `SimpleMovingAverageOptions` and one confi
 
 ## T4.3 — Integration and scientific validation
 
-Use only public smoothing results in FFT/harmonic integration tests. Confirm transformed data use local output indices, unchanged interval, shortened-record frequency resolution, and explicit mapping back to original endpoint indices. Validate frequency response, attenuation/nulls, phase against the full complex response including positive and negative lobes (no phase assertion at nulls), endpoint effects, and causal prefix invariance. Do not alter FFT or harmonic contracts or automatically compensate/undo smoothing.
+Implemented focused public-API integration coverage for identity/SMA-1/2/3/5 and larger windows; full complex frequency response including negative lobes and their pi phase shift; no phase assertion at nulls; even-window Nyquist cancellation; analytic constant/ramp/impulse/step; FFT output count, resolution, interval/units, identity equivalence, and coherent same-length endpoint-aligned spectral comparison; harmonic regression/reconstruction; local/original/fractional coordinate evaluation; snapshot/JSON/evaluation; explicit extrapolation; endpoint residual arithmetic; and bitwise prefix invariance for ordinary, mixed-scale, subnormal, and signed-zero data.
+
+Added `samples/TensorSpace.Scientific.Smoothing.Consumer`, which generates a deterministic baseline/trend/multitone/perturbation signal, reports all four configurations and numerical diagnostics, and round-trips the SMA-5 snapshot. It needs no external data, network, dependencies, or application domain.
+
+Current local focused validation: 24 SignalProcessing integration cases and 1 Serialization.Json snapshot-integration case pass. The scientific example executes successfully and reports max harmonic amplitude error `6.661338147750939e-16`, max wrapped phase error `6.755707104844078e-14`, and max reconstruction RMS `3.240705123665367e-15` for its deterministic fixture. Complete solution Release build/test, all three package packs, and Windows/Linux CI against the implementation commit remain required. No production numerical implementation or model schema was changed.
 
 ## T4.4 — Final hardening and release gate
 
@@ -44,8 +48,10 @@ Cancellation/time checks are planned at initial validation, each sample-validati
 - Stable IDs/errors and identity metadata are accepted. Identity estimates are version-1 `4*N` work units and `16*N+256` additional bytes.
 - The T4.2 exact 34-limb superaccumulator and integer-rational ties-to-even converter are implemented. The capacity/update proof, independent oracle evidence, representative Windows benchmarks, and version-1 SMA budgets are recorded in the numerical specification; independent numerical and implementation review remain required.
 - T4.3 phase tests must compare the full complex response, include positive/negative lobes, and omit assertions at nulls.
-- T4.1 independent review approved the implementation/validation commits and authorized T4.2. T4.2 passed full Windows/Linux Release CI run 29; independent numerical/implementation review remains, and T4.3 is unauthorized.
+- T4.1 independent review approved the implementation/validation commits and authorized T4.2. The user-provided T4.2 independent numerical and implementation approval authorizes T4.3. T4.3 does not change T4.2 work-budget formula/version or exact arithmetic.
 
 ## Compatibility and stop condition
 
-All additions are additive inside the existing SignalProcessing assembly. No Core type, current transformation, FFT, harmonic fit/model, serialization format, assembly reference, or package boundary changes. If alignment needs an origin field on `TimeAxis`, that is a separate breaking Core proposal and blocks T4 rather than being added silently. Stop after T4.2 cross-platform validation and request independent numerical/implementation review; do not start T4.3 or FFT/harmonic integration until authorized.
+The T4.3 additions are tests, a console consumer, and documentation; no production numerical implementation, Core type, FFT/harmonic/model contract, serialization schema, assembly dependency, or package boundary changes. Smoothing configuration and coordinate offset remain consumer-owned beside persisted harmonic models. Stop after the T4.3 full Release, package, and Windows/Linux validation gates and request independent scientific and implementation review. Do not begin T4.4 until explicitly authorized.
+
+T4.4 requirements remain outstanding: additional independently derived exact-bit fixtures; halfway cases immediately above/below boundaries and negative halfway cases; non-power-of-two windows; significand carry across exponent boundaries; reproducible benchmark harness/script; final work/memory estimate review; clean external NuGet consumer validation; final Windows/Linux release validation.

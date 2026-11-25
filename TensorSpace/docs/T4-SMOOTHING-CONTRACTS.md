@@ -1,6 +1,6 @@
 # T4 Smoothing Contracts
 
-**Status:** T4.0 approved; T4.1 independently approved. T4.2 options and trailing SMA are implemented; Windows/Linux Release CI passed in run 29. Independent numerical/implementation review remains.
+**Status:** T4.0 and T4.1 approved. T4.2 commit `6f816be0af597a5791940944530fed6dc37590dd` passed independent numerical and implementation review. T4.3 integration tests and example use the accepted public contracts; full Release/package/cross-platform validation is pending.
 
 ## Public surface
 
@@ -58,6 +58,8 @@ The window is trailing/causal relative to its endpoint: output `j` is labeled at
 
 Downstream transforms use local output indices (0 through output count minus one). FFT receives the shortened output count and unchanged interval; its frequency resolution is consequently based on that count. Harmonic fitting uses its own local sample-index center. Mapping an FFT/harmonic output coordinate back to original input coordinates requires the explicit `j+(w-1)` mapping; no existing Core or downstream contract is changed.
 
+For `N=100`, `w=5`, the output count is 96, valid original endpoints are 4 through 99, offset is 4, local harmonic center is 47.5, and the corresponding original coordinate is 51.5. Original input index 100 maps to local model coordinate 96, outside the 96-sample model's default training range `[0,95]`; evaluating there requires the existing explicit extrapolation opt-in and remains mathematical evaluation only. The consumer, not the T3 snapshot, retains the smoother algorithm/options and offset. A persisted harmonic snapshot records the transformed count/center in local coordinates and does not claim original-input coordinates.
+
 ## Residual contract
 
 The residual is endpoint-aligned:
@@ -93,6 +95,8 @@ Use `NumericContext.CancellationToken`, `NumericBudget.MaxIterations`, `MaxMemor
 
 All result values must be finite. Residual overflow is a numerical failure even when both input and smoothed values are individually finite. Arithmetic underflow follows the accepted numerical method's specified IEEE-754 rounding policy; it must not be silently clamped.
 
+Successful prefix invariance means the previously valid smoothed and residual values are bitwise identical when future observations are appended or changed. It does not weaken all-or-nothing publication: input validation, arithmetic/numerical failures, cancellation, or versioned estimated resource-budget rejection may prevent a mathematically causal prefix from being returned. These existing failure semantics are unchanged.
+
 ## Implemented T4.1 identity contract
 
 Identity uses algorithm ID `tensorspace.signal.identity`, implementation version `1.0.0`, options/output schema `1.0`, and capability `Transform`. It reuses the immutable input as `SmoothedSeries`, emits a newly owned aligned residual containing positive zero at every sample, and preserves input value bits including negative zero and subnormals. It requires a uniform axis and rejects every nonfinite input regardless of stored/context policies.
@@ -104,3 +108,5 @@ Identity diagnostics report input/output count N, window size 1, first/last vali
 `SimpleMovingAverageOptions.WindowSize` is immutable and must be positive. The stable descriptor is `tensorspace.signal.smoothing.simple-moving-average.trailing`, version `1.0.0`, options/output schema `1.0`. The stable alignment convention is `trailing-window-endpoint`; identity retains `input-sample`. Outputs use `i=j+w-1`, complete windows only, exact count `N-w+1`, causal true, and group delay `(w-1)/2`. Output and residual series preserve interval, units, and both series policies. For `w=1`, SMA copies values bit-for-bit. For `w>1`, exact zero sum returns positive zero; a negative nonzero mean that rounds to zero returns negative zero. Residual is the endpoint observation minus the rounded mean under binary64 subtraction; nonfinite residual fails atomically.
 
 SMA work estimate version 1 is `8*N` for `w=1`. For `w>1`, let `O=N-w+1` and `U=w+2*(O-1)`; work units are `N+U+8*O`, accounting for validation, exact accumulator sample updates, mean conversions, residual/output writes, and immutable-series copies/validation. Each fixed-limb update/conversion visit can inspect up to four 34-limb passes (136 limb visits); `MaxIterations` counts deterministic operation visits, not individual limb operations or instructions. Additional-memory estimate version 1 is `32*O+2048` bytes, including two temporary double arrays, their immutable copies, 34-limb accumulator and bounded stack scratch, and fixed result/axis overhead. Estimates use saturating wide arithmetic, exclude input/runtime/GC overhead, and are not process-wide caps. Both work and memory budgets accept exact equality and reject before output allocation.
+
+The stated SMA work units are versioned logical algorithm-operation units, not equal-cost scalar arithmetic operations or an instruction count. A fixed-limb update/conversion may perform carry/borrow propagation, up to 34 limb visits per pass and up to four passes (136 visits), and division/rounding scans the fixed-width quotient/remainder state. The additional-memory estimate includes temporary mutable smooth/residual arrays and the immutable copies owned by the two output series, plus fixed accumulator/conversion scratch and result/axis overhead; it excludes input storage, runtime/GC overhead, and unrelated concurrent allocations. It is an estimate checked before output allocation, not a hard runtime/process resource limit. T4.3 makes no change to formula/version 1. Given the fixed-width cost per logical operation, a more conservative work estimate is a T4.4 review item; any adjustment requires measured justification, compatibility review, and explicit estimate versioning rather than silently changing the accepted formula.

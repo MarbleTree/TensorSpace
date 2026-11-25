@@ -1,6 +1,6 @@
 # T4 Smoothing — Numerical Specification
 
-**Status:** T4.0 approved and T4.1 independently approved. T4.2 fixed-limb accumulation and nearest-even mean conversion are implemented. The independent BigInteger oracle and targeted tests report bitwise agreement with zero observed ULP error; independent numerical/implementation review remains required. Performance evidence below is from the Windows Release benchmark and does not imply a performance threshold.
+**Status:** T4.0/T4.1 are approved. T4.2 commit `6f816be0af597a5791940944530fed6dc37590dd` passed independent numerical and implementation review. T4.3 validates the accepted accumulator through analytical smoothing, FFT, harmonic fitting, evaluation, and serialization without changing production numerical code. Focused integration and example measurements are recorded below; complete Release, package, and Windows/Linux CI evidence remains pending. Performance evidence below is from the Windows Release benchmark and does not imply a performance threshold.
 
 ## Definition and response
 
@@ -93,3 +93,51 @@ For larger records, throughput is approximately 2.5–2.8 million outputs/s and 
 ## Determinism and scientific limits
 
 Use fixed input traversal and fixed limb operations; no parallel reduction. Identity is exact value-preserving. SMA changes the signal: it attenuates frequency components and adds linear-phase delay; downstream spectral peaks/amplitudes and harmonic coefficients are not directly comparable to unsmoothed results without accounting for `H` and shortened sample count. Output axis uses local coordinates and no absolute origin. Endpoint mapping remains explicit. Smoothing is not a forecasting or missing-data operation.
+
+## T4.3 analytical and integration evidence
+
+### Analytical fixture and tolerances
+
+The focused scientific tests use deterministic binary64 tones `x[n]=A*cos(2*pi*f*n+phi)` with output count 256, amplitude `A=1.7` (negative-lobe tests use `1.25`), phase `phi=0.37` (negative-lobe fixture `-0.42`), and coherent frequencies `f=k/256`. For each window in `{1,2,3,5,11,16,31}`, the first coherent positive response lobe with `|sin(pi*w*f)/(w*sin(pi*f))|>0.05` is tested; for `{3,5,11,16,31}`, the first negative lobe meeting the same magnitude bound is tested. For the negative-lobe test, the response's real finite-sum factor is negative and the complex phase includes its additional pi shift. The expected local centered phase includes the output endpoint offset and center; no phase is asserted for null fixtures.
+
+Expectations are derived independently using `R=sin(pi*w*f)/(w*sin(pi*f))`, `H=R*(cos(pi*f*(w-1))-i*sin(pi*f*(w-1)))`, expected amplitude `A*sqrt(Re(H)^2+Im(H)^2)`, and expected centered model phase `wrap(2*pi*f*(w-1+(O-1)/2)+phi+arg(H))`. The test's response calculation does not call the production smoother. The absolute amplitude/phase bound is `2e-12` for the unit-scale fixtures, justified by the existing analytic comparison target (`1e-12*signalScale + 8 ulp`) and the independent binary64 tone generation plus QR harmonic-fit rounding. The coherent FFT attenuation comparison uses the same limit. The null amplitude limit is `2e-12`; phase is undefined at nulls. Even-window Nyquist cancellation is asserted at exact output zero, with the exact accumulator's positive-zero behavior. No tolerance was relaxed after test execution.
+
+Additional analytical values use SMA-3: constant `[4,4,4,4,4]` yields `[4,4,4]` with zero residual; ramp `[0,2,4,6,8]` yields `[2,4,6]` and endpoint residual `[2,2,2]`; impulse `[0,0,12,0,0]` yields `[4,4,4]`, residual `[8,-4,-4]`; step `[0,0,9,9,9]` yields `[3,6,9]`, residual `[6,3,0]`. These pin endpoint labeling, warm-up, and endpoint subtraction.
+
+### FFT methodology and measurement
+
+The FFT isolation fixture has input `N=256`, SMA-5 output `O=252`, coherent tone `A=2.4`, `f=7/252`, phase `0.23`, and `dt=0.25 seconds`. The smoothed output is compared with the equally sized original endpoint record `x[4..255]`. Both are analyzed with a rectangular window and the same bin `k=7`, so their resolution is exactly `1/(252*0.25)=1/63` cycles/second; the amplitude ratio isolates the filter response rather than comparing unequal FFT bins or record lengths. The separately tested shortened FFT uses its own `N-w+1` count and resolution. A spectral bin from a noncoherent multitone finite record is only descriptive: leakage, rectangular-window response, and bin mismatch are not misreported as pure-tone filter attenuation.
+
+| Fixture | Independent expected | Public-API measurement | Error |
+|---|---:|---:|---:|
+| Coherent SMA-5 FFT attenuation, `f=7/252`, `dt=0.5 s` | `|H|=0.9698001495192465` | Same-length public FFT amplitude ratio `0.9698001495192461` | Absolute error `4.440892098500626e-16`; relative error `4.579182732341384e-16`. |
+| Output resolution, `O=252`, `dt=0.5 s` | `1/126 = 0.007936507936507936` cycles/s | Both aligned spectra report `0.007936507936507936` cycles/s | Exact same-length comparison; no assumption that original N=256 bins match. |
+| Additional estimator unit fixture, `O=252`, `dt=0.25 s` | `1/63 = 0.015873015873015872` cycles/s | Both aligned spectra report `1/63` cycles/s | Confirmed by the focused integration test; coherent same-bin ratio agrees with `|H|` within `2e-12`. |
+
+Identity and SMA-1 are also compared bin-by-bin through the public FFT API; sample count and frequency resolution match, and amplitudes/PSD agree to 13/12 decimal places. The integration tests verify original input immutability, unchanged interval/units, output count, and changed-record FFT resolution.
+
+### Reproducible consumer run
+
+`samples/TensorSpace.Scientific.Smoothing.Consumer` uses `N=100`, `dt=0.5 seconds`, baseline 1.25, centered trend slope 0.012/sample, and tones `(A,f,phi)=(1.4,0.04,0.31)`, `(0.65,0.18,-0.22)`, and deterministic perturbation `(0.025,0.27,0.51)`. It executes identity, SMA-2, SMA-3, SMA-5 through public APIs and serializes/restores the SMA-5 model. On the recorded run, maximum component amplitude error against the independent response expectation was `6.661338147750939e-16`; maximum wrapped phase error was `6.755707104844078e-14`; largest reconstruction RMS was `3.240705123665367e-15`. These are measured results for this fixture, not general guarantees. At SMA-5, output count 96, local center 47.5, offset 4, original-coordinate center 51.5, and theoretical delay 2 samples. The JSON snapshot restores training count 96 and local center 47.5; its output does not store smoothing metadata.
+
+Representative SMA-5 fitted harmonic values from that run:
+
+| Tone | `H` (real, imaginary) | Expected amplitude | Measured fit amplitude | Absolute error | Relative error | Expected centered phase | Measured phase | Wrapped phase error |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| low, `f=0.04` | `(0.8219370527145805,-0.4518637185394548)` | `1.313138311056597` | `1.3131383110565977` | `6.661338147750939e-16` | `5.072e-16` | `0.18433629385640898` | `0.18433629385640807` | `9.159339953157541e-16` |
+| high, `f=0.18` | `(-0.07352183477959458,-0.08887263146965307)` | `0.07497237847225958` | `0.0749723784722594` | `1.8041124150158794e-16` | `2.406e-15` | `-0.7854866776461642` | `-0.7854866776461652` | `9.992007221626409e-16` |
+| perturbation, `f=0.27` | `(0.2301029676071212,-0.05908040047261743)` | `0.0059391639469293525` | `0.005939163946929655` | `3.0270924655795284e-16` | `5.097e-14` | `-0.3382300164692288` | `-0.33823001646929635` | `6.755707104844078e-14` |
+
+The relative errors are amplitude absolute error divided by expected amplitude; phase error is wrapped in radians. SMA-5 aligned residual RMS was `0.6879078657522498`, with maximum absolute residual `1.3231571257815538`. The residual's fitted low/high/perturbation amplitudes were respectively `0.6799551289044125`, `0.7001762691798012`, and `0.01930401406131894`; it contains structured signal and is not classified as noise. The measured nearest-FFT-bin amplitudes in the same example are deliberately not used to estimate the analytic attenuation because its lengths/frequencies are noncoherent and multiple tones leak between bins.
+
+### Harmonic coordinates, persistence, residuals, and causality
+
+For `N=100,w=5`, public-API integration confirms output `N=96`, valid endpoints `4..99`, offset 4, local training center 47.5, and mapped original center 51.5. Model snapshots/evaluators retain transformed local coordinates; consumers apply `originalIndex=localIndex+offset` and inverse mapping explicitly. Fractional local evaluation at 47.5 is supported. Local 96 maps to original index 100 but is out of the model's `[0,95]` training interval; default evaluation rejects it and the existing explicit extrapolation option succeeds with the existing warning. No delay compensation is performed. Evaluation before/after JSON roundtrip agrees, and snapshots do not claim original-input coordinates or contain smoothing fields.
+
+Residual tests verify exact binary64 subtraction `input[j+w-1]-smoothed[j]`, output-aligned count/interval/units, and reconstruction within a tolerance based on binary64 subtraction/addition; bitwise reconstruction is not required. Prefix tests compare bit patterns for successful identity, SMA-1, SMA-2, SMA-3, SMA-5, and SMA-11 operations across ordinary, mixed-scale, subnormal, and signed-zero fixtures. Appending or changing future values preserves every prior valid smoothed and residual bit. This does not bypass all-or-nothing input/execution failure behavior.
+
+### Resource-accounting decision and T4.4 review items
+
+SMA work-budget units represent versioned logical algorithm operations, not equivalent scalar arithmetic. Initialization/sliding updates and exact integer division/rounding can visit up to 34 limbs per pass and four passes (136 64-bit limb visits), with carry/borrow propagation across limbs. Correctly rounded mean conversion includes exact integer division, quotient/remainder handling, guard/sticky-bit selection, ties-to-even, and subnormal/normal exponent handling. The `32*O+2048`-byte additional estimate accounts for two temporary `double[O]` buffers, two immutable output copies, accumulator/conversion scratch, and fixed result/axis overhead. It excludes input/runtime/GC overhead and is an estimate checked before allocation, not a hard runtime/process limit. Version-1 formula and behavior are unchanged. T4.4 should evaluate whether the current logical-unit formula is sufficiently conservative in view of fixed-limb operation cost; no silent formula adjustment or approximate SMA path is authorized.
+
+T4.4 must retain the separately documented exact-bit rounding fixtures, halfway boundary cases (above/below and negative), non-power-of-two windows, significand carry across exponents, reproducible benchmark harness, final work/memory review, clean external NuGet consumer, and final Windows/Linux release validation. T4.3 does not begin those hardening tasks.

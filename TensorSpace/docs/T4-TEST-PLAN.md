@@ -1,6 +1,6 @@
 # T4 Smoothing — Test Plan
 
-**Status:** T4.0 approved; T4.1 implementation/validation independently approved. T4.2 focused smoothing tests passed 67/67 and the complete Release suite passed 340/340 locally and on Windows/Linux CI run 29, including independent bitwise oracle checks and 100,000-sample rolling tests. Independent T4.2 numerical/implementation review remains.
+**Status:** T4.0/T4.1 are approved. T4.2 commit `6f816be0af597a5791940944530fed6dc37590dd` passed independent numerical and implementation review. T4.3 focused integration tests currently pass (SignalProcessing 24; Serialization.Json 1), and the deterministic scientific consumer has run successfully. Complete Release solution tests/build, all-package packing, and exact-commit Windows/Linux CI remain required before review.
 
 ## Contract and identity
 
@@ -44,10 +44,16 @@ The 2,130-bit signed bound and 34-limb (2,176-bit) capacity are derived in the n
 
 ## Integration, packaging, and release gates
 
-- FFT/spectral and harmonic fitting on smoothed series use the local output index and changed count; check documented frequency-resolution/window/sample-count consequences. Mapping original indices is applied only explicitly by consumer/test code.
+- FFT/spectral and harmonic fitting on smoothed series use the local output index and changed count; verify output frequency resolution from `N-w+1`, unchanged sample interval/units, and unchanged original input. Isolate filter attenuation by comparing a coherent fixture against the endpoint-aligned original segment of identical length, sample interval, FFT binning, and window; separately identify finite-record leakage and window effects.
+- Compare sinusoidal amplitude and phase against the full complex response, including the negative-real-lobe pi shift; never assert phase at a null. Use fixed frequencies/amplitudes/phases, document analytical expected values and actual errors, and justify tolerances from binary64 generation/FFT/fitting behavior.
+- Harmonic fit checks use transformed sample count and local centered coordinates. Convert coefficients/phases into a common local reference where needed; never compare models with different centers without transforming. Verify reconstruction against the transformed series, then validate snapshot -> JSON -> restore -> evaluation and consumer-owned configuration/offset. Include fractional evaluation, explicit extrapolation opt-in/warning, endpoint residual alignment, and original/local coordinate mappings.
+- Compare successful output/residual bit patterns for a prefix, a longer record, and the same prefix with changed future values across identity, SMA-1/2/3/5 and a larger window, ordinary/mixed-scale/subnormal/signed-zero fixtures. Do not promise prefix publication when existing all-or-nothing validation, numerical failure, cancellation, or budget limits fail.
+- Reproducible scientific sample: deterministic baseline/trend/multitone input; report algorithm/version, shape, warm-up, offset/delay, analytical response, spectral and harmonic diagnostics, residual characteristics, mapped evaluations, and one model JSON roundtrip. No external data or forecasting/investment claim.
 - Clean external NuGet consumer: pack required packages in Release, restore a temporary consumer using package sources/artifacts rather than project references, compile and run identity/SMA calls through public APIs. Ensure dependency graph remains SignalProcessing -> Core and no new assembly or financial dependency appears.
 - Full solution Release build/tests with warnings as errors on Windows and Linux. Record exact commit/run, test totals, package checks, and any hosted-runner warnings. Existing regression suite must remain unchanged/passing.
 
 ## Stage gates
 
-T4.0 architecture review and T4.1 independent implementation review are complete. T4.2 implementation commit `6f816be0af597a5791940944530fed6dc37590dd` passed full Windows/Linux Release CI run 29. Independent numerical/implementation review is required before stopping. No T4.3 FFT/harmonic integration, further algorithm, or T4.4 release work is authorized in this milestone.
+T4.0/T4.1 reviews are complete. T4.2 implementation commit `6f816be0af597a5791940944530fed6dc37590dd` passed independent numerical and implementation review and T4.3 is authorized. T4.3 focused tests and scientific example are implemented and locally passing; full solution Release validation, three-package packing, and Windows/Linux CI against the final implementation commit are not yet complete. Once those gates pass, stop for independent scientific and implementation review. Do not begin T4.4 until explicit authorization.
+
+T4.4 backlog, not started: additional independent exact-bit rounding fixtures; halfway cases immediately above/below boundaries and negative halfway cases; non-power-of-two windows; significand carry across exponent boundaries; reproducible benchmark harness/script; final work/memory estimate review; clean external NuGet consumer validation; final Windows/Linux release validation.

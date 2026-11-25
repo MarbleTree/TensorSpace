@@ -3,9 +3,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TensorSpace.Core.Diagnostics;
+using TensorSpace.Core.Data;
+using TensorSpace.Core.Execution;
 using TensorSpace.Core.Metadata;
 using TensorSpace.Serialization.Json;
 using TensorSpace.SignalProcessing.Harmonic;
+using TensorSpace.SignalProcessing.Smoothing;
 
 namespace TensorSpace.Serialization.Json.Tests;
 
@@ -105,6 +108,81 @@ public class HarmonicModelJsonTests
         Assert.Null(restored.FitProvenance);
         Assert.DoesNotContain("fitProvenance", json, StringComparison.Ordinal);
         AssertParameterBitsEqual(original.Parameters, restored.Parameters);
+    }
+
+    [Fact]
+    public void SmoothedFitSnapshot_RoundTripsAndRetainsLocalCoordinatesWithConsumerMapping()
+    {
+        const int inputCount = 100;
+        const int windowSize = 5;
+        const int coordinateOffset = windowSize - 1;
+        const double frequency = 0.08;
+        double[] inputValues = Enumerable.Range(0, inputCount)
+            .Select(index => 0.7
+                + (0.01 * (index - ((inputCount - 1) / 2d)))
+                + (1.3 * Math.Cos((2 * Math.PI * frequency * index) + 0.24)))
+            .ToArray();
+        SampledSeries original = new(
+            inputValues,
+            TimeAxis.CreateUniform(inputCount, 0.5, "seconds"),
+            "unitless");
+        SmoothingResult smoothed = new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(windowSize))
+            .Smooth(original, new NumericContext()).Value;
+        HarmonicFitResult fit = new HarmonicRegressor().Fit(
+            smoothed.SmoothedSeries,
+            new HarmonicFitOptions([frequency], includeLinearTrend: true),
+            new NumericContext()).Value;
+        HarmonicModelSnapshot snapshot = fit.ToModelSnapshot();
+        double[] localCoordinates = [0, 47, 95];
+        HarmonicModelEvaluator evaluator = new();
+        HarmonicEvaluationOptions evaluationOptions = HarmonicEvaluationOptions.Default;
+        HarmonicEvaluationResult beforeSerialization = evaluator.EvaluateMany(
+            snapshot,
+            localCoordinates,
+            new NumericContext(),
+            evaluationOptions).Value;
+
+        string json = Success(HarmonicModelJson.Serialize(snapshot));
+        HarmonicModelSnapshot restored = Success(HarmonicModelJson.Deserialize(json));
+        HarmonicEvaluationResult afterSerialization = evaluator.EvaluateMany(
+            restored,
+            localCoordinates,
+            new NumericContext(),
+            evaluationOptions).Value;
+
+        Assert.Equal(96, snapshot.Parameters.TrainingSampleCount);
+        Assert.Equal(47.5, snapshot.Parameters.CenterSampleIndex);
+        Assert.Equal(96, restored.Parameters.TrainingSampleCount);
+        Assert.Equal(47.5, restored.Parameters.CenterSampleIndex);
+        Assert.Equal(coordinateOffset, smoothed.Diagnostics.OutputToInputIndexOffset);
+        Assert.Equal(51.5, snapshot.Parameters.CenterSampleIndex + coordinateOffset);
+        Assert.Null(snapshot.Parameters.GetType().GetProperty("OutputToInputIndexOffset"));
+        Assert.True(beforeSerialization.Values.SequenceEqual(afterSerialization.Values));
+        Assert.Equal(96, inputCount - coordinateOffset);
+        double fractionalBefore = evaluator.Evaluate(snapshot, 47.5, new NumericContext()).Value;
+        double fractionalAfter = evaluator.Evaluate(restored, 47.5, new NumericContext()).Value;
+        Assert.Equal(fractionalBefore, fractionalAfter);
+
+        for (int index = 0; index < localCoordinates.Length; index++)
+        {
+            int mappedOriginalIndex = checked((int)localCoordinates[index]) + coordinateOffset;
+            Assert.True(Math.Abs(beforeSerialization.Values[index] - smoothed.SmoothedSeries[(int)localCoordinates[index]]) < 2e-12);
+            Assert.Equal(localCoordinates[index] + coordinateOffset, mappedOriginalIndex);
+        }
+
+        NumericResult<double> defaultExtrapolation = evaluator.Evaluate(
+            restored,
+            96,
+            new NumericContext());
+        NumericResult<double> allowedExtrapolation = evaluator.Evaluate(
+            restored,
+            96,
+            new NumericContext(),
+            new HarmonicEvaluationOptions(allowExtrapolation: true));
+        Assert.False(defaultExtrapolation.IsSuccess);
+        Assert.Equal(HarmonicModelErrorCodes.ExtrapolationNotAllowed, defaultExtrapolation.ErrorCode);
+        Assert.True(allowedExtrapolation.IsSuccess, allowedExtrapolation.IsSuccess ? string.Empty : allowedExtrapolation.ErrorMessage);
+        Assert.Contains(allowedExtrapolation.Warnings, warning => warning.Code == HarmonicModelErrorCodes.ExtrapolationEvaluated);
     }
 
     [Fact]

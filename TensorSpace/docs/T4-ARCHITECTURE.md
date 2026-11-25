@@ -1,11 +1,11 @@
 # T4 Signal Smoothing — Architecture
 
-**Status:** T4.0 passed independent architecture review. T4.1 commits `b02425277c0c19f272bc2093b59bb6239d204473` and `70aa4d297abcb7977577f3d1962d1f6348df35a7` passed independent implementation review. T4.2 commit `6f816be0af597a5791940944530fed6dc37590dd` passed Windows/Linux Release CI run 29; independent numerical/implementation review remains.
+**Status:** T4.0 passed independent architecture review. T4.1 commits `b02425277c0c19f272bc2093b59bb6239d204473` and `70aa4d297abcb7977577f3d1962d1f6348df35a7` passed independent implementation review. T4.2 commit `6f816be0af597a5791940944530fed6dc37590dd` passed independent numerical and implementation review and is approved for T4.3. T4.3 integration tests and the consumer example are implemented; full Release, package, and Windows/Linux CI validation are the remaining gates.
 
 ## Independent architecture review decisions
 
 - Accepted ADR-T4-001 through ADR-T4-003: preserve Core `TimeAxis`, label trailing outputs at the window endpoint with explicit output-to-input mapping, define causal complete-window behavior, and reject nonfinite/timestamped inputs independent of permissive policies.
-- Accepted ADR-T4-004 prototype implemented in T4.2 using a fixed 34-limb exact accumulator and integer-rational ties-to-even conversion. Correctness tests and Release benchmarks are recorded in the numerical specification; independent numerical/implementation review remains the release gate.
+- Accepted ADR-T4-004 implemented in T4.2 using a fixed 34-limb exact accumulator and integer-rational ties-to-even conversion. Commit `6f816be0af597a5791940944530fed6dc37590dd` passed independent numerical and implementation review; T4.3 is authorized.
 - T4.1 independent implementation approval authorized T4.2. T4.2 adds only immutable SMA options and the trailing SMA within the existing assembly; no Core contract change, assembly, dependency, registry, or pipeline is introduced.
 
 ## Purpose and boundary
@@ -66,18 +66,26 @@ The finite-input rule is unconditional. Uniform sampling is required. The result
 
 Accepted stable IDs: `tensorspace.signal.identity` and `tensorspace.signal.smoothing.simple-moving-average.trailing`. Both implementation versions are `1.0.0`; option/output schemas are `1.0`. Descriptor capability is `Transform`; sampling assumption names finite uniformly sampled observations. IDs and descriptor strings are never inferred from CLR type names.
 
-Reuse Core context/result/budget/descriptor contracts. SMA estimates version 1 work as `N + U + 8O` for `w>1`, where `O=N-w+1` and `U=w+2(O-1)` accumulator value updates; `w=1` is an exact bit-preserving copy with `8N` work units. Each accumulator update or mean-conversion visit can inspect up to four fixed 34-limb passes (136 limb visits); `MaxIterations` counts deterministic sample/phase visits, not individual limb operations or CPU instructions. Additional memory is `32O+2048` bytes for temporary and immutable output storage plus bounded accumulator/conversion scratch and fixed overhead. Estimates are saturating and operation-owned, not process-wide guarantees. Budgets are checked before output allocation; equality is permitted. Cancellation and elapsed time are checked at sample/phase checkpoints. A cancellation token cannot interrupt an allocation or other synchronous runtime operation already in progress.
+Reuse Core context/result/budget/descriptor contracts. SMA estimates version 1 work as `N + U + 8O` for `w>1`, where `O=N-w+1` and `U=w+2(O-1)` accumulator value updates; `w=1` is an exact bit-preserving copy with `8N` work units. These are versioned logical operation units, not equal-cost scalar operations or an instruction count. Each accumulator update or mean-conversion visit can inspect up to four fixed 34-limb passes (136 limb visits), with carry/borrow propagation and exact integer division/rounding. Additional memory is `32O+2048` bytes for temporary and immutable output storage plus bounded accumulator/conversion scratch and fixed overhead. Estimates are saturating and operation-owned, not process-wide guarantees. Budgets are checked before output allocation; equality is permitted. Cancellation and elapsed time are checked at sample/phase checkpoints. A cancellation token cannot interrupt an allocation or other synchronous runtime operation already in progress.
 
 ## Dependencies and compatibility
 
-The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; existing Math.NET dependency and package boundaries are unchanged. T4.1 adds only the identity/common result contracts. Existing Core, preprocessing, FFT, harmonic fitting, model, serialization, and packaging contracts remain unchanged. Downstream FFT/harmonic consumers see a shorter series once SMA is approved and must use output-local coordinates deliberately.
+The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; existing Math.NET dependency and package boundaries are unchanged. T4.1 adds only the identity/common result contracts. Existing Core, preprocessing, FFT, harmonic fitting, model, serialization, and packaging contracts remain unchanged. Downstream FFT/harmonic consumers use transformed local coordinates; consumers that need original-input positions must retain the smoother configuration and `OutputToInputIndexOffset` beside any persisted model. The harmonic snapshot continues to describe only the transformed series' local training count and center.
+
+## T4.3 integration and scientific validation decisions
+
+- Integration uses only public `ISignalSmoother`, `SpectralEstimator`, `HarmonicRegressor`, `HarmonicModelEvaluator`, and JSON adapter APIs. No generic pipeline or production numerical implementation change is needed.
+- SMA response expectations come from `H(f)=exp(-i*pi*f*(w-1))*sin(pi*w*f)/(w*sin(pi*f))`; negative real response lobes include the additional pi phase change. Phase is not asserted at nulls. Harmonic regressions use coherent deterministic tones and output-local centered phase.
+- FFT filtering effects are isolated against an equally long, endpoint-aligned original segment. Both estimations consequently use the same sample count, sample interval, frequency bins, and rectangular-window/leakage conditions. The separately tested shortened output still uses its own N-w+1 resolution; no same-bin assumption is made across different record lengths.
+- Causality is checked by bitwise comparison of all shared complete outputs/residuals for a prefix, a longer record, and a record with changed future samples. This is a property of successful results; existing all-or-nothing validation, numerical failure, cancellation, and estimated resource-budget behavior may prevent publication.
+- Version-1 SMA budgets and the exact accumulator are unchanged. Work units describe versioned logical algorithm operations, not equivalent scalar operations. Up to 136 64-bit limb visits can occur in an accumulator/conversion operation; T4.4 should review conservatism and compatibility before any separately versioned estimate change.
 
 ## Milestones and gate
 
 - T4.0: architecture and numerical design — approved.
 - T4.1: reviewed common contracts and identity — implemented and independently approved.
-- T4.2: configurable trailing SMA and exact accumulator — implemented; Windows/Linux Release validation passed in run 29; independent numerical/implementation review required.
-- T4.3: FFT/harmonic integration and scientific validation.
+- T4.2: configurable trailing SMA and exact accumulator — independently reviewed and approved for T4.3.
+- T4.3: FFT/harmonic integration, persistence, residual and coordinate validation, prefix invariance, and reproducible scientific consumer example — implemented; full Release/package/cross-platform CI gate pending.
 - T4.4: API/package hardening and release gate.
 
-T4.2 is authorized and implemented; stop for independent numerical and implementation review after full validation. Do not begin T4.3 or add FFT/harmonic integration or further algorithms under this milestone.
+Stop after T4.3 validation and request independent scientific and implementation review. Do not begin T4.4 until explicitly authorized.

@@ -1,6 +1,6 @@
 # ADR-T4-001: Represent smoothing warm-up and coordinate alignment explicitly
 
-- **Status:** Accepted for T4.1 and T4.2
+- **Status:** Accepted for T4.1 through T4.3
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 
@@ -16,6 +16,7 @@ For each local output `j`, use `y[j]=mean(x[j..j+w-1])` and label it at its righ
 
 - Existing Core contracts remain unchanged; the `TimeAxis` itself does not encode the original start coordinate.
 - Consumers must retain result mapping alongside transformed series; a bare `SampledSeries` cannot recover it.
+- A harmonic model fitted after smoothing retains coordinates local to the transformed series. A downstream consumer that persists the model and needs original-input coordinates must separately retain the smoothing algorithm/options and `OutputToInputIndexOffset`; T3 model schema is not extended for this metadata.
 - Timestamped axes are not handled in T4; no timestamp origin or interval is guessed.
 - Any future desire for time-coordinate-bearing uniform axes requires a separate Core compatibility proposal.
 

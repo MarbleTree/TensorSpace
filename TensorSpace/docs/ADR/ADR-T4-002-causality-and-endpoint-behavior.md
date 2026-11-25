@@ -1,6 +1,6 @@
 # ADR-T4-002: Define trailing smoothing causality and endpoint behavior
 
-- **Status:** Accepted for T4.1 and T4.2
+- **Status:** Accepted for T4.1 through T4.3
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 
@@ -18,6 +18,7 @@ Define `y[j]=(1/w) sum(r=0..w-1,x[j+r])`, `j=0..N-w`; output `j` is available/la
 - It omits the first w-1 endpoints as warm-up, shortening FFT/harmonic input and affecting frequency resolution and fitted sample-index center.
 - The boxcar response has theoretical group delay `(w-1)/2` samples between response zeros; endpoint labeling does not cancel the phase delay.
 - Prefix invariance is testable: appending future samples cannot change earlier valid outputs.
+- Successful prefix outputs and residuals are required to be bitwise invariant under append/change of future values. Existing all-or-nothing validation, numerical-failure, cancellation, and estimated resource-budget semantics still apply and may prevent publication; no partial-result behavior is added.
 
 ## Alternatives
 
