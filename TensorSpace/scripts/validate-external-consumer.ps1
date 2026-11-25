@@ -1,0 +1,236 @@
+param(
+	[switch]$KeepArtifacts
+)
+
+$ErrorActionPreference = 'Stop'
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$temporaryRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("TensorSpace-NuGet-Consumer-" + [Guid]::NewGuid().ToString('N'))
+$packageFeed = Join-Path $temporaryRoot 'feed'
+$packageCache = Join-Path $temporaryRoot 'packages-cache'
+$consumerRoot = Join-Path $temporaryRoot 'consumer'
+
+function Invoke-Dotnet([string[]]$Arguments) {
+	& dotnet @Arguments
+	if ($LASTEXITCODE -ne 0) {
+		throw "dotnet $($Arguments -join ' ') failed with exit code $LASTEXITCODE."
+	}
+}
+
+function Assert-PackageMetadata([string]$PackagePath, [string]$ExpectedId, [string[]]$ExpectedDependencies) {
+	$archive = [System.IO.Compression.ZipFile]::OpenRead($PackagePath)
+	try {
+		$entries = @($archive.Entries | ForEach-Object { $_.FullName })
+		if ($entries -notcontains 'README.md') {
+			throw "$ExpectedId package does not contain its README.md."
+		}
+		if (-not ($entries | Where-Object { $_ -match '^lib/net10\.0/[^/]+\.dll$' })) {
+			throw "$ExpectedId package does not contain a net10.0 library."
+		}
+		$libraryTargetFrameworks = @($entries | Where-Object { $_ -match '^lib/[^/]+/[^/]+\.dll$' } | ForEach-Object { ($_ -split '/')[1] } | Sort-Object -Unique)
+		if (($libraryTargetFrameworks -join ',') -ne 'net10.0') {
+			throw "$ExpectedId package contains unexpected library target frameworks: $($libraryTargetFrameworks -join ',')."
+		}
+
+		$nuspecEntry = $archive.Entries | Where-Object { $_.FullName -match '\.nuspec$' } | Select-Object -First 1
+		if ($null -eq $nuspecEntry) {
+			throw "$ExpectedId package has no nuspec."
+		}
+		$reader = [System.IO.StreamReader]::new($nuspecEntry.Open())
+		try {
+			[xml]$nuspec = $reader.ReadToEnd()
+		}
+		finally {
+			$reader.Dispose()
+		}
+
+		$metadata = $nuspec.package.metadata
+		if ($metadata.id -ne $ExpectedId) {
+			throw "Expected package ID $ExpectedId; found $($metadata.id)."
+		}
+		if ($metadata.version -ne '1.0.0') {
+			throw "$ExpectedId package version must be 1.0.0; found $($metadata.version)."
+		}
+		$actualDependencies = @($nuspec.SelectNodes("//*[local-name()='dependency']") | ForEach-Object { $_.id })
+		$actualDependencySet = @($actualDependencies | Sort-Object -Unique)
+		$expectedDependencySet = @($ExpectedDependencies | Sort-Object -Unique)
+		$dependencyDifferences = @(Compare-Object -ReferenceObject $expectedDependencySet -DifferenceObject $actualDependencySet)
+		if ($dependencyDifferences.Count -gt 0) {
+			throw "$ExpectedId package dependency set differs from expectation: actual [$($actualDependencySet -join ',')], expected [$($expectedDependencySet -join ',')]."
+		}
+		foreach ($dependency in $actualDependencies) {
+			if ($dependency -match '(?i)finance|trading|market|aetherion') {
+				throw "$ExpectedId package has an unexpected domain-specific dependency: $dependency."
+			}
+		}
+		Write-Output "PACKAGE ${ExpectedId}: target=net10.0; README included; dependencies=$($actualDependencies -join ',')"
+	}
+	finally {
+		$archive.Dispose()
+	}
+}
+
+try {
+	New-Item -ItemType Directory -Path $packageFeed, $packageCache, $consumerRoot -Force | Out-Null
+	Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+	$coreProject = Join-Path (Join-Path (Join-Path $repositoryRoot 'src') 'TensorSpace.Core') 'TensorSpace.Core.csproj'
+	$signalProject = Join-Path (Join-Path (Join-Path $repositoryRoot 'src') 'TensorSpace.SignalProcessing') 'TensorSpace.SignalProcessing.csproj'
+	$jsonProject = Join-Path (Join-Path (Join-Path $repositoryRoot 'src') 'TensorSpace.Serialization.Json') 'TensorSpace.Serialization.Json.csproj'
+	Invoke-Dotnet @('pack', $coreProject, '-c', 'Release', '-o', $packageFeed)
+	Invoke-Dotnet @('pack', $signalProject, '-c', 'Release', '-o', $packageFeed)
+	Invoke-Dotnet @('pack', $jsonProject, '-c', 'Release', '-o', $packageFeed)
+
+	$corePackage = Join-Path $packageFeed 'TensorSpace.Core.1.0.0.nupkg'
+	$signalPackage = Join-Path $packageFeed 'TensorSpace.SignalProcessing.1.0.0.nupkg'
+	$jsonPackage = Join-Path $packageFeed 'TensorSpace.Serialization.Json.1.0.0.nupkg'
+	foreach ($package in @($corePackage, $signalPackage, $jsonPackage)) {
+		if (-not (Test-Path -LiteralPath $package)) {
+			throw "Expected packed package is missing: $package"
+		}
+	}
+
+	Assert-PackageMetadata $corePackage 'TensorSpace.Core' @()
+	Assert-PackageMetadata $signalPackage 'TensorSpace.SignalProcessing' @('TensorSpace.Core', 'MathNet.Numerics')
+	Assert-PackageMetadata $jsonPackage 'TensorSpace.Serialization.Json' @('TensorSpace.SignalProcessing')
+
+	$globalPackagesOutput = & dotnet nuget locals global-packages --list
+	if ($LASTEXITCODE -ne 0) {
+		throw 'Unable to locate the NuGet global package cache.'
+	}
+	$globalPackagesRoot = ($globalPackagesOutput -split ': ', 2)[1].Trim()
+	$mathNetPackage = Join-Path (Join-Path (Join-Path $globalPackagesRoot 'mathnet.numerics') '5.0.0') 'mathnet.numerics.5.0.0.nupkg'
+	if (-not (Test-Path -LiteralPath $mathNetPackage)) {
+		Invoke-Dotnet @('restore', $signalProject)
+	}
+	if (-not (Test-Path -LiteralPath $mathNetPackage)) {
+		throw "MathNet.Numerics 5.0.0 was not restored to the global package cache: $mathNetPackage"
+	}
+	Copy-Item -LiteralPath $mathNetPackage -Destination $packageFeed
+
+	$consumerProject = @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+	<OutputType>Exe</OutputType>
+	<TargetFramework>net10.0</TargetFramework>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<Nullable>enable</Nullable>
+	<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+	<PackageReference Include="TensorSpace.Core" Version="1.0.0" />
+	<PackageReference Include="TensorSpace.SignalProcessing" Version="1.0.0" />
+	<PackageReference Include="TensorSpace.Serialization.Json" Version="1.0.0" />
+  </ItemGroup>
+</Project>
+'@
+	Set-Content -LiteralPath (Join-Path $consumerRoot 'ExternalConsumer.csproj') -Value $consumerProject -Encoding utf8
+
+	$consumerProgram = @'
+using TensorSpace.Core.Data;
+using TensorSpace.Core.Diagnostics;
+using TensorSpace.Core.Execution;
+using TensorSpace.Serialization.Json;
+using TensorSpace.SignalProcessing.Harmonic;
+using TensorSpace.SignalProcessing.Smoothing;
+using TensorSpace.SignalProcessing.Spectral;
+using TensorSpace.SignalProcessing.Windows;
+
+const int count = 64;
+const double frequency = 0.125;
+double[] values = Enumerable.Range(0, count)
+	.Select(index => 1.25 + (0.01 * index) + (2.0 * Math.Cos((2 * Math.PI * frequency * index) + 0.2)))
+	.ToArray();
+SampledSeries input = new(values, TimeAxis.CreateUniform(count, 0.5, "seconds"), "V");
+NumericContext context = new();
+SmoothingResult identity = Require(new IdentitySmoother().Smooth(input, context));
+if (identity.SmoothedSeries.Count != count || identity.Diagnostics.OutputToInputIndexOffset != 0)
+{
+	throw new InvalidOperationException("Identity result contract mismatch.");
+}
+
+foreach (int windowSize in new[] { 2, 3, 5 })
+{
+	SmoothingResult smoothed = Require(new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(windowSize)).Smooth(input, context));
+	int expectedCount = count - windowSize + 1;
+	if (smoothed.SmoothedSeries.Count != expectedCount
+		|| smoothed.Diagnostics.OutputToInputIndexOffset != windowSize - 1
+		|| smoothed.SmoothedSeries.Axis.SampleInterval != 0.5
+		|| smoothed.SmoothedSeries.Axis.SampleIntervalUnit != "seconds")
+	{
+		throw new InvalidOperationException($"SMA-{windowSize} shape or mapping mismatch.");
+	}
+
+	SpectrumResult spectrum = Require(new SpectralEstimator().Estimate(
+		smoothed.SmoothedSeries,
+		WindowFunction.Create(expectedCount, WindowType.Rectangular),
+		context));
+	if (spectrum.SampleCount != expectedCount)
+	{
+		throw new InvalidOperationException("FFT did not consume the transformed record length.");
+	}
+
+	HarmonicFitResult fit = Require(new HarmonicRegressor().Fit(
+		smoothed.SmoothedSeries,
+		new HarmonicFitOptions([frequency], includeLinearTrend: true),
+		context));
+	HarmonicModelSnapshot snapshot = fit.ToModelSnapshot();
+	NumericResult<string> json = HarmonicModelJson.Serialize(snapshot);
+	string serialized = Require(json);
+	HarmonicModelSnapshot restored = Require(HarmonicModelJson.Deserialize(serialized));
+	double localIndex = restored.Parameters.CenterSampleIndex;
+	double before = Require(new HarmonicModelEvaluator().Evaluate(snapshot, localIndex, context));
+	double after = Require(new HarmonicModelEvaluator().Evaluate(restored, localIndex, context));
+	if (before != after || restored.Parameters.TrainingSampleCount != expectedCount)
+	{
+		throw new InvalidOperationException("Model evaluation changed after JSON restoration.");
+	}
+
+	double originalIndex = localIndex + smoothed.Diagnostics.OutputToInputIndexOffset;
+	double mappedLocalIndex = originalIndex - smoothed.Diagnostics.OutputToInputIndexOffset;
+	if (mappedLocalIndex != localIndex)
+	{
+		throw new InvalidOperationException("Original/local coordinate mapping failed.");
+	}
+	Console.WriteLine($"SMA-{windowSize}: outputs={expectedCount}; FFT bins={spectrum.Bins.Length}; model center local={localIndex:R}; mapped original={originalIndex:R}; JSON restore evaluation={after:R}");
+}
+
+NumericResult<SmoothingResult> invalid = new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(count + 1))
+	.Smooth(input, context);
+if (invalid.IsSuccess || invalid.ErrorCode != SmoothingErrorCodes.WindowExceedsInput)
+{
+	throw new InvalidOperationException("Expected the stable window-exceeds-input failure.");
+}
+Console.WriteLine($"Expected numerical failure preserved: {invalid.ErrorCode}");
+Console.WriteLine("External package consumer passed using package references only.");
+
+static T Require<T>(NumericResult<T> result)
+{
+	if (!result.IsSuccess)
+	{
+		throw new InvalidOperationException($"{result.ErrorCode}: {result.ErrorMessage}");
+	}
+	return result.Value;
+}
+'@
+	Set-Content -LiteralPath (Join-Path $consumerRoot 'Program.cs') -Value $consumerProgram -Encoding utf8
+
+	Invoke-Dotnet @('restore', (Join-Path $consumerRoot 'ExternalConsumer.csproj'), '--packages', $packageCache, '--source', $packageFeed)
+	foreach ($packageId in @('tensorspace.core', 'tensorspace.signalprocessing', 'tensorspace.serialization.json', 'mathnet.numerics')) {
+		if (-not (Test-Path -LiteralPath (Join-Path $packageCache $packageId))) {
+			throw "Isolated package cache is missing consumed package $packageId."
+		}
+	}
+	Invoke-Dotnet @('build', (Join-Path $consumerRoot 'ExternalConsumer.csproj'), '-c', 'Release', '--no-restore')
+	Invoke-Dotnet @('run', '--project', (Join-Path $consumerRoot 'ExternalConsumer.csproj'), '-c', 'Release', '--no-build')
+	Write-Output "External consumer completed. Isolated package cache: $packageCache"
+}
+finally {
+	if (-not $KeepArtifacts -and (Test-Path -LiteralPath $temporaryRoot)) {
+		$resolvedTemporaryRoot = (Resolve-Path -LiteralPath $temporaryRoot).Path
+		$resolvedTempBase = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
+		if (-not $resolvedTemporaryRoot.StartsWith($resolvedTempBase, [System.StringComparison]::OrdinalIgnoreCase)) {
+			throw "Refusing to remove a path outside the system temporary directory: $resolvedTemporaryRoot"
+		}
+		Remove-Item -LiteralPath $resolvedTemporaryRoot -Recurse -Force
+	}
+}

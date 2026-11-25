@@ -1,6 +1,6 @@
 # T4 Signal Smoothing — Architecture
 
-**Status:** T4.0 passed independent architecture review. T4.1 commits `b02425277c0c19f272bc2093b59bb6239d204473` and `70aa4d297abcb7977577f3d1962d1f6348df35a7` passed independent implementation review. T4.2 commit `6f816be0af597a5791940944530fed6dc37590dd` passed independent numerical and implementation review and is approved for T4.3. T4.3 integration tests and the consumer example are implemented; full Release, package, and Windows/Linux CI validation are the remaining gates.
+**Status:** T4.0–T4.2 passed independent architecture, implementation, and numerical review. T4.3 implementation and closure passed independent scientific/documentation review. Its hosted Windows/Linux run remains unverified and is deferred to the exact-commit T4.4 release CI gate; no retroactive pass is claimed. T4.4 is explicitly authorized. Final hardening does not change public numerical behavior, assembly boundaries, production dependencies, or the T3 schema. Local validation and outstanding review items are recorded in the T4.4 plan and migration log.
 
 ## Independent architecture review decisions
 
@@ -80,12 +80,19 @@ The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; exist
 - Causality is checked by bitwise comparison of all shared complete outputs/residuals for a prefix, a longer record, and a record with changed future samples. This is a property of successful results; existing all-or-nothing validation, numerical failure, cancellation, and estimated resource-budget behavior may prevent publication.
 - Version-1 SMA budgets and the exact accumulator are unchanged. Work units describe versioned logical algorithm operations, not equivalent scalar operations. Up to 136 64-bit limb visits can occur in an accumulator/conversion operation; T4.4 should review conservatism and compatibility before any separately versioned estimate change.
 
+## T4.4 final hardening decisions
+
+- Added direct binary64 bit-pattern fixtures derived from dyadic/rational arithmetic, independent of the BigInteger test oracle, while retaining the existing oracle and randomized tests. The production 34-limb accumulator and correctly rounded converter remain unchanged.
+- Added coherent public-API FFT comparisons using equal-length endpoint-aligned original records, plus direct original-versus-smoothed harmonic fits transformed to a common original-coordinate phase reference. Residual harmonic amplitude and phase are checked against `1-H(f)`; phase is omitted at null/zero amplitude.
+- Retained work estimate version 1 and SMA additional-memory estimate version 1. The benchmark reports total per-call managed allocation separately from the estimate. Identity v1 allocation overhead falls below observed total allocated bytes by a small fixed amount on the recorded host; a possible v2 estimate is documented for independent approval. No resource-budget behavior is changed in this milestone pending that review.
+- Added a standalone benchmark console and a package-only external consumer script. CI now runs the scientific example and clean package consumer on its Windows/Linux matrix. No package/dependency or public API change is introduced.
+
 ## Milestones and gate
 
 - T4.0: architecture and numerical design — approved.
 - T4.1: reviewed common contracts and identity — implemented and independently approved.
 - T4.2: configurable trailing SMA and exact accumulator — independently reviewed and approved for T4.3.
-- T4.3: FFT/harmonic integration, persistence, residual and coordinate validation, prefix invariance, and reproducible scientific consumer example — implemented; full Release/package/cross-platform CI gate pending.
-- T4.4: API/package hardening and release gate.
+- T4.3: FFT/harmonic integration, persistence, residual and coordinate validation, prefix invariance, and reproducible scientific consumer example — independently reviewed; local gates passed. Historical hosted CI is unknown and deferred to the T4.4 final gate.
+- T4.4: independent numerical fixtures, FFT/harmonic/residual integration assertions, reproducible benchmark, resource review, package consumer, documentation, and final cross-platform release gate — authorized and in progress. Stop after the exact-commit Windows/Linux gate and request independent numerical, architectural, and release review.
 
-Stop after T4.3 validation and request independent scientific and implementation review. Do not begin T4.4 until explicitly authorized.
+No T4.5/T5 work, new smoothing algorithms, or Aetherion behavior is included.

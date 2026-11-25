@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>TensorSpace.Smoothing.Benchmarks</AssemblyName>
+    <RootNamespace>TensorSpace.Smoothing.Benchmarks</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TensorSpace.Core\TensorSpace.Core.csproj" />
+    <ProjectReference Include="..\..\src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj" />
+  </ItemGroup>
+
+</Project>

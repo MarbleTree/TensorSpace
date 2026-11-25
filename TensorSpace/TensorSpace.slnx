@@ -12,5 +12,6 @@
   <Folder Name="/samples/">
     <Project Path="samples/TensorSpace.Serialization.Json.Consumer/TensorSpace.Serialization.Json.Consumer.csproj" />
     <Project Path="samples/TensorSpace.Scientific.Smoothing.Consumer/TensorSpace.Scientific.Smoothing.Consumer.csproj" />
+    <Project Path="samples/TensorSpace.Smoothing.Benchmarks/TensorSpace.Smoothing.Benchmarks.csproj" />
   </Folder>
 </Solution>

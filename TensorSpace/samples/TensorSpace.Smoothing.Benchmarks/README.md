@@ -1,0 +1,28 @@
+# Trailing-SMA benchmark harness
+
+This standalone Release console benchmark uses the existing public identity and trailing-SMA APIs. It compares exact SMA with a simple floating-point rolling-sum baseline for performance context only; the baseline is approximate and is not treated as numerically equivalent. No benchmark or production package dependency is added.
+
+The deterministic matrix is:
+
+| Input count | Windows |
+|---:|---|
+| 1,000 | 2, 3, 5 |
+| 10,000 | 2, 5, 20, 100 |
+| 100,000 | 2, 5, 100, 1,000 |
+| 1,000,000 | 2, 5, 100, 1,000 |
+
+Each input count runs an ordinary integer-valued signal and a mixed-scale finite signal. Identity is measured once per count and signal. Every exact-SMA ordinary-signal result is checked against an independent `long` integer-window sum at first, middle, and last output indices; these bounded integer sums are exactly representable in binary64 before correctly rounded division. Mixed-scale outputs and residuals are checked for finiteness. All paths check shape and report correctness status. Resource budgets are explicitly set to `int.MaxValue` work units, 128 MiB estimated additional memory, and five minutes per operation.
+
+The harness performs 3 warm-ups and 7 measured iterations. It reports the median elapsed milliseconds, output throughput, and median bytes allocated on the current thread. Garbage collection is requested between measured iterations but excluded from the operation timing/allocation scope. The measurement includes public API validation, diagnostics, output allocation, and immutable `SampledSeries` copies; it excludes input generation/storage and process-wide/GC overhead. It reports OS, architecture, processor count, available CPU identifier, runtime, and Release configuration. The explicit work/memory budget columns apply to identity and exact SMA; the floating baseline has no budget mechanism and reports `n/a`. Run `dotnet --version` separately to record the SDK version.
+
+Run the complete matrix from the repository root:
+
+```powershell
+dotnet run --project TensorSpace\samples\TensorSpace.Smoothing.Benchmarks\TensorSpace.Smoothing.Benchmarks.csproj -c Release
+```
+
+```bash
+dotnet run --project TensorSpace/samples/TensorSpace.Smoothing.Benchmarks/TensorSpace.Smoothing.Benchmarks.csproj -c Release
+```
+
+There are no arbitrary performance pass/fail thresholds. Compare results only with matching measurement scope and environment; the T4.2 figures in `docs/T4-NUMERICAL-SPEC.md` used sinusoid mixtures and are historical machine-specific measurements.

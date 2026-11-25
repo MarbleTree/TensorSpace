@@ -1,6 +1,6 @@
 # ADR-T4-002: Define trailing smoothing causality and endpoint behavior
 
-- **Status:** Accepted for T4.1 through T4.3
+- **Status:** Accepted for T4.1 through T4.4; no causality or endpoint contract change
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 

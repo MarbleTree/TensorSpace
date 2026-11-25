@@ -15,3 +15,5 @@ dotnet run --project TensorSpace\samples\TensorSpace.Scientific.Smoothing.Consum
 ```
 
 The example uses only deterministic in-process data and existing TensorSpace packages. No external files, network access, package additions, or market data are required.
+
+T4.4 regression coverage includes direct coherent FFT attenuation fixtures for SMA-2/SMA-3 and a spectral null, original-versus-smoothed harmonic comparisons in a shared original-coordinate phase reference, and endpoint-residual harmonic amplitude/phase checks against `1-H(f)`. Those measured fixtures and their fixture-specific tolerances are documented in [`../../docs/T4-NUMERICAL-SPEC.md`](../../docs/T4-NUMERICAL-SPEC.md). The reproducible performance harness is in [`../TensorSpace.Smoothing.Benchmarks`](../TensorSpace.Smoothing.Benchmarks/README.md); the external package-only consumer script is `../../scripts/validate-external-consumer.ps1`. On Windows run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File TensorSpace\scripts\validate-external-consumer.ps1` from the repository root; on Linux run `pwsh -NoProfile -File TensorSpace/scripts/validate-external-consumer.ps1`.

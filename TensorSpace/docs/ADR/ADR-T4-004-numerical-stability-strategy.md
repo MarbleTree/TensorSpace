@@ -1,6 +1,6 @@
 # ADR-T4-004: Require a reviewed stable numerical strategy for trailing SMA
 
-- **Status:** Implemented for T4.2; independently approved for T4.3 validation
+- **Status:** Implemented for T4.2 and retained through T4.4 hardening; final independent review requested
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 
@@ -21,6 +21,7 @@ The T4.2 implementation uses 34 64-bit sign/magnitude limbs (2,176 magnitude bit
 - SMA `MaxIterations` work units are versioned logical algorithm-operation units, not equivalent scalar arithmetic operations or an instruction count. One update/conversion visit can require up to four 34-limb passes (136 64-bit limb visits), including carry/borrow propagation and integer division/rounding; the version-1 formula is unchanged. T4.4 should review whether that estimate is conservative enough and version any approved change. Additional-memory estimates include temporary buffers and immutable output copies but are not hard process/runtime limits.
 - Residuals can still be mathematically unrepresentable as binary64 and must return `smoothing.numerical_failure`.
 - Correctly rounded means are implemented and agree with the independent reference tests; exhaustive correctness is not claimed, and independent review remains a release gate.
+- T4.4 adds hard-coded binary64 fixtures derived independently of the BigInteger oracle and retains all oracle/randomized checks. No accumulator, converter, public API, or resource-budget formula was changed. The benchmark found SMA v1 estimated memory above measured total per-call allocation by 696 bytes on the recorded host; Identity v1 is 656 bytes below measured total per-call allocation. Allocation totals are not peak-live-memory estimates. A possible Identity estimate v2 (`16*N+2048`) is documented as a proposal only; compatibility/failure-boundary changes require explicit independent approval before implementation.
 
 ## Alternatives
 
