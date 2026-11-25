@@ -403,28 +403,29 @@ public class HarmonicRegressorTests
     }
 
     [Fact]
-    public async Task Fit_ObservesCancellationDuringSampleProcessing()
+    public void Fit_ObservesCancellationDuringSampleProcessingDeterministically()
     {
-        const int sampleCount = 1_000_000;
+        const int sampleCount = 64;
         SampledSeries input = SeriesFactory.CreateUniformSeries(new double[sampleCount]);
         using CancellationTokenSource cancellation = new();
-        using ManualResetEventSlim fitStarted = new();
-        NumericContext context = new(
-            budget: new NumericBudget(100_000_000, 256, TimeSpan.FromMinutes(2)),
-            cancellationToken: cancellation.Token);
-        Task<NumericResult<HarmonicFitResult>> fitTask = Task.Run(() =>
+        int designMatrixChecks = 0;
+        HarmonicRegressor regressor = new(phase =>
         {
-            fitStarted.Set();
-            return _regressor.Fit(input, new HarmonicFitOptions([]), context);
-        });
+            if (phase == "design-matrix construction" && ++designMatrixChecks == 5)
+            {
+                cancellation.Cancel();
+            }
 
-        fitStarted.Wait();
-        await Task.Delay(TimeSpan.FromMilliseconds(5));
-        cancellation.Cancel();
-        NumericResult<HarmonicFitResult> result = await fitTask;
+            return TimeSpan.Zero;
+        });
+        NumericContext context = new(
+            budget: new NumericBudget(1_000_000, 16, TimeSpan.FromSeconds(10)),
+            cancellationToken: cancellation.Token);
+        NumericResult<HarmonicFitResult> result = regressor.Fit(input, new HarmonicFitOptions([]), context);
 
         AssertFailure(result, HarmonicFitErrorCodes.CancellationRequested);
-        Assert.DoesNotContain("fit preflight", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("design-matrix construction", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(5, designMatrixChecks);
     }
 
     [Theory]
