@@ -10,7 +10,6 @@ public sealed class IdentitySmoother : ISignalSmoother
 {
     private const int EstimateVersion = 1;
     private const long EstimatedOutputOverheadBytes = 256;
-    private const string AlignmentConvention = "input-sample";
 
     private static readonly AlgorithmDescriptor Descriptor = new(
         "tensorspace.signal.identity",
@@ -125,7 +124,7 @@ public sealed class IdentitySmoother : ISignalSmoother
             lastValidInputIndex: sampleCount - 1,
             warmupSampleCount: 0,
             outputToInputIndexOffset: 0,
-            endpointAlignmentConvention: AlignmentConvention,
+            endpointAlignmentConvention: SmoothingAlignmentConventions.InputSample,
             isCausal: true,
             theoreticalGroupDelaySamples: 0,
             sampleInterval,

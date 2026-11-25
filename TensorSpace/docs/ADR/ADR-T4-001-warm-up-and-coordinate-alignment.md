@@ -1,6 +1,6 @@
 # ADR-T4-001: Represent smoothing warm-up and coordinate alignment explicitly
 
-- **Status:** Accepted for T4.1
+- **Status:** Accepted for T4.1 and T4.2
 - **Date:** 2026-11-24
 - **Decision owner:** TensorSpace architecture review
 

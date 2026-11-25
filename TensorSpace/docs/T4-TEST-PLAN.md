@@ -1,6 +1,6 @@
 # T4 Smoothing — Test Plan
 
-**Status:** T4.0 approved. T4.1 identity tests are implemented (17 focused tests pass locally); full Release validation passed on Windows and Linux in GitHub Actions. Independent T4.1 implementation review remains.
+**Status:** T4.0 approved; T4.1 implementation/validation independently approved. T4.2 focused smoothing tests passed 67/67 and the complete local Release suite passed 340/340, including independent bitwise oracle checks and 100,000-sample rolling tests. Windows/Linux CI and independent T4.2 numerical/implementation review remain.
 
 ## Contract and identity
 
@@ -30,9 +30,9 @@ Cover ±maximum finite, adjacent extreme values, `Math.BitIncrement`/decrement a
 
 Long-series drift test uses several long deterministic signals and windows, compares start/middle/end and distributed windows with independent references, records max ULP error, and enforces the chosen numerical contract. Do not claim or infer numerical accuracy before actual results.
 
-For signed zero, require identity and future SMA window 1 to preserve exact input bits; require identity residuals to be positive zero. For future SMA windows >1, exact-zero sums produce positive zero and negative nonzero means rounded to zero produce negative zero. The independent oracle must separately test these cases.
+For signed zero, require identity and SMA window 1 to preserve exact input bits; require identity residuals to be positive zero. For SMA windows >1, exact-zero sums produce positive zero and negative nonzero means rounded to zero produce negative zero. The independent oracle tests these cases separately.
 
-T4.2 must independently verify the signed 2,130-bit capacity bound and all intermediate rolling-update invariants for the proposed 34-limb (2,176-bit) accumulator. BigInteger may be used for a prototype or independent oracle. Establish production correct rounding independently and benchmark representative input lengths/window sizes before finalizing SMA estimates.
+The 2,130-bit signed bound and 34-limb (2,176-bit) capacity are derived in the numerical specification and tested, including long carry/borrow propagation and remove-before-add active counts. BigInteger is test-only. Correct rounding was compared against an independent rational oracle on 3,000 deterministic mean cases plus randomized full SMA outputs and boundary fixtures. The 15 requested N/window combinations were benchmarked on the recorded Windows hardware with 3 warm-ups and 7 measured repetitions; performance overhead and allocation results are documented. Independent numerical review remains required.
 
 ## Execution limits and atomicity
 
@@ -50,4 +50,4 @@ T4.2 must independently verify the signed 2,130-bit capacity bound and all inter
 
 ## Stage gates
 
-T4.0 architecture review is complete and T4.1 full Release validation passed locally and in cross-platform CI; exact CI evidence is in the migration log. Independent T4.1 implementation review remains the stop gate. T4.2 numerical oracle and stability criteria are mandatory before SMA release; T4.3 adds scientific integrations; T4.4 adds clean consumer and cross-platform gates. No T4.2 production code is present.
+T4.0 architecture review and T4.1 independent implementation review are complete. T4.2 implementation exists locally; full Release CI against its exact implementation commit and independent numerical/implementation review are required before stopping. No T4.3 FFT/harmonic integration, further algorithm, or T4.4 release work is authorized in this milestone.

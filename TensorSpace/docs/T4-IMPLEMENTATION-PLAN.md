@@ -1,6 +1,6 @@
 # T4 Smoothing — Implementation Plan
 
-**Status:** T4.0 passed independent architecture review. T4.1 contracts and identity are implemented and full Release validation passed on Windows and Linux; independent implementation review remains. T4.2 is not authorized.
+**Status:** T4.0 passed independent architecture review. T4.1 implementation and validation commits passed independent review and authorized T4.2. T4.2 exact SMA implementation and Windows benchmark are complete locally; full Release CI and independent numerical/implementation review remain. T4.3 is not authorized.
 
 ## T4.0 — Architecture and numerical design (current)
 
@@ -13,11 +13,11 @@
 
 ## T4.1 — Common contracts and identity (implemented; cross-platform validation passed)
 
-Implemented approved `ISignalSmoother`, `IdentitySmoother`, immutable `SmoothingResult`/`SmoothingDiagnostics`, and `SmoothingErrorCodes` in `TensorSpace.SignalProcessing.Smoothing`. Identity shares the immutable input, returns positive-zero residuals, offset 0, and preserves finite input bits/axis/value units. Its identity-specific estimates are version 1: work `4*N`, additional memory `16*N+256` bytes. Focused tests cover exact-bit identity, metadata/ownership, invalid inputs, budgets, cancellation, and time checks. SMA remains out of scope.
+Implemented approved `ISignalSmoother`, `IdentitySmoother`, immutable `SmoothingResult`/`SmoothingDiagnostics`, and `SmoothingErrorCodes` in `TensorSpace.SignalProcessing.Smoothing`. Identity shares the immutable input, returns positive-zero residuals, offset 0, and preserves finite input bits/axis/value units. Its identity-specific estimates are version 1: work `4*N`, additional memory `16*N+256` bytes. The implementation and validation commits passed independent implementation review; T4.2 is authorized.
 
 ## T4.2 — Trailing Simple Moving Average
 
-Implement immutable positive-window `SimpleMovingAverageOptions` and configurable trailing SMA; no separate SMA-2/3/5 algorithms. Validate finite uniform input, exact output count/alignment, and all-or-nothing residual/result. Prototype the accepted numerical method first. For the proposed exact fixed-limb rolling accumulator, derive capacity from binary64 representation and maximum supported count; prove no accumulator overflow, implement ties-to-even rational mean rounding (including subnormals), and test against an independent oracle. Do not ship until numerical review accepts measured results and worst-case errors. Finalize versioned operation estimates and cancellation/time checkpoints before output allocations.
+Implemented immutable positive-window `SimpleMovingAverageOptions` and one configurable trailing-SMA algorithm, descriptor version `1.0.0`, options/output schema `1.0`, and alignment identifier `trailing-window-endpoint`. No separate SMA-2/3/5 algorithms are added. The private 34-limb accumulator and integer-rational ties-to-even converter use no production BigInteger dependency. Capacity and update-order proofs, independent oracle tests, versioned resource formulas, and Windows benchmarks are recorded in the T4 numerical spec. Correct-rounding tests pass bitwise; independent numerical/implementation review remains mandatory. Full Release CI is the remaining implementation validation before stopping.
 
 ## T4.3 — Integration and scientific validation
 
@@ -29,11 +29,11 @@ Review API/error/version compatibility, immutable ownership, extreme values, res
 
 ## Accepted identifiers, errors, and identity execution estimates
 
-Stable IDs proposed in `T4-SMOOTHING-CONTRACTS.md`; `AlgorithmDescriptor.Version` begins `1.0`, options/output schema `1.0`, capability `Transform`. New errors use the `smoothing.*` namespace: invalid axis, nonfinite input, window exceeds input, cancellation, budget exceeded, time exceeded, numerical failure. Window <=0 is rejected by immutable options construction.
+Stable IDs and versions are accepted in `T4-SMOOTHING-CONTRACTS.md`: identity and SMA descriptors are version `1.0.0`, options/output schema `1.0`, capability `Transform`. Errors use the stable `smoothing.*` codes; nonpositive windows throw during immutable option construction.
 
-Identity work estimate version 1 is `4*N` sample visits (input validation, residual zero-fill, immutable-array copy, and `SampledSeries` finite-value validation), with saturating wide arithmetic. The exact superaccumulator target for SMA performs a fixed number of limb operations per add/remove; `MaxIterations` remains a coarse operation work bound, not a CPU instruction cap. T4.2 must derive its actual estimate before release.
+Identity work estimate version 1 is `4*N` sample visits (input validation, residual zero-fill, immutable-array copy, and `SampledSeries` finite-value validation), with saturating wide arithmetic. SMA work estimate version 1 is `8*N` for window size 1; for larger windows it is `N+U+8*O`, where `O=N-w+1` and `U=w+2*(O-1)`. It accounts for validation, accumulator value updates, mean conversions, residual/output writes, and immutable-series copies/validation. Each update or conversion visit can inspect up to four fixed 34-limb passes (136 limb visits); `MaxIterations` is a coarse deterministic visit bound, not a CPU-instruction cap.
 
-Identity additional-memory estimate version 1 is `16*N + 256` bytes (temporary residual and immutable residual storage plus fixed result/diagnostic overhead). SMA's estimate remains `4*outputCount*sizeof(double) + fixed overhead + bounded accumulator scratch` as a planning hypothesis; T4.2 must measure/account for actual `SampledSeries` ownership and finalize/version the estimate. Both exclude input and runtime/GC allocations and are not process-wide caps. Estimates use saturating wide arithmetic and equality is accepted.
+Identity additional-memory estimate version 1 is `16*N + 256` bytes (temporary residual and immutable residual storage plus fixed result/diagnostic overhead). SMA additional-memory estimate version 1 is `32*O+2048` bytes, including two temporary buffers, two immutable output copies, accumulator/conversion scratch, and fixed result/axis overhead. Both exclude input and runtime/GC overhead and are not process-wide caps. Estimates use saturating wide arithmetic and equality is accepted.
 
 Cancellation/time checks are planned at initial validation, each sample-validation/update/output/residual loop iteration, between phases, before result/series construction, and immediately before success. Synchronous allocation or CLR operations are not preemptible. A failure at any checkpoint returns no `SmoothingResult`.
 
@@ -42,10 +42,10 @@ Cancellation/time checks are planned at initial validation, each sample-validati
 - Endpoint labeling and endpoint-aligned residuals are accepted; the mapping and valid range remain in SignalProcessing diagnostics, with Core `TimeAxis` unchanged.
 - All T4 transforms require finite values on uniform axes, independent of permissive series/context policies.
 - Stable IDs/errors and identity metadata are accepted. Identity estimates are version-1 `4*N` work units and `16*N+256` additional bytes.
-- The T4.2 exact superaccumulator/rounding prototype is accepted as a direction, subject to independently verified capacity/update invariants, correct rounding, representative benchmarks, and final SMA budget estimates.
+- The T4.2 exact 34-limb superaccumulator and integer-rational ties-to-even converter are implemented. The capacity/update proof, independent oracle evidence, representative Windows benchmarks, and version-1 SMA budgets are recorded in the numerical specification; independent numerical and implementation review remain required.
 - T4.3 phase tests must compare the full complex response, include positive/negative lobes, and omit assertions at nulls.
-- T4.1 cross-platform CI passed; independent implementation review is still required. T4.2 remains blocked until that review explicitly authorizes it.
+- T4.1 independent review approved the implementation/validation commits and authorized T4.2. T4.2 awaits full Release CI and independent numerical/implementation review; T4.3 remains unauthorized.
 
 ## Compatibility and stop condition
 
-All additions are additive inside the existing SignalProcessing assembly. No Core type, current transformation, FFT, harmonic fit/model, serialization format, assembly reference, or package boundary changes. If alignment needs an origin field on `TimeAxis`, that is a separate breaking Core proposal and blocks T4 rather than being added silently. Stop after T4.1 and await independent implementation review; do not start T4.2 until explicitly authorized.
+All additions are additive inside the existing SignalProcessing assembly. No Core type, current transformation, FFT, harmonic fit/model, serialization format, assembly reference, or package boundary changes. If alignment needs an origin field on `TimeAxis`, that is a separate breaking Core proposal and blocks T4 rather than being added silently. Stop after T4.2 cross-platform validation and request independent numerical/implementation review; do not start T4.3 or FFT/harmonic integration until authorized.

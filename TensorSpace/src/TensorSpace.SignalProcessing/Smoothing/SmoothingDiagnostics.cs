@@ -60,6 +60,35 @@ public sealed class SmoothingDiagnostics
             throw new ArgumentException("Endpoint alignment convention is required.", nameof(endpointAlignmentConvention));
         }
 
+        string normalizedAlignment = endpointAlignmentConvention.Trim();
+        if (string.Equals(algorithmDescriptor.Id, "tensorspace.signal.identity", StringComparison.Ordinal))
+        {
+            if (windowSize != 1
+                || warmupSampleCount != 0
+                || !string.Equals(normalizedAlignment, SmoothingAlignmentConventions.InputSample, StringComparison.Ordinal)
+                || !isCausal
+                || theoreticalGroupDelaySamples != 0)
+            {
+                throw new ArgumentException("Identity diagnostics must use input-sample alignment, zero warm-up, causality, and zero delay.");
+            }
+        }
+        else if (string.Equals(
+                     algorithmDescriptor.Id,
+                     "tensorspace.signal.smoothing.simple-moving-average.trailing",
+                     StringComparison.Ordinal))
+        {
+            if (!string.Equals(normalizedAlignment, SmoothingAlignmentConventions.TrailingWindowEndpoint, StringComparison.Ordinal)
+                || !isCausal
+                || theoreticalGroupDelaySamples != warmupSampleCount / 2d)
+            {
+                throw new ArgumentException("Trailing SMA diagnostics must use causal trailing-endpoint alignment and its theoretical group delay.");
+            }
+        }
+        else
+        {
+            throw new ArgumentException("Smoothing diagnostics currently support only TensorSpace identity and complete trailing-window algorithms.", nameof(algorithmDescriptor));
+        }
+
         if (theoreticalGroupDelaySamples.HasValue
             && (!double.IsFinite(theoreticalGroupDelaySamples.Value) || theoreticalGroupDelaySamples.Value < 0))
         {
@@ -99,7 +128,7 @@ public sealed class SmoothingDiagnostics
         LastValidInputIndex = lastValidInputIndex;
         WarmupSampleCount = warmupSampleCount;
         OutputToInputIndexOffset = outputToInputIndexOffset;
-        EndpointAlignmentConvention = endpointAlignmentConvention.Trim();
+        EndpointAlignmentConvention = normalizedAlignment;
         IsCausal = isCausal;
         TheoreticalGroupDelaySamples = theoreticalGroupDelaySamples;
         SampleInterval = sampleInterval;
