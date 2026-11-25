@@ -1,6 +1,6 @@
 # T4 Smoothing Contracts
 
-**Status:** T4.0 approved; T4.1 independently approved. T4.2 options and trailing SMA are implemented; release CI and independent numerical/implementation review remain.
+**Status:** T4.0 approved; T4.1 independently approved. T4.2 options and trailing SMA are implemented; Windows/Linux Release CI passed in run 29. Independent numerical/implementation review remains.
 
 ## Public surface
 

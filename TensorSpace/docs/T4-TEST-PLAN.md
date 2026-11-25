@@ -1,6 +1,6 @@
 # T4 Smoothing — Test Plan
 
-**Status:** T4.0 approved; T4.1 implementation/validation independently approved. T4.2 focused smoothing tests passed 67/67 and the complete local Release suite passed 340/340, including independent bitwise oracle checks and 100,000-sample rolling tests. Windows/Linux CI and independent T4.2 numerical/implementation review remain.
+**Status:** T4.0 approved; T4.1 implementation/validation independently approved. T4.2 focused smoothing tests passed 67/67 and the complete Release suite passed 340/340 locally and on Windows/Linux CI run 29, including independent bitwise oracle checks and 100,000-sample rolling tests. Independent T4.2 numerical/implementation review remains.
 
 ## Contract and identity
 
@@ -50,4 +50,4 @@ The 2,130-bit signed bound and 34-limb (2,176-bit) capacity are derived in the n
 
 ## Stage gates
 
-T4.0 architecture review and T4.1 independent implementation review are complete. T4.2 implementation exists locally; full Release CI against its exact implementation commit and independent numerical/implementation review are required before stopping. No T4.3 FFT/harmonic integration, further algorithm, or T4.4 release work is authorized in this milestone.
+T4.0 architecture review and T4.1 independent implementation review are complete. T4.2 implementation commit `6f816be0af597a5791940944530fed6dc37590dd` passed full Windows/Linux Release CI run 29. Independent numerical/implementation review is required before stopping. No T4.3 FFT/harmonic integration, further algorithm, or T4.4 release work is authorized in this milestone.

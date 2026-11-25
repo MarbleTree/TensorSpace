@@ -1,6 +1,6 @@
 # T4 Smoothing — Implementation Plan
 
-**Status:** T4.0 passed independent architecture review. T4.1 implementation and validation commits passed independent review and authorized T4.2. T4.2 exact SMA implementation and Windows benchmark are complete locally; full Release CI and independent numerical/implementation review remain. T4.3 is not authorized.
+**Status:** T4.0 passed independent architecture review. T4.1 implementation and validation commits passed independent review and authorized T4.2. T4.2 implementation and Windows benchmarks are complete; Windows/Linux Release CI run 29 passed. Independent numerical/implementation review remains; T4.3 is not authorized.
 
 ## T4.0 — Architecture and numerical design (current)
 
@@ -17,7 +17,7 @@ Implemented approved `ISignalSmoother`, `IdentitySmoother`, immutable `Smoothing
 
 ## T4.2 — Trailing Simple Moving Average
 
-Implemented immutable positive-window `SimpleMovingAverageOptions` and one configurable trailing-SMA algorithm, descriptor version `1.0.0`, options/output schema `1.0`, and alignment identifier `trailing-window-endpoint`. No separate SMA-2/3/5 algorithms are added. The private 34-limb accumulator and integer-rational ties-to-even converter use no production BigInteger dependency. Capacity and update-order proofs, independent oracle tests, versioned resource formulas, and Windows benchmarks are recorded in the T4 numerical spec. Correct-rounding tests pass bitwise; independent numerical/implementation review remains mandatory. Full Release CI is the remaining implementation validation before stopping.
+Implemented immutable positive-window `SimpleMovingAverageOptions` and one configurable trailing-SMA algorithm, descriptor version `1.0.0`, options/output schema `1.0`, and alignment identifier `trailing-window-endpoint`. No separate SMA-2/3/5 algorithms are added. The private 34-limb accumulator and integer-rational ties-to-even converter use no production BigInteger dependency. Capacity and update-order proofs, independent oracle tests, versioned resource formulas, and Windows benchmarks are recorded in the T4 numerical spec. Correct-rounding tests pass bitwise; Windows/Linux Release CI run 29 passed on the implementation commit. Independent numerical/implementation review remains mandatory.
 
 ## T4.3 — Integration and scientific validation
 
@@ -44,7 +44,7 @@ Cancellation/time checks are planned at initial validation, each sample-validati
 - Stable IDs/errors and identity metadata are accepted. Identity estimates are version-1 `4*N` work units and `16*N+256` additional bytes.
 - The T4.2 exact 34-limb superaccumulator and integer-rational ties-to-even converter are implemented. The capacity/update proof, independent oracle evidence, representative Windows benchmarks, and version-1 SMA budgets are recorded in the numerical specification; independent numerical and implementation review remain required.
 - T4.3 phase tests must compare the full complex response, include positive/negative lobes, and omit assertions at nulls.
-- T4.1 independent review approved the implementation/validation commits and authorized T4.2. T4.2 awaits full Release CI and independent numerical/implementation review; T4.3 remains unauthorized.
+- T4.1 independent review approved the implementation/validation commits and authorized T4.2. T4.2 passed full Windows/Linux Release CI run 29; independent numerical/implementation review remains, and T4.3 is unauthorized.
 
 ## Compatibility and stop condition
 

@@ -1,6 +1,6 @@
 # T4 Signal Smoothing — Architecture
 
-**Status:** T4.0 passed independent architecture review. T4.1 commits `b02425277c0c19f272bc2093b59bb6239d204473` and `70aa4d297abcb7977577f3d1962d1f6348df35a7` passed independent implementation review; T4.2 SMA is authorized and implemented, with release validation and independent numerical/implementation review pending.
+**Status:** T4.0 passed independent architecture review. T4.1 commits `b02425277c0c19f272bc2093b59bb6239d204473` and `70aa4d297abcb7977577f3d1962d1f6348df35a7` passed independent implementation review. T4.2 commit `6f816be0af597a5791940944530fed6dc37590dd` passed Windows/Linux Release CI run 29; independent numerical/implementation review remains.
 
 ## Independent architecture review decisions
 
@@ -76,7 +76,7 @@ The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; exist
 
 - T4.0: architecture and numerical design — approved.
 - T4.1: reviewed common contracts and identity — implemented and independently approved.
-- T4.2: configurable trailing SMA and exact accumulator — implemented; Windows/Linux Release validation and independent numerical/implementation review required.
+- T4.2: configurable trailing SMA and exact accumulator — implemented; Windows/Linux Release validation passed in run 29; independent numerical/implementation review required.
 - T4.3: FFT/harmonic integration and scientific validation.
 - T4.4: API/package hardening and release gate.
 
