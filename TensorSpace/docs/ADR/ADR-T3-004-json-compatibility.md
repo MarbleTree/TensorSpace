@@ -1,6 +1,6 @@
 # ADR-T3-004: Versioned JSON-compatible snapshots with an optional adapter
 
-- **Status:** Accepted; T3.3 adapter implementation complete, awaiting independent review
+- **Status:** Accepted; T3.3 adapter implementation and T3.4 release validation complete
 - **Date:** 2026-11-23
 - **Decision owner:** TensorSpace architecture review
 

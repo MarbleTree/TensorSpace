@@ -1,6 +1,6 @@
 # T3 Model Contracts — Implementation Plan
 
-**Status:** T3.0 architecture approved with required refinements; T3.1, T3.2, and T3.3 passed independent review. T3.4 hardening, Release package checks, and GitHub Actions run 23 passed on Windows/Linux for commit `96b007f20b11090b512bc13bddfc7e228c06b628`. Stop for independent final T3 review.
+**Status:** T3.0 architecture approved with required refinements; T3.1, T3.2, and T3.3 passed independent review. T3.4 hardening, Release package checks, and GitHub Actions run 23 passed on Windows/Linux for commit `96b007f20b11090b512bc13bddfc7e228c06b628`. T3 is accepted and is the baseline for T4.0.
 
 ## Governing decisions
 
@@ -106,7 +106,7 @@ Follow `T3-ARCHITECTURE.md`, `T3-MODEL-CONTRACTS.md`, `T3-EVALUATION-SPEC.md`, a
 
 **Exclusions**: T4 work, model selection, bounded/nonlinear frequency refinement, forecasting, domain adapters.
 
-**Acceptance**: all explicit tests and Windows/Linux gates passed; packages contain the intended metadata and dependencies; limitations and external warnings are recorded accurately. T3.4 validation is complete; independent final T3 review remains the release gate before any later milestone.
+**Acceptance**: all explicit tests and Windows/Linux gates passed; packages contain the intended metadata and dependencies; limitations and external warnings are recorded accurately. T3.4 validation is complete and T3 is accepted. No T4 work was authorized by the T3 plan.
 
 ## Cross-milestone change control
 

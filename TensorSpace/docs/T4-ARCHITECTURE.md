@@ -1,0 +1,77 @@
+# T4 Signal Smoothing — Architecture
+
+**Status:** T4.0 design proposal; awaiting independent architecture review. No T4 production implementation is authorized.
+
+## Purpose and boundary
+
+Add a general-purpose identity and trailing simple-moving-average transformation for finite, uniformly sampled `SampledSeries`. Keep implementation in `TensorSpace.SignalProcessing.Smoothing`, in the existing `TensorSpace.SignalProcessing` assembly. This is scientific signal processing, not a financial-market feature; there are no Aetherion references or application-specific dependencies.
+
+T4.0 does not change Core contracts, existing preprocessing/FFT/harmonic algorithms, their public APIs, or assembly references. It does not introduce a universal options object, algorithm registry, plugin system, pipeline framework, or assembly. EMA, WMA, centered filters, Savitzky–Golay, Gaussian filters, LOESS, wavelets, and adaptive smoothing remain deferred.
+
+## Existing infrastructure and fit
+
+- `SampledSeries` copies values into immutable storage, carries a `TimeAxis`, value unit, and distinct missing/infinity policies. Construction can permit nonfinite values, so every smoother must independently require finite observations.
+- `TimeAxis` has either strictly increasing timestamps or uniform interval/unit. A uniform axis stores no start coordinate or absolute origin. `CreateUniform(count, interval, unit)` is the available output-axis construction path.
+- `NumericContext` supplies cancellation, wall-clock/work/memory budgets, and missing/infinity policies. Smoothing rejects nonfinite values regardless of permissive context/series policies; it does not impute.
+- `NumericResult<T>` and `NumericWarning` supply explicit success/failure and warning contracts. Constructor misuse follows existing argument exception conventions; data/execution failures use stable `smoothing.*` codes.
+- `AlgorithmDescriptor` provides ID/version/capability/sampling/options/output schema metadata. `SignalPreprocessor` supplies local precedents for uniform-axis validation, preflight estimates, per-sample cancellation/time checks, finite output checks, result ownership, and all-or-nothing publication.
+- `MeanRemovalResult`/`LinearDetrendResult` and `HarmonicFitResult` show existing residual-result patterns. FFT requires uniform sampling and consumes local output sample order; harmonic fitting likewise uses sample-index coordinates. Neither Core axis nor these contracts currently represent an output's original input offset.
+
+No existing API expresses smoothing warm-up, an output-to-input index map, or an endpoint-aligned transformation residual. These belong in SignalProcessing result metadata, not a breaking change to Core.
+
+## Proposed API shape
+
+Names are proposals subject to T4.0 review. Keep types in `TensorSpace.SignalProcessing.Smoothing`:
+
+```csharp
+public interface ISignalSmoother
+{
+	AlgorithmDescriptor AlgorithmDescriptor { get; }
+	NumericResult<SmoothingResult> Smooth(SampledSeries input, NumericContext context);
+}
+
+public sealed class IdentitySmoother : ISignalSmoother { /* proposed members */ }
+public sealed class SimpleMovingAverageSmoother : ISignalSmoother { /* proposed members */ }
+public sealed record SimpleMovingAverageOptions { /* validated immutable option */ }
+public sealed class SmoothingResult { /* immutable result */ }
+public sealed class SmoothingDiagnostics { /* immutable diagnostics */ }
+public static class SmoothingErrorCodes { /* stable codes */ }
+```
+
+The sketch is not compile-ready. `SimpleMovingAverageOptions` is immutable and algorithm-specific; `WindowSize <= 0` is rejected at option construction. A `SimpleMovingAverageSmoother` owns validated options. SMA-2, SMA-3, and SMA-5 are option values, not separate algorithms. Identity has no universal options object. Both algorithms expose stable `AlgorithmDescriptor` values and return `NumericResult<SmoothingResult>`.
+
+`SmoothingResult` owns immutable `SmoothedSeries`, `ResidualSeries`, and `SmoothingDiagnostics`. Results are internally constructed only after successful full calculation. Identity may safely reuse the immutable input as its smoothed series; it still returns a zero-valued residual aligned to the output. SMA creates new series. The residual is the endpoint observation minus its corresponding smoothed output; it is not a full-length padded residual.
+
+Diagnostics identify algorithm/version, input/output counts, window size (1 for identity-equivalent SMA; identity may report 1), first/last valid input indices, output-to-input offset, endpoint alignment convention, interval/unit, and versioned estimated work/additional memory. Do not add a generic provenance/registry abstraction.
+
+## Coordinate and axis design
+
+For input length `N` and window `w`, output `j` corresponds to the trailing window `x[j .. j+w-1]` and is labeled at its right endpoint `i=j+w-1`. The output axis is uniform with count `N-w+1` and exactly the input sample interval and interval unit; the output `SampledSeries` also retains the input value unit. No padding, partial windows, time resampling, or implicit shift is performed.
+
+Because Core `TimeAxis` cannot store a start coordinate, the output axis alone must not be interpreted as preserving the original origin. Diagnostics carry `FirstValidInputIndex=w-1` and an explicit fixed offset `OutputToInputIndexOffset=w-1`; mapping is `inputIndex = outputIndex + offset`. Identity uses offset 0. The output's local index remains the natural coordinate for subsequent FFT/harmonic APIs; any conversion back to original input indices must apply the mapping explicitly. No change to Core `TimeAxis` is proposed. Timestamped axes are rejected for T4, rather than inventing a timestamp offset contract.
+
+## Mathematical/behavioral outline
+
+For `j=0..N-w`, `y[j]=(1/w) sum(r=0..w-1, x[j+r])`; valid original endpoint indices are `i=w-1..N-1`. The aligned residual is `r[j]=x[j+w-1]-y[j]`. `w=1` is value/coordinate identity; `w=N` yields exactly one output; `w>N` fails. These definitions are fully specified in `T4-SMOOTHING-CONTRACTS.md` and the numerical/frequency behavior in `T4-NUMERICAL-SPEC.md`.
+
+The finite-input rule is unconditional. Uniform sampling is required. The result either contains both complete output and residual series or is a failure with no partial result.
+
+## Identifiers and execution
+
+Proposed stable IDs: `tensorspace.signal.identity` and `tensorspace.signal.smoothing.simple-moving-average.trailing`. Proposed implementation version starts at `1.0`; option schema `1.0`; output schema `1.0`. Descriptor capability is `Transform`; sampling assumption names finite uniformly sampled observations. IDs and descriptor strings must be reviewed before T4.1 and never inferred from CLR type names.
+
+Reuse Core context/result/budget/descriptor contracts. Each implementation validates axis and every sample, preflights a documented conservative work/memory estimate before output allocation, checks cancellation and elapsed time at sample/phase checkpoints, checks all calculated values for finiteness, and returns stable `smoothing.*` failures. Estimates are operation-owned additional-memory/work bounds, not process-wide guarantees. A cancellation token cannot interrupt an allocation/runtime call already in progress. Refer to the contracts, numerical spec, and implementation plan for proposed codes and estimates.
+
+## Dependencies and compatibility
+
+The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; existing Math.NET dependency and package boundaries are unchanged. No T4 code exists at this milestone. Existing Core, preprocessing, FFT, harmonic fitting, model, serialization, and packaging contracts remain unchanged. Downstream FFT/harmonic consumers see a shorter series; a transformed record changes spectral resolution/fit sampling span and must use its output-local coordinates deliberately.
+
+## Milestones and gate
+
+- T4.0: design and ADR proposals only — this document set.
+- T4.1: reviewed common contracts and identity only.
+- T4.2: configurable trailing SMA, with accepted numerical strategy.
+- T4.3: FFT/harmonic integration and scientific validation.
+- T4.4: API/package hardening and release gate.
+
+T4.1 is blocked until independent architecture review explicitly approves T4.0. Open questions and review decisions are listed in `T4-IMPLEMENTATION-PLAN.md`.

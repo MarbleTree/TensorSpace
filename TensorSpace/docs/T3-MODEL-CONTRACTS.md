@@ -1,6 +1,6 @@
 # T3 Model Contracts — Specification
 
-**Status:** T3.0 approved with the compatibility/provenance refinements below; T3.1 implementation complete and awaiting independent review.
+**Status:** T3.0–T3.4 are accepted. T3.1–T3.3 passed independent review; T3.4 passed the Windows/Linux Release and package validation recorded in `migration-log.md`.
 
 ## 1. Contract goals
 
