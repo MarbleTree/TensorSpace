@@ -1,6 +1,6 @@
 # T4 Smoothing — Test Plan
 
-**Status:** T4.0–T4.2 passed independent review. T4.3 implementation and closure passed independent scientific/documentation review; its original hosted run remains unknown and is deferred to T4.4 without a retroactive success claim. T4.4 is authorized. New hardening coverage includes 22 exact-bit/accumulator/rolling fixtures and 18 coherent FFT/harmonic/residual integration cases. Local Release build, full test suite, sample, package packing, external package consumer, and benchmark have passed; exact-commit Windows/Linux hosted evidence remains a release gate. The hosted CI job also runs the scientific sample and package-only external consumer.
+**Status:** T4.3 was accepted before T4.4 after runs #31 and #34 passed on both platforms. T4.4 independent review passed; implementation run #35 passed on Windows/Linux with 405 tests per platform, packages, scientific consumer, and external package consumer. The final review-correction commit is undergoing full Release and hosted cross-platform validation. The hosted workflow additionally checks package metadata including dependency versions and runs both consumer validations.
 
 ## Contract and identity
 
@@ -56,4 +56,4 @@ The 2,130-bit signed bound and 34-limb (2,176-bit) capacity are derived in the n
 
 ## Stage gates
 
-T4.0–T4.3 reviews are complete; the original T4.3 CI status is unknown and explicitly deferred. T4.4 local validation passed: Release build 0 warnings/errors; Core 34/34, SignalProcessing 347/347, Serialization.Json 24/24 (405/405; 0 failed/0 skipped); scientific sample, all package packs, external package consumer, and benchmark completed. Exact implementation/validation commits, hosted Windows/Linux URLs/results, and remaining limitations are to be recorded in the migration log. Final hosted CI and independent final T4 review are mandatory. If historical T4.3 run details remain unavailable, final T4.4 CI supersedes that gate without retroactive attribution. Do not start T5, additional smoothing algorithms, or Aetherion work before independent final T4 review.
+T4.3 was accepted before T4.4 using runs #31 and #34. T4.4 independent review passed and run #35 passed on Windows/Linux with 405/405 tests per platform, packages, scientific consumer, and external package consumer. The final correction commit must pass the full Release build/tests and consumer checks on both platforms before closure. Exact implementation and validation history is recorded in the migration log. Do not start T5, additional smoothing algorithms, or Aetherion work before final closure review.

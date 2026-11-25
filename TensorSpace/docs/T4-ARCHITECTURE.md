@@ -1,6 +1,6 @@
 # T4 Signal Smoothing — Architecture
 
-**Status:** T4.0–T4.2 passed independent architecture, implementation, and numerical review. T4.3 implementation and closure passed independent scientific/documentation review. Its hosted Windows/Linux run remains unverified and is deferred to the exact-commit T4.4 release CI gate; no retroactive pass is claimed. T4.4 is explicitly authorized. Final hardening does not change public numerical behavior, assembly boundaries, production dependencies, or the T3 schema. Local validation and outstanding review items are recorded in the T4.4 plan and migration log.
+**Status:** T4.0–T4.2 passed independent review. T4.3 was finally accepted before T4.4 after runs #31 and #34 passed on Windows/Linux. T4.4 numerical, architectural, and release review passed; run #35 passed on Windows and Linux for implementation `773ff39887e247f94915abdf11aeaa1e844a48ed`. Final review corrections (negative-lobe assertion, dependency version metadata checks, and Node 24 CI actions) are being validated on the correction commit. No public numerical behavior, assembly boundary, production dependency, or T3 schema changed.
 
 ## Independent architecture review decisions
 
@@ -84,7 +84,7 @@ The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; exist
 
 - Added direct binary64 bit-pattern fixtures derived from dyadic/rational arithmetic, independent of the BigInteger test oracle, while retaining the existing oracle and randomized tests. The production 34-limb accumulator and correctly rounded converter remain unchanged.
 - Added coherent public-API FFT comparisons using equal-length endpoint-aligned original records, plus direct original-versus-smoothed harmonic fits transformed to a common original-coordinate phase reference. Residual harmonic amplitude and phase are checked against `1-H(f)`; phase is omitted at null/zero amplitude.
-- Retained work estimate version 1 and SMA additional-memory estimate version 1. The benchmark reports total per-call managed allocation separately from the estimate. Identity v1 allocation overhead falls below observed total allocated bytes by a small fixed amount on the recorded host; a possible v2 estimate is documented for independent approval. No resource-budget behavior is changed in this milestone pending that review.
+- Independent review verified and approved retaining work and memory estimate version 1. The benchmark reports cumulative per-call managed allocation, which is not peak additional live memory; Identity's measured cumulative allocation exceeded v1 by 656 bytes, while this does not establish that peak live memory exceeded the estimate. Identity v2 is deferred, not approved or implemented; no resource-budget formula or behavior changed.
 - Added a standalone benchmark console and a package-only external consumer script. CI now runs the scientific example and clean package consumer on its Windows/Linux matrix. No package/dependency or public API change is introduced.
 
 ## Milestones and gate
@@ -92,7 +92,7 @@ The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; exist
 - T4.0: architecture and numerical design — approved.
 - T4.1: reviewed common contracts and identity — implemented and independently approved.
 - T4.2: configurable trailing SMA and exact accumulator — independently reviewed and approved for T4.3.
-- T4.3: FFT/harmonic integration, persistence, residual and coordinate validation, prefix invariance, and reproducible scientific consumer example — independently reviewed; local gates passed. Historical hosted CI is unknown and deferred to the T4.4 final gate.
-- T4.4: independent numerical fixtures, FFT/harmonic/residual integration assertions, reproducible benchmark, resource review, package consumer, documentation, and final cross-platform release gate — authorized and in progress. Stop after the exact-commit Windows/Linux gate and request independent numerical, architectural, and release review.
+- T4.3: FFT/harmonic integration, persistence, residual and coordinate validation, prefix invariance, and reproducible scientific consumer example — accepted before T4.4; runs #31 and #34 passed all 365 tests and package builds on Windows/Linux. Run #33's cancellation-test race was corrected by `9973d4b4531e60ead1ff0cf90146aa6c72829920` and verified by #34.
+- T4.4: independent hardening review passed; run #35 passed 405 tests, package builds, scientific consumer, and external package consumer on Windows/Linux. Runs #36 and #37 also concluded successfully. Apply and validate the small final review corrections before final closure.
 
 No T4.5/T5 work, new smoothing algorithms, or Aetherion behavior is included.

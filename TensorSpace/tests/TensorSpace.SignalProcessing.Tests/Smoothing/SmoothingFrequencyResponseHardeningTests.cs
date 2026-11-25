@@ -70,7 +70,8 @@ public sealed class SmoothingFrequencyResponseHardeningTests
         double responseFactor = Math.Sin(Math.PI * windowSize * frequency)
             / (windowSize * Math.Sin(Math.PI * frequency));
 
-        if (windowSize == 3 && bin == 100 || windowSize == 5 && bin == 70)
+        if ((windowSize == 3 && bin == 130)
+            || (windowSize == 5 && bin == 70))
         {
             Assert.True(responseFactor < 0, "The selected coherent fixture must be in a negative response lobe.");
         }

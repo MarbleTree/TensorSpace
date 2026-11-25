@@ -16,7 +16,7 @@ function Invoke-Dotnet([string[]]$Arguments) {
 	}
 }
 
-function Assert-PackageMetadata([string]$PackagePath, [string]$ExpectedId, [string[]]$ExpectedDependencies) {
+function Assert-PackageMetadata([string]$PackagePath, [string]$ExpectedId, [hashtable]$ExpectedDependencies) {
 	$archive = [System.IO.Compression.ZipFile]::OpenRead($PackagePath)
 	try {
 		$entries = @($archive.Entries | ForEach-Object { $_.FullName })
@@ -50,19 +50,32 @@ function Assert-PackageMetadata([string]$PackagePath, [string]$ExpectedId, [stri
 		if ($metadata.version -ne '1.0.0') {
 			throw "$ExpectedId package version must be 1.0.0; found $($metadata.version)."
 		}
-		$actualDependencies = @($nuspec.SelectNodes("//*[local-name()='dependency']") | ForEach-Object { $_.id })
-		$actualDependencySet = @($actualDependencies | Sort-Object -Unique)
-		$expectedDependencySet = @($ExpectedDependencies | Sort-Object -Unique)
-		$dependencyDifferences = @(Compare-Object -ReferenceObject $expectedDependencySet -DifferenceObject $actualDependencySet)
-		if ($dependencyDifferences.Count -gt 0) {
-			throw "$ExpectedId package dependency set differs from expectation: actual [$($actualDependencySet -join ',')], expected [$($expectedDependencySet -join ',')]."
+		$actualDependencies = @{}
+		foreach ($dependency in $nuspec.SelectNodes("//*[local-name()='dependency']")) {
+			$dependencyId = [string]$dependency.id
+			$dependencyVersion = [string]$dependency.version
+			if ([string]::IsNullOrWhiteSpace($dependencyVersion)) {
+				throw "$ExpectedId package dependency $dependencyId has no version requirement."
+			}
+			if ($actualDependencies.ContainsKey($dependencyId) -and $actualDependencies[$dependencyId] -ne $dependencyVersion) {
+				throw "$ExpectedId package declares conflicting version requirements for $dependencyId."
+			}
+			$actualDependencies[$dependencyId] = $dependencyVersion
 		}
-		foreach ($dependency in $actualDependencies) {
-			if ($dependency -match '(?i)finance|trading|market|aetherion') {
-				throw "$ExpectedId package has an unexpected domain-specific dependency: $dependency."
+		$dependencyIdDifferences = @(Compare-Object -ReferenceObject @($ExpectedDependencies.Keys | Sort-Object) -DifferenceObject @($actualDependencies.Keys | Sort-Object))
+		if ($dependencyIdDifferences.Count -gt 0) {
+			throw "$ExpectedId package dependency IDs differ from expectation: actual [$(@($actualDependencies.Keys | Sort-Object) -join ',')], expected [$(@($ExpectedDependencies.Keys | Sort-Object) -join ',')]."
+		}
+		foreach ($dependencyId in $ExpectedDependencies.Keys) {
+			if ($actualDependencies[$dependencyId] -ne $ExpectedDependencies[$dependencyId]) {
+				throw "$ExpectedId package dependency $dependencyId has version requirement '$($actualDependencies[$dependencyId])'; expected '$($ExpectedDependencies[$dependencyId])'."
+			}
+			if ($dependencyId -match '(?i)finance|trading|market|aetherion') {
+				throw "$ExpectedId package has an unexpected domain-specific dependency: $dependencyId."
 			}
 		}
-		Write-Output "PACKAGE ${ExpectedId}: target=net10.0; README included; dependencies=$($actualDependencies -join ',')"
+		$dependencySummary = @($actualDependencies.Keys | Sort-Object | ForEach-Object { "$_=$($actualDependencies[$_])" }) -join ','
+		Write-Output "PACKAGE ${ExpectedId}: target=net10.0; README included; dependencies=$dependencySummary"
 	}
 	finally {
 		$archive.Dispose()
@@ -89,9 +102,17 @@ try {
 		}
 	}
 
-	Assert-PackageMetadata $corePackage 'TensorSpace.Core' @()
-	Assert-PackageMetadata $signalPackage 'TensorSpace.SignalProcessing' @('TensorSpace.Core', 'MathNet.Numerics')
-	Assert-PackageMetadata $jsonPackage 'TensorSpace.Serialization.Json' @('TensorSpace.SignalProcessing')
+	$coreDependencies = @{}
+	$signalDependencies = @{
+		'TensorSpace.Core' = '1.0.0'
+		'MathNet.Numerics' = '5.0.0'
+	}
+	$jsonDependencies = @{
+		'TensorSpace.SignalProcessing' = '1.0.0'
+	}
+	Assert-PackageMetadata -PackagePath $corePackage -ExpectedId 'TensorSpace.Core' -ExpectedDependencies $coreDependencies
+	Assert-PackageMetadata -PackagePath $signalPackage -ExpectedId 'TensorSpace.SignalProcessing' -ExpectedDependencies $signalDependencies
+	Assert-PackageMetadata -PackagePath $jsonPackage -ExpectedId 'TensorSpace.Serialization.Json' -ExpectedDependencies $jsonDependencies
 
 	$globalPackagesOutput = & dotnet nuget locals global-packages --list
 	if ($LASTEXITCODE -ne 0) {
