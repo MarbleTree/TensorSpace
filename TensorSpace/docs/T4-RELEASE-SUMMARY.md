@@ -1,6 +1,6 @@
 # TensorSpace T4 Release Summary — Review Candidate
 
-**Status:** T4.4 independent numerical, architectural, and release review passed; implementation run #35 passed on Windows/Linux. Final review corrections are being validated on their own commit. This is not a release announcement. No public registry publish or release tag is authorized.
+**Status:** T4.4 independent numerical, architectural, and release review passed; implementation run #35 passed on Windows/Linux. Final correction commit `17dc22a2a97c8c64bc5a726d143693c757f4fe85` passed local Release and consumer validation; hosted results for that exact commit are not available here. This is not a release announcement. No public registry publish or release tag is authorized.
 
 ## Supported smoothing
 
@@ -30,4 +30,4 @@ The T4 candidate adds no production package dependency, assembly, public API bre
 
 ## Validation and release gate
 
-T4.3 was accepted before T4.4 based on runs #31 and #34. T4.4 implementation `773ff39887e247f94915abdf11aeaa1e844a48ed`, validation `ef205ae5b4c9505065c8f8aaf66a4090a04b36ed`, and evidence identification `4b38d92c1415f929c1d4cd8a141ce404ff0eaaa2` passed independent review. Hosted run #35 passed: [Windows job 139379036286](https://github.com/MarbleTree/TensorSpace/actions/runs/45663416279/job/139379036286), [Linux job 139379035687](https://github.com/MarbleTree/TensorSpace/actions/runs/45663416279/job/139379035687); runs #36 and #37 also concluded successfully. Exact benchmark and consumer evidence is in `T4-NUMERICAL-SPEC.md`. Final correction-commit CI remains required. Earlier access-limit notes are historical observations, not current status. No public registry publish or release tag is authorized.
+T4.3 was accepted before T4.4 based on runs #31 and #34. T4.4 implementation `773ff39887e247f94915abdf11aeaa1e844a48ed`, validation `ef205ae5b4c9505065c8f8aaf66a4090a04b36ed`, and evidence identification `4b38d92c1415f929c1d4cd8a141ce404ff0eaaa2` passed independent review. Hosted run #35 passed: [Windows job 139379036286](https://github.com/MarbleTree/TensorSpace/actions/runs/45663416279/job/139379036286), [Linux job 139379035687](https://github.com/MarbleTree/TensorSpace/actions/runs/45663416279/job/139379035687); runs #36 and #37 also concluded successfully. Final correction commit is `17dc22a2a97c8c64bc5a726d143693c757f4fe85`; local validation passed, while exact-commit hosted CI is unverified. Exact benchmark and consumer evidence is in `T4-NUMERICAL-SPEC.md`. Earlier access-limit notes are historical observations, not current status. No public registry publish or release tag is authorized.

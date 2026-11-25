@@ -1,6 +1,6 @@
 # T4 Signal Smoothing — Architecture
 
-**Status:** T4.0–T4.2 passed independent review. T4.3 was finally accepted before T4.4 after runs #31 and #34 passed on Windows/Linux. T4.4 numerical, architectural, and release review passed; run #35 passed on Windows and Linux for implementation `773ff39887e247f94915abdf11aeaa1e844a48ed`. Final review corrections (negative-lobe assertion, dependency version metadata checks, and Node 24 CI actions) are being validated on the correction commit. No public numerical behavior, assembly boundary, production dependency, or T3 schema changed.
+**Status:** T4.0–T4.2 passed independent review. T4.3 was finally accepted before T4.4 after runs #31 and #34 passed on Windows/Linux. T4.4 numerical, architectural, and release review passed; run #35 passed on Windows and Linux for implementation `773ff39887e247f94915abdf11aeaa1e844a48ed`. Final correction commit `17dc22a2a97c8c64bc5a726d143693c757f4fe85` passed local Release and consumer validation; its hosted run is unverified. It fixes a negative-lobe test assertion, verifies package dependency versions, and upgrades CI actions to Node 24-compatible versions. No public numerical behavior, assembly boundary, production dependency, or T3 schema changed.
 
 ## Independent architecture review decisions
 
@@ -93,6 +93,6 @@ The dependency remains `TensorSpace.SignalProcessing -> TensorSpace.Core`; exist
 - T4.1: reviewed common contracts and identity — implemented and independently approved.
 - T4.2: configurable trailing SMA and exact accumulator — independently reviewed and approved for T4.3.
 - T4.3: FFT/harmonic integration, persistence, residual and coordinate validation, prefix invariance, and reproducible scientific consumer example — accepted before T4.4; runs #31 and #34 passed all 365 tests and package builds on Windows/Linux. Run #33's cancellation-test race was corrected by `9973d4b4531e60ead1ff0cf90146aa6c72829920` and verified by #34.
-- T4.4: independent hardening review passed; run #35 passed 405 tests, package builds, scientific consumer, and external package consumer on Windows/Linux. Runs #36 and #37 also concluded successfully. Apply and validate the small final review corrections before final closure.
+- T4.4: independent hardening review passed; run #35 passed 405 tests, package builds, scientific consumer, and external package consumer on Windows/Linux. Runs #36 and #37 also concluded successfully. Correction commit `17dc22a2a97c8c64bc5a726d143693c757f4fe85` passed local Release and consumer validation; its exact-commit hosted Windows/Linux results are unavailable here and remain the closure gate.
 
 No T4.5/T5 work, new smoothing algorithms, or Aetherion behavior is included.

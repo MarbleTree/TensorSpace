@@ -1,6 +1,6 @@
 # T4 Smoothing — Test Plan
 
-**Status:** T4.3 was accepted before T4.4 after runs #31 and #34 passed on both platforms. T4.4 independent review passed; implementation run #35 passed on Windows/Linux with 405 tests per platform, packages, scientific consumer, and external package consumer. The final review-correction commit is undergoing full Release and hosted cross-platform validation. The hosted workflow additionally checks package metadata including dependency versions and runs both consumer validations.
+**Status:** T4.3 was accepted before T4.4 after runs #31 and #34 passed on both platforms. T4.4 independent review passed; implementation run #35 passed on Windows/Linux with 405 tests per platform, packages, scientific consumer, and external package consumer. Follow-up commit `17dc22a2a97c8c64bc5a726d143693c757f4fe85` passed local Release and consumer validation; exact-commit hosted Windows/Linux results are unavailable here. The workflow upgrades to Node24-compatible actions and checks package dependency versions.
 
 ## Contract and identity
 

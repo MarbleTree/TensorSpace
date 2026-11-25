@@ -1,6 +1,6 @@
 # T4 Smoothing Contracts
 
-**Status:** T4.0–T4.2 contracts passed independent review. T4.3 was accepted before T4.4 after runs #31 and #34 passed on Windows/Linux. T4.4 numerical, architectural, and release validation passed independent review; hosted run #35 passed on both platforms. A small follow-up correction to a negative-lobe assertion, package dependency-version checks, and CI action runtimes is undergoing final validation. Public contracts remain unchanged.
+**Status:** T4.0–T4.2 contracts passed independent review. T4.3 was accepted before T4.4 after runs #31 and #34 passed on Windows/Linux. T4.4 numerical, architectural, and release validation passed independent review; hosted run #35 passed on both platforms. Follow-up commit `17dc22a2a97c8c64bc5a726d143693c757f4fe85` passed local Release and consumer validation; final hosted Windows/Linux evidence for that commit is not available in this session. Public contracts remain unchanged.
 
 ## Public surface
 
