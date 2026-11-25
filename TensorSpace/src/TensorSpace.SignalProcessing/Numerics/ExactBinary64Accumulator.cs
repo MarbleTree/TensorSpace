@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace TensorSpace.SignalProcessing.Smoothing;
+namespace TensorSpace.SignalProcessing.Numerics;
 
 internal sealed class ExactBinary64Accumulator
 {

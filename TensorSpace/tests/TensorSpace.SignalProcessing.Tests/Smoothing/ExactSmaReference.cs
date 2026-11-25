@@ -1,5 +1,5 @@
 using System.Numerics;
-using TensorSpace.SignalProcessing.Smoothing;
+using TensorSpace.SignalProcessing.Numerics;
 
 namespace TensorSpace.SignalProcessing.Tests.Smoothing;
 

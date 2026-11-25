@@ -1,6 +1,7 @@
 using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
+using TensorSpace.SignalProcessing.Numerics;
 using TensorSpace.SignalProcessing.Smoothing;
 using TensorSpace.SignalProcessing.Tests.Fixtures;
 

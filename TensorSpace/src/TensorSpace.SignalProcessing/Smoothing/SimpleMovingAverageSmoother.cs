@@ -3,6 +3,7 @@ using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
 using TensorSpace.Core.Metadata;
+using TensorSpace.SignalProcessing.Numerics;
 
 namespace TensorSpace.SignalProcessing.Smoothing;
 
