@@ -1,13 +1,13 @@
 # T5 Descriptive Analysis — Scientific Test Plan
 
-**Status:** Proposed validation plan only; no T5 production algorithm or test implementation exists. Independent T5.0 approval is required before T5.1.
+**Status:** Refined T5.0 scientific validation plan. Independent decisions and mandatory fixtures are incorporated; no T5 production algorithm or test implementation exists. Final T5.0 approval is still required before T5.1.
 
 ## Decision status
 
 - **Accepted existing contracts:** the 405-test T0–T4 regression baseline, current Core/SignalProcessing/Serialization.Json package references, .NET 10, T1–T4 units/coordinate/failure semantics, and Windows/Linux CI requirements.
-- **Proposed:** analytical fixtures, independent oracles, tolerances, causal checks, resource boundaries and release gates below are test requirements for approved T5 behavior.
+- **Review decisions incorporated:** exact/rational statistics, selection-dependent availability and budgets, correctly rounded underflow, exact difference combinations, slope-only trends, signed-zero plateau values, and odd/even spectrum-band behavior are mandatory test contracts.
 - **Alternatives considered:** production-as-oracle, broad shared tolerances, sleep-based cancellation, cross-platform bitwise guarantees and unmeasured speed thresholds are rejected; use independent analytical/rational expectations and deterministic checkpoints.
-- **Unresolved:** implementation-specific variance error bounds, accumulator strategy, exact budget constants, stable error codes and API type shapes await independent T5.0/T5.x approval.
+- **Remaining gates:** fixed-limb arithmetic/capacity proofs and later-milestone resource constants are reviewed alongside their independent tests. T5.1 mathematical expectations and failure/underflow behavior are fixed.
 - **Deferred:** validation for quantiles, irregular timestamps, forward/central methods, prominence/adaptive peaks, entropy/autocorrelation and forecast evaluation is outside T5.1–T5.6 unless separately approved.
 
 ## Oracle principles and tolerances
@@ -32,6 +32,8 @@ Use deterministic hand-built fixtures for each applicable family:
 | Strict maxima/minima and monotone records | Local extrema selection, endpoints excluded, chronology, no future turning-point prediction. |
 | Flat maximum/minimum plateaus (odd/even length) | Exact equality, boundaries, lower-middle representative, confirmation at right neighbor, prefix behavior. |
 | Mixed-scale values and cancellation | Stable means/central moments, exact accumulation strategy, representable result despite intermediate overflow. |
+| Rounded-mean versus exact-center pair `[9007199254740992, 9007199254740994]` | Exact mean `9007199254740993`, binary64 mean bits for `9007199254740992`, population/sample variance `1`/`2`, standard deviation `1`/`sqrt(2)`; rejects centering on rounded mean. |
+| Cancellation-preserving second difference `[2^1023, 2^-1074, -2^1023]` | Exact second difference `-2^-1073`; exact output bits prove the subnormal middle term survives cancellation. |
 | Extreme finite binary64 values | `double.MaxValue`, opposite signs, adjacent representables, extreme difference/range/variance/RMS cases, unrepresentable result failures. |
 | Subnormal and normal-boundary values | Mean/MAD/variance/difference underflow policies, scaled arithmetic and exact unit propagation. |
 | Signed zeros | Min/max tie rules, exact-zero mean/range/variance/MAD, identity and mapping semantics. |
@@ -41,27 +43,29 @@ Use deterministic hand-built fixtures for each applicable family:
 
 - Compare count/min/max/range/net change to exact finite lists; assert specified signed-zero tie behavior.
 - Derive mean with exact rational binary64 decomposition and correctly rounded division; test cases where naive sum overflows, large terms cancel before a retained small term, and mixed magnitudes.
-- Derive population/sample centered variance as exact rational references for short fixtures; derive standard deviations/RMS/MAD at higher precision or ULP-controlled rational square-root bounds. Include near-constant large-offset input to catch raw-moment subtraction.
+- Derive the mean by independent exact rational decomposition and nearest/ties-to-even conversion. For every short variance fixture, independently calculate `C=N*sum(u^2)-sum(u)^2` from rational/integer arithmetic; test the mandatory rounded-mean pair exactly. Derive standard deviation/RMS with independent rational square-root bounds and MAD about the exact rational mean.
 - Test each N boundary, constant signal, zero, extreme finite, subnormal, mixed-scale, cancellation, and representable-final/unrepresentable-intermediate case.
 - Assert sample variance and standard deviation are explicitly unavailable at N=1; population fields remain available. No NaN/infinity sentinel.
-- Test range/net change/variance/RMS mathematically outside finite range fail deterministically; distinguish those from a finite result with an avoidable overflowing naive intermediate.
+- Test range/net change/variance/RMS mathematically outside finite range fail deterministically; distinguish these from finite results whose naive intermediates overflow. Correctly rounded nonzero underflow to signed zero succeeds; assert the underflow warning only where the independent exact oracle proves nonzero input-result state. Test an unrequested overflowing metric cannot fail a selected finite subset.
+- Assert exact `AnalysisMetric` states/reasons: Available, MathematicallyUndefined, and NotRequested; no sentinel values. Verify default All and single-/multi-metric selections, invalid/empty masks, and selection-dependent work/memory estimates.
 
 ## Differential tests
 
 - First raw/divided difference: constant, positive/negative ramp, irregular magnitude trend, known sinusoid and minimum N=2.
 - Second raw/divided difference: ramp zero, quadratic constant, sinusoid response and minimum N=3.
 - Validate `N-1`/`N-2` counts, no padding, sample interval and value unit, quotient units, local endpoint map, mathematical evaluation location, availability coordinate and output axis.
-- Use representable expected results where an unscaled difference, `2*x`, `h*h`, or intermediate quotient would overflow; assert scaled implementation result or explicit failure if final is not representable.
-- Test tiny nonzero results, underflow, cancellation, large opposite-signed samples, and arithmetic extremes independently from finite-difference truncation tolerances.
+- Use exact signed-integer-unit stencil oracles and the mandatory cancellation/subnormal second-difference fixture. Verify exact raw conversion and direct quotient conversion by exact binary64 `h^r` even when the raw numerator or `h^r` is not representable.
+- Test tiny nonzero results, correctly rounded signed underflow, cancellation, large opposite-signed samples, and arithmetic extremes independently from finite-difference truncation tolerances.
 - Verify exact analytical sinusoid transfer magnitude/phase and high-frequency amplification; do not call the estimate an exact derivative. Compare T4-smoothed-then-differenced outputs to the product of the SMA and difference transfer functions only under a matching deterministic sampled fixture.
 
 ## Trend and residual tests
 
 - Compare global intercept/slope/residual to independently derived centered OLS; call existing T2 `HarmonicRegressor.Fit` with no frequencies and trend enabled, and cross-check slope/residual against T1 `SignalPreprocessor.DetrendLinear`; assert no independent regression implementation exists.
 - Test linear ramp, constant, quadratic, mixed-scale line, large offset, non-unit `h`, endpoint slope versus OLS slope, slope/sample versus value-unit per interval, R-squared and residual RMS.
-- Constant total sum-of-squares returns explicit unavailable R-squared; test exact-fit and noisy deterministic cases without treating goodness-of-fit as forecast reliability.
+- Verify T2 source contract before reuse: empty frequencies plus trend has `p=2`, requires `N>=2`, and constant observations are accepted; compare to T1 detrending independently.
+- Constant exact centered sum-of-squares returns unavailable R-squared. Compute `1-SSE/SST` from scaled/exact norms; retain negative finite R-squared with the specified warning, reject impossible values above one, and never silently clamp.
 - For trailing trends, check every complete-window endpoint/center mapping, output count, direct fit oracle, append/change-future prefix invariance, window-size boundaries, and combined SMA offset.
-- Validate aggregate work/memory preflight for all windows, before output allocation; reject budget below estimate and accept equality. Include estimate saturation and assert no partial results.
+- Validate aggregate work/memory preflight for every window, before output allocation, including temporary-window copy/immutable validation, T2 v2 fit, T5 source/residual metric passes, retained summaries and immutable copies. Reject below estimate and accept equality; test saturation/no partial result. Deterministically cancel during an inner fit and between windows while asserting one shared token and remaining-time budget.
 
 ## Causality and coordinates
 
@@ -81,7 +85,8 @@ Use an explicit original sequence, an appended sequence, and a sequence with onl
 - Compute an independent DFT/Parseval reference for selected small deterministic arrays using direct high-precision sums in test code, not MathNet production calls.
 - Verify one-sided PSD integral reproduces `sum((x*w)^2)/sum(w^2)` including DC, even-N Nyquist, odd-N highest bin, and interior factor of two. Assert it is normalized mean-square, not physical sum energy.
 - Test rectangular and taper windows, non-unit sample interval units, band lower-inclusive/upper-exclusive/final-endpoint inclusion, overlapping bands, bin-center convention, frequency tie order and no interpolation.
-- Verify zero spectrum availability for total, relative shares, centroid, dominant bin and period; DC period unavailable; no division-by-zero NaN.
+- Verify selection states and that unrequested metrics do not trigger overflow. Exercise exact bands `0<=lo<hi<=N*df/2`, rejection outside theoretical Nyquist, even-N Nyquist/final center equality, odd-N theoretical Nyquist versus last returned center, final-center inclusion, empty-band zero, overlapping bands, and lower-inclusive/upper-exclusive boundaries.
+- Verify zero spectrum states: total power is available `+0`; relative shares/centroid are undefined for zero total; dominant bin/frequency/period undefined when all bins are zero; DC period undefined; no division-by-zero NaN. Use independently scaled arithmetic oracles for PSD integration, ratios, and centroid.
 - Confirm spectral leakage, short-record resolution and window effects are reported as limitations, not automatically corrected.
 - Harmonic tests preserve T2 coefficients/fit diagnostics and demonstrate that component amplitude squares need not add to record energy. Residual mean/variance agree with T5.1; RMS agrees with existing T2 result; residual values are not automatically termed noise.
 - Do not add a fit R-squared test/API until matching original-series identity and coordinate contract are resolved.
@@ -89,7 +94,7 @@ Use an explicit original sequence, an appended sequence, and a sequence with onl
 ## Execution, immutability and integration
 
 - Every family: finite-only policy even under `AllowMissing`/`AllowInfinity`; timestamped rejection on spacing-dependent operations; uniform statistics accepted; stable invalid-axis/minimum-count/numerical errors.
-- Cancellation before processing and deterministic mid-loop cancellation at a test checkpoint; no `Thread.Sleep` or wall-clock race. Wall-clock tests inject/use deterministic elapsed-time seams consistent with existing internal test patterns, not sleeps.
+- Cancellation before processing and deterministic mid-loop cancellation at a test checkpoint; no `Thread.Sleep` or wall-clock race. Wall-clock tests inject/use deterministic elapsed-time seams consistent with existing internal test patterns, not sleeps. T4 smoothing cancellation callback order and T4 version-1 estimates remain unchanged after accumulator extraction.
 - Work/memory exact-boundary, over-budget, saturated estimate, and all-or-nothing publication. Time checkpoints at phase/sample boundaries; document non-interruptible allocation/underlying calls.
 - Repeated calls deterministic within documented runtime/provider; immutable results do not expose mutable input/work buffers; no changes to input series or T4 formula/API.
 - Public API integration tests compose T4 SMA, T5 analysis, T1 spectrum, T2 fit/residual and T3 local evaluator only where semantics are valid. Include units and mapping at each boundary.

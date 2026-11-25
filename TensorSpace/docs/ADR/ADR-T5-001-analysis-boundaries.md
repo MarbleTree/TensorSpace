@@ -1,6 +1,6 @@
 # ADR-T5-001: Keep descriptive analysis in SignalProcessing
 
-- **Status:** Proposed for independent T5.0 review; not accepted for implementation
+- **Status:** Accepted in principle by independent review; final T5.0 approval remains pending and implementation is not authorized
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture review
 
@@ -10,7 +10,7 @@ T5 adds descriptive statistics, finite differences, trends, observed extrema and
 
 ## Decision proposed
 
-Implement approved T5 contracts only in the existing `TensorSpace.SignalProcessing` assembly. Use `TensorSpace.SignalProcessing.Analysis` subnamespaces (Statistics, Differential, Trends, TurningPoints, Spectral) as candidate organization. Keep Core limited to immutable data/axes, result/context/budget, warnings and descriptors. Do not add a package, dependency, generic pipeline/registry/plugin, financial abstraction or new numerical framework. Statistics that do not need spacing still remain in SignalProcessing for this initial scope: they consume the same immutable sampled observations/residuals and no reusable Core sequence abstraction presently exists.
+Implement approved T5 contracts only in the existing `TensorSpace.SignalProcessing` assembly. Use `TensorSpace.SignalProcessing.Analysis` subnamespaces (Statistics, Differential, Trends, TurningPoints, Spectral). Keep Core limited to immutable data/axes, result/context/budget, warnings and descriptors. Do not add a package, dependency, generic pipeline/registry/plugin, financial abstraction or new numerical framework. Statistics that do not need spacing still remain in SignalProcessing for this initial scope: they consume the same immutable sampled observations/residuals and no reusable Core sequence abstraction presently exists.
 
 ## Alternatives
 
@@ -21,10 +21,10 @@ Implement approved T5 contracts only in the existing `TensorSpace.SignalProcessi
 
 ## Consequences
 
-No package dependency direction or package count changes; T0–T4 public contracts stay intact. Future extraction is possible only through a separately approved compatibility decision based on actual clients. Namespace/type names and descriptor IDs remain unresolved until independent review.
+No package dependency direction or package count changes; T0–T4 public contracts stay intact. Future extraction is possible only through a separately approved compatibility decision based on actual clients. The proposed public namespaces and descriptor IDs are specified in `T5-ANALYSIS-CONTRACTS.md`; only implementation-level type layout remains for its gate review.
 
 ## Questions for review
 
-1. Is SignalProcessing the right initial home for spacing-independent descriptive statistics?
-2. Are the proposed subnamespaces cohesive and discoverable without introducing a generic parent API?
-3. What evidence would justify a future move/reusable Core API?
+1. Verify the approved namespaces add no dependency or production assembly.
+2. Keep any future Core extraction dependent on concrete independent consumers and a stable common input contract.
+3. This ADR does not authorize implementation; final T5.0 approval is still required.

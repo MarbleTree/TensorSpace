@@ -1,13 +1,14 @@
 # T5 Descriptive Analysis — Implementation Plan
 
-**Status:** Proposed sequence only. Every implementation gate is blocked on independent approval of T5.0. No T5.1 work is authorized by this document.
+**Status:** Serial sequence and architecture approved in principle; refinements recorded. Final T5.0 approval is requested. No T5.1 work is authorized by this document.
 
 ## Decision status
 
 - **Accepted existing contracts:** all T0–T4 APIs, numerical behavior, versions and resource formulas remain unchanged; .NET 10 and the existing three-package graph are retained.
-- **Proposed:** the milestone ordering, boundaries, dependencies and measurable gates below are planning proposals, not implementation authorization.
+- **Review decisions incorporated:** metric availability/selections, exact statistics and difference arithmetic, slope-only trend results, turning-point value-bit preservation, and spectrum band bounds are fixed as described in the T5.0 numerical/contract documents.
+- **Proposed:** milestone boundaries, dependencies and measurable gates below are design; final T5.0 approval is not implementation authorization.
 - **Alternatives considered:** replacing existing regression, making new assemblies/dependencies, starting all analyses in parallel, and optimizing rolling computations before evidence; prefer existing SignalProcessing APIs and a reviewable gated sequence.
-- **Unresolved:** T5.0 API/numerical questions and whether T5.4 should follow T5.1 immediately or remain in the serial sequence are listed in the design docs and at the end here.
+- **Remaining gates:** exact arithmetic/capacity proof for T5.1, then milestone-specific arithmetic/resource review gates below. The serial T5.1–T5.6 sequence is the accepted recommendation; no parallelization is proposed.
 - **Deferred:** package publication, release tags, robust statistics, additional derivative/turning algorithms, forecasting and all explicitly excluded scope remain deferred.
 
 ## Global boundaries
@@ -21,41 +22,41 @@
 ## Proposed order and gates
 
 ### T5.1 — Descriptive statistics
-**Depends on:** independent T5.0 approval, including metric availability, units, signed zero, numeric failure, numerical algorithm and resource formula.
+**Depends on:** final T5.0 approval; T5.1 formulas, API selection shape, units, signed zero, underflow, numeric failure and version-1 resource formula are specified here and in the contracts/spec.
 
 **Boundary:** count, min, max, range, arithmetic mean, population/sample variance and standard deviation, RMS, mean absolute deviation about the arithmetic mean, net change. Finite input; spacing-independent metrics accept uniform/timestamp axes. No quantiles or robust/shape statistics.
 
-**Implementation constraints:** use a reviewed method per statistic. Never use raw-moment subtraction. Exact/faithfully scaled mean strategy must be proven. Reuse T4 exact accumulator only after reviewed internal extraction and unchanged T4 bitwise/regression/resource-v1 evidence. Use centered scaled sum-of-squares for variance/RMS; preserve enough exponent information to detect finite result despite overflowing intermediate. Undefined sample metrics for `N<2` are explicitly unavailable. Numerical range failure is an operation failure.
+**Implementation constraints:** extract the private T4 exact accumulator/mean converter to internal SignalProcessing.Numerics only after proving unchanged arithmetic, signed zero, cancellation order, exact-bit tests and T4 resource v1. Compute mean from exact integer units with correctly rounded ties-to-even conversion. Compute variance using exact `C=N*sum(u^2)-sum(u)^2` in fixed-width integer units; use exact-rational/scaled converters for variance, standard deviation, RMS and exact-mean MAD. Never center on the rounded mean or use raw-moment floating subtraction. Correctly rounded nonzero underflow is allowed; requested final overflow fails. Apply immutable metric selection and explicit Available/MathematicallyUndefined/NotRequested states; do not evaluate unrequested metrics.
 
-**Acceptance:** independently derived exact/rational and analytical fixtures; constants/ramps/mixed scales/extremes/subnormals/signed zero; finite/nonfinite/empty/minimum length; numerical stability, metric-unit, availability/error, immutable ownership, cancellation and exact work/memory-boundary tests; no T4 behavior/formula change; targeted tests and all 405 existing regressions pass.
+**Acceptance:** exact mandatory fixtures including `[9007199254740992, 9007199254740994]`; independent rational mean/variance/std/MAD/RMS oracles; constants/ramps/mixed scales/extremes/subnormals/signed zero and correctly rounded underflow; metric subsets proving unrequested overflow cannot fail; undefined sample fields at N=1; immutability, cancellation and selection-dependent work/fixed-limb memory boundaries; no T4 behavior, bit fixture, cancellation, or formula change; targeted tests and all 405 existing regressions pass.
 
 ### T5.2 — Differences and derivative estimates
 **Depends on:** T5.1 contracts/test infrastructure; independent approval of formulas, output-series API and coordinate metadata.
 
 **Boundary:** causal backward raw first/second differences and separately named divided-difference estimates. No padding, future reads, forward/central/higher-order schemes.
 
-**Acceptance:** ramp and quadratic analytical cases; exact finite-difference sinusoid gain/phase; explicit finite-difference-vs-derivative labeling, units and locations; mixed-scale/maximum/subnormal/overflow and nonzero-underflow tests; minimum N and counts; mapping composition after SMA; causal prefix invariance; T4 smoothing not modified; resource/cancellation and regression gates.
+**Acceptance:** ramp and quadratic analytical cases; exact finite-difference sinusoid gain/phase; mandatory `[2^1023, 2^-1074, -2^1023] -> -2^-1073` bit fixture; exact raw stencils and direct quotient conversion without raw-numerator representability; signed correctly-rounded underflow; units/locations/counts; mapping composition after SMA; causal prefix invariance; T4 unchanged; resource/cancellation and regression gates.
 
 ### T5.3 — Trend analysis
 **Depends on:** T5.1 summary metrics and the existing T2 centered regression contract; independent acceptance of rolling reuse and R-squared behavior.
 
-**Boundary:** endpoint change/slope, global centered OLS with fit intercept/slope/residual RMS/R-squared, optional thresholded direction only if approved; trailing complete-window OLS. Reuse T2 `HarmonicRegressor.Fit` with empty frequencies and trend enabled for both global and each trailing window. Initial rolling approach is O(Nw), not a new unreviewed recurrence. T1 `SignalPreprocessor.DetrendLinear` is an independent test reference, not a second solver.
+**Boundary:** endpoint change/slope, global centered OLS with fit intercept/slope/residual RMS/R-squared, and trailing complete-window OLS. No direction classification. Reuse T2 `HarmonicRegressor.Fit` with empty frequencies and trend enabled. Repository source confirms p=2, minimum N=2, centered coordinates and no constant-input rejection in this fit path. T1 `SignalPreprocessor.DetrendLinear` is an independent test reference, not a second solver.
 
-**Acceptance:** independently derived line/ramp/quadratic/constant fixtures; compare T2-backed global trend to T1 detrending output; centered versus endpoint slopes; physical/sample units; constant R-squared unavailable; rolling alignment and prefix stability; rank/minimum samples; scaled residual/R-squared; operation-wide aggregate T2 work preflight and peak-memory enforcement; shared cancellation and remaining time across windows; no forecasting claim.
+**Acceptance:** independently derived line/ramp/quadratic/constant fixtures; compare T2-backed global trend to T1 detrending output; centered versus endpoint slopes; physical/sample units; exact centered SST and scaled residual SSE; constant R-squared unavailable; negative R-squared retained with explicit warning, never silently clamped; rolling alignment/prefix stability; rank/minimum samples. Aggregate formula includes source validation, each temporary window copy and SampledSeries validation, T2 v2 fit, source/residual metric visits, retained output and immutable copy; peak memory includes both temporary window series, largest T2 workspace, exact-metric scratch and retained/builder records. Use one operation stopwatch and cancellation token, passing remaining time to each fit. No forecasting claim.
 
 ### T5.4 — Observed turning points
 **Depends on:** independent approval of exact plateau equality, representative and confirmation policy. No runtime dependency on T5.2/T5.3.
 
 **Boundary:** strict extrema and exact flat plateaus only, with no prominence, thresholds, minimum separation or prediction.
 
-**Acceptance:** monotone/constant/strict/plateau/endpoint/equal-zero fixtures; exact location-versus-confirmation-versus-availability assertions; prefix comparisons limited to confirmed points; mapped coordinates after SMA; deterministic chronological ordering; finite-input/count/resource/cancellation behavior.
+**Acceptance:** monotone/constant/strict/plateau/endpoint/equal-zero and mixed-signed-zero plateau fixtures; reported plateau value bit pattern equals the original value at lower-middle representative; exact location-versus-confirmation-versus-availability assertions; prefix comparisons limited to confirmed points; mapped coordinates after SMA; deterministic chronological ordering; finite-input/count/resource/cancellation behavior.
 
 ### T5.5 — Spectral, harmonic and residual descriptions
-**Depends on:** T5.1 statistics; independent approval of T1 PSD normalization reuse, explicit value-unit input, band edges, zero-energy states, and no fit `R²` absent source identity.
+**Depends on:** T5.1 metrics; verify T1 PSD normalization, caller-supplied value unit, theoretical Nyquist/band-center rules and metric-selection behavior; fit `R²` remains excluded absent source identity.
 
 **Boundary:** describe existing `SpectrumResult`, T2 harmonic components and T2/T4 residuals only. No FFT, frequency refinement, fit, residual-noise classification or additive component-energy assumption.
 
-**Acceptance:** independent Parseval fixtures for rectangular and tapered windows, DC/even-N Nyquist and one-sided interior factors; center-bin band boundaries/ties/overlap; zero-energy and DC period unavailable states; units, leakage/record resolution/window effects; harmonic nonorthogonality case; residual statistics agree with T5.1 and existing RMS; public API integration and budget/cancellation failures.
+**Acceptance:** independent Parseval fixtures for rectangular and tapered windows, DC/even-N Nyquist, odd-N theoretical Nyquist versus final returned center and one-sided interior factors; exact supported bands, final-bin inclusion, empty-band zero, overlap and metric-subset tests; scaled PSD integration/centroid/relative ratios; zero-total and DC period undefined states; units, leakage/resolution/window effects; harmonic nonorthogonality; residual selections reuse T5.1 and T2 RMS, optional energy is only evaluated when selected; no fit R²; API/resource/cancellation tests.
 
 ### T5.6 — Scientific integration and release
 **Depends on:** T5.1–T5.5 independently accepted and implementation gates passed.
@@ -72,6 +73,6 @@
 4. Release gate requires independently derived numerical oracles; the production implementation cannot serve as its own oracle.
 5. No release tag, package publication, or Aetherion behavior change is included.
 
-## Open sequencing question
+## Sequence rationale
 
-T5.4 is independent of T5.2/T5.3 except for shared input/result conventions; it may be implemented after T5.1 if review wishes to parallelize. The recommended single stream remains T5.1 -> T5.2 -> T5.3 -> T5.4 -> T5.5 -> T5.6 to minimize unreviewed contract churn and preserve a simple reviewable sequence.
+T5.4 is mathematically independent of T5.2/T5.3, but remains after them in the approved serial plan to minimize unreviewed contract churn and keep acceptance/review gates linear. No milestone approval implicitly authorizes a later milestone.

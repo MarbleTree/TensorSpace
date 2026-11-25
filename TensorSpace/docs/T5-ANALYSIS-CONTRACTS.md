@@ -1,26 +1,47 @@
 # T5 Descriptive Analysis — Proposed Contracts
 
-**Status:** Design only; no public type below exists. Subject to independent T5.0 approval.
+**Status:** Refined T5.0 design only; no public type below exists. The independent review decisions are incorporated; final T5.0 approval is still required before implementation.
 
 ## Decision status
 
 - **Accepted existing contracts:** the shared conventions below (net10.0, three-package dependency graph, Core result/context/descriptor, immutable `SampledSeries`, finite-only T4 behavior, T1 PSD, T2 fit/residual, and explicit local coordinates) remain unchanged.
-- **Proposed T5 contracts:** every signature, metric, output mapping, failure code and default-free option in this document is a proposal, not an API promise.
+- **Review decisions incorporated:** the additive SignalProcessing boundary, named immutable results, selected metric sets, exact mean/central-moment arithmetic, underflow behavior, coordinate contracts, and serial milestone order follow the independent refinement.
+- **T5.1 contract:** the statistics API, mathematics, availability states, errors, units, zero rules, resource estimate, and cancellation checkpoints below are specified for final design approval; implementation remains unauthorized.
 - **Alternatives considered:** `T5-ARCHITECTURE.md` and ADR-T5-001–006 record package/namespace, API, numerical, causality and availability alternatives; no new assembly or generic analysis framework is selected.
-- **Unresolved:** the specific API choices are listed at the end of this document and in each ADR; independent review must resolve them before implementation.
-- **Deferred:** robust quantiles/MAD, irregular-time calculus, forward/central/higher-order differences, adaptive/prominence extrema, entropy/autocorrelation, and residual R-squared without source identity are not in the initial contracts.
+- **Remaining gates:** fixed-limb arithmetic/capacity proof and implementation-specific constants for later milestones must pass their documented tests/reviews. No T5.1 mathematical behavior is left to implementation discretion.
+- **Deferred:** median/quantiles/median absolute deviation and other robust statistics, irregular-time calculus, forward/central/higher-order differences, adaptive/prominence extrema, entropy/autocorrelation, and residual R-squared without source identity are not in the initial contracts.
 
 ## Shared conventions
 
 - Target remains `net10.0`; implementations extend `TensorSpace.SignalProcessing` and depend only on current Core contracts and current package graph.
 - Public input is immutable `SampledSeries`, `SpectrumResult`, or existing harmonic result types. Options are immutable and validated at construction. Results and collections are immutable and internally constructed after complete success.
-- Runtime outcomes use `NumericResult<T>`, `NumericContext`, `NumericWarning`, and stable `analysis.*` errors. Programmer errors (null references, invalid option enum/value) follow existing argument-exception patterns. No implicit default `NumericContext`.
-- Each descriptor uses a stable lowercase ID, `Version(1,0,0)`, capability, sampling assumption and `1.0` options/output schemas. These versions are proposals only; semantic changes require review.
+- Runtime outcomes use `NumericResult<T>`, `NumericContext`, `NumericWarning`, and the stable `analysis.*` error codes below. Programmer errors (null references, invalid option enum/value) follow existing argument-exception patterns; options reject unknown metric bits at construction. No implicit default `NumericContext`.
+- Each descriptor uses the stable lowercase ID in the table, `Version(1,0,0)`, the existing capability, sampling assumption and `1.0` options/output schemas. Final approval gates implementation; semantic changes require review.
 - All derived numeric quantities carry units explicitly. `ValueUnit` and `SampleIntervalUnit` are retained as declared strings; TensorSpace does not convert or infer units.
 - Reject NaN and either infinity, irrespective of permissive series/context policies. Do not drop, interpolate, impute, clamp or fabricate observations.
-- A small `AnalysisMetric` is proposed for a mathematically undefined metric in an otherwise valid analysis: `IsAvailable`, `Value` (guarded; never NaN as a sentinel), and a stable `UnavailableReason`. Numerical failure is not unavailability: if a required, mathematically defined requested field cannot be represented, the entire operation fails `analysis.numerical_failure` and publishes no result. This avoids silently success-shaped loss of information.
+- `AnalysisMetric` is the immutable per-field contract. Its state is exactly `Available`, `MathematicallyUndefined`, or `NotRequested`. `Value` is guarded and readable only when available; `ReasonCode` is null only when available and is stable otherwise (`analysis.metric_not_requested` for unrequested fields). No NaN, infinity, or zero sentinel is used. A requested, mathematically defined metric that cannot be represented fails the whole operation with `analysis.numerical_failure`; an unrequested field is never evaluated merely to populate a result and cannot cause numerical failure.
+- Correctly rounded nonzero underflow to signed zero is permitted. Final overflow beyond finite binary64 fails. Emit `analysis.nonzero_underflow` only when the selected algorithm proves the exact requested result was nonzero but rounded to zero; do not infer this warning from an intermediate zero or from already-rounded T1 spectrum bins.
 
-Proposed descriptors use implementation version `1.0.0`, options schema `1.0`, output schema `1.0`; exact IDs/capabilities are design candidates and require review:
+The shared cross-family `AnalysisMetric` type belongs in `TensorSpace.SignalProcessing.Analysis`:
+
+```csharp
+public enum AnalysisMetricState
+{
+	NotRequested = 0,
+	Available = 1,
+	MathematicallyUndefined = 2
+}
+
+public readonly struct AnalysisMetric
+{
+	public AnalysisMetricState State { get; }
+	public double Value { get; } // guarded; only Available
+	public string? ReasonCode { get; } // null only when Available
+	public bool TryGetValue(out double value);
+}
+```
+
+The following stable descriptor IDs and capabilities are selected in the refined design; the capabilities were verified against existing `AlgorithmCapability` members. All use algorithm version `1.0.0`, options schema `1.0`, and output schema `1.0`:
 
 | Operation | Proposed ID | Capability |
 |---|---|---|
@@ -35,25 +56,88 @@ Proposed descriptors use implementation version `1.0.0`, options schema `1.0`, o
 | Spectrum description | `tensorspace.signal.analysis.spectral.description` | `Decompose` |
 | Residual description | `tensorspace.signal.analysis.residual.description` | `Utility` |
 
+These are existing `AlgorithmCapability` members (`Transform`, `Decompose`, `Fit`, and `Utility`); no new capability is proposed.
+
 ## Statistics
 
-Candidate API in `TensorSpace.SignalProcessing.Analysis.Statistics`:
+API proposal in `TensorSpace.SignalProcessing.Analysis.Statistics`:
 
 ```csharp
+[Flags]
+public enum DescriptiveStatisticSelection
+{
+	None = 0,
+	Minimum = 1 << 0,
+	Maximum = 1 << 1,
+	Range = 1 << 2,
+	Mean = 1 << 3,
+	PopulationVariance = 1 << 4,
+	SampleVariance = 1 << 5,
+	PopulationStandardDeviation = 1 << 6,
+	SampleStandardDeviation = 1 << 7,
+	RootMeanSquare = 1 << 8,
+	MeanAbsoluteDeviation = 1 << 9,
+	NetChange = 1 << 10,
+	All = (1 << 11) - 1
+}
+
+public sealed class DescriptiveStatisticsOptions
+{
+	public DescriptiveStatisticsOptions(
+		DescriptiveStatisticSelection metrics = DescriptiveStatisticSelection.All);
+	public DescriptiveStatisticSelection Metrics { get; }
+	public static DescriptiveStatisticsOptions All { get; }
+}
+
 public sealed class DescriptiveStatisticsAnalyzer
 {
 	public NumericResult<DescriptiveStatisticsResult> Analyze(
-		SampledSeries input, NumericContext context);
+		SampledSeries input, DescriptiveStatisticsOptions options,
+		NumericContext context);
+}
+
+public sealed class DescriptiveStatisticsResult
+{
+	public int ObservationCount { get; }
+	public TimeAxisKind InputAxisKind { get; }
+	public string ValueUnit { get; }
+	public DescriptiveStatisticsOptions Options { get; }
+	public AlgorithmDescriptor AlgorithmDescriptor { get; }
+	public int WorkEstimateVersion { get; }
+	public long EstimatedWorkUnits { get; }
+	public int MemoryEstimateVersion { get; }
+	public long EstimatedAdditionalMemoryBytes { get; }
+	public AnalysisMetric Minimum { get; }
+	public AnalysisMetric Maximum { get; }
+	public AnalysisMetric Range { get; }
+	public AnalysisMetric Mean { get; }
+	public AnalysisMetric PopulationVariance { get; }
+	public AnalysisMetric SampleVariance { get; }
+	public AnalysisMetric PopulationStandardDeviation { get; }
+	public AnalysisMetric SampleStandardDeviation { get; }
+	public AnalysisMetric RootMeanSquare { get; }
+	public AnalysisMetric MeanAbsoluteDeviation { get; }
+	public AnalysisMetric NetChange { get; }
 }
 ```
 
-`DescriptiveStatisticsResult` contains observation count; minimum, maximum, range, arithmetic mean; population/sample variance and standard deviation; RMS; mean absolute deviation about the arithmetic mean; and net change. The unit is `input.ValueUnit` for extrema, range, mean, standard deviations, MAD and net change; variance uses the corresponding squared value unit; RMS uses value unit; count is dimensionless. Results include `AlgorithmDescriptor` and diagnostics documenting finite input, axis kind, counts and resource-estimate version. Statistics do not depend on spacing, so uniform and timestamped monotonic axes are eligible; net change is last observation minus first in the existing observation order. Core `SampledSeries` requires at least one observation, so `N=0` cannot be constructed through this API and remains an explicit rejection if a future input surface permits it. For `N=1`, population variance and population standard deviation are available as zero; sample variance and sample standard deviation are explicitly unavailable (`InsufficientObservations`). MAD about the mean is zero and net change is zero for one sample.
+`AnalysisMetric` is an immutable readonly struct with `State`, guarded `Value`, and `ReasonCode`; only its owning analysis operation creates available/undefined values. Its zero-initialized state is safely `NotRequested`. `DescriptiveStatisticsResult` has mandatory metadata (`ObservationCount`, input axis kind, value-unit label, selected options, descriptor, and versioned resource estimates) and named `AnalysisMetric` fields for every selectable statistic. Fields are always present: selected and defined metrics are available, selected but mathematically undefined metrics carry a stable reason, and unselected fields have `NotRequested`. Count is mandatory metadata, dimensionless, and not selectable. `All` is the default selection; `None` is allowed for metadata-only validation/count, and unknown flag bits are invalid. Selecting `Range` may internally reuse extrema, but does not make unselected `Minimum`/`Maximum` available.
+
+The unit is `input.ValueUnit` for extrema, range, mean, standard deviations, MAD and net change; variance uses the squared value unit; RMS uses value unit. Statistics do not depend on spacing, so uniform and timestamped monotonic axes are eligible; net change is last observation minus first in existing observation order. Core `SampledSeries` requires at least one observation, so `N=0` cannot be constructed through this API. For `N=1`, population variance/std, RMS, MAD and net change are defined; sample variance/std are `MathematicallyUndefined` with reason `analysis.insufficient_observations`. A requested undefined field does not fail otherwise valid metrics. An unrequested field is not calculated, and an unrepresentable unrequested metric cannot fail the operation.
+
+T5.1 numerical method is fixed for this design: decompose each finite binary64 input as an exact signed integer `u[i] = x[i] * 2^1074`. Reuse the T4 exact signed accumulator and correctly-rounded mean converter only after an internal extraction to `TensorSpace.SignalProcessing.Numerics`; no accumulator becomes public. The mean is the exact rational `(sum u[i] / N) * 2^-1074`, rounded to binary64 nearest, ties-to-even. T4's accumulator state transitions, capacity, zero-sign behavior, SMA cancellation checkpoints, bit fixtures, and version-1 resource formulas remain unchanged.
+
+For variance, accumulate exact integer `S = sum u[i]` and `Q = sum u[i]^2`, then form the exact nonnegative central numerator `C = N*Q - S^2`; do not center on the rounded binary64 mean and do not subtract floating raw moments. Population variance is `(C/N^2)*2^-2148`; sample variance is `(C/(N*(N-1)))*2^-2148`. This yields population/sample variance `1`/`2` for `[9007199254740992, 9007199254740994]` although its correctly rounded mean is `9007199254740992`. Population/sample standard deviations are obtained from the same exact rational by exponent-scaled square-root conversion, not by first rounding variance to `double`. RMS uses `sqrt((Q/N))*2^-1074` with the same scaled norm conversion. MAD about the exact arithmetic mean uses a second exact pass for `A=sum(abs(N*u[i]-S))`, yielding `(A/N^2)*2^-1074`.
+
+Range and net change use exact dyadic subtraction before conversion. Exact zero for mean after cancellation, range, variance, standard deviation, RMS, MAD and net change is canonical `+0`; a nonzero negative mean/difference that correctly rounds to zero retains `-0`; nonnegative norm/statistic underflow is `+0`. When a zero is the extremal value, minimum chooses `-0` if either tied zero is negative; maximum chooses `+0` if either tied zero is positive; if all tied zeros have one sign, preserve it. Final overflow of a requested metric fails atomically. Fixed-limb bounds, conversion/rounding proofs, and independent rational tests are T5.1 acceptance gates.
+
+The fixed 512-byte result/diagnostic allowance includes named struct metric fields and object headers.
 
 Median/quantiles/MAD about median, trimmed means, skewness, kurtosis, covariance and coefficient-of-variation are not in the initial API. They require separate interpolation, finite-sample and stability conventions.
 
 ## Differential analysis
 
-Candidate API in `TensorSpace.SignalProcessing.Analysis.Differential`:
+API proposal in `TensorSpace.SignalProcessing.Analysis.Differential`:
 
 ```csharp
 public sealed class BackwardDifferenceAnalyzer
@@ -67,39 +151,39 @@ public sealed class BackwardDifferenceAnalyzer
 	public NumericResult<SecondDividedDifferenceResult> SecondDividedDifference(
 		SampledSeries input, NumericContext context);
 }
+
 ```
 
-Require finite samples, a uniform axis with positive finite interval `h`, `N >= 2` / `N >= 3`, respectively. Each result contains one requested difference series, algorithm identity, input/output counts, `h` and units, warm-up, input/output-local mapping, evaluation-coordinate offset and causal availability offset. Raw first and second differences have value unit. Divided first difference has value-unit/sample-interval-unit; divided second difference has value-unit/(sample-interval-unit)^2. Do not label any finite difference an exact derivative. Separate APIs prevent an unrepresentable raw difference from invalidating a derivative estimate that could be represented after division, or vice versa.
+Require finite samples, a uniform axis with positive finite interval `h`, `N >= 2` / `N >= 3`, respectively. Each result contains one requested difference series, algorithm identity, input/output counts, `h` and units, warm-up, input/output-local mapping, evaluation-coordinate offset and causal availability offset. Raw first and second differences have value unit. Divided first difference has value-unit/sample-interval-unit; divided second difference has value-unit/(sample-interval-unit)^2. Do not label any finite difference an exact derivative. Separate APIs prevent an unrepresentable raw difference from invalidating a derivative estimate that could be represented after division, or vice versa. For every raw stencil, form the short linear combination exactly in dyadic integer units before one final conversion. Divided APIs convert the exact numerator divided by the exact binary64 `h^r` directly to binary64; they never require the raw numerator or `h^r` to be representable. Round nearest, ties-to-even; final overflow fails; correctly rounded nonzero underflow is allowed with sign preserved.
 
-First output local `j` maps to input endpoint `j+1`, is available at that endpoint, and evaluates the secant over `[j,j+1]` at `j+1/2`. Second output `j` maps to input endpoint `j+2`, is available there, and evaluates the centered three-point second-difference estimate at `j+1`. Output counts are `N-1` and `N-2`; no leading padding or unavailable boundary placeholders. Results report only the immediate input-to-output mapping; when the input was previously transformed, consumers add its retained original-coordinate offset. No framework silently carries that prior offset. No forward, centered first-derivative, or higher-order method is proposed initially.
+First output local `j` maps to input endpoint `j+1`, is available at that endpoint, and evaluates the secant over `[j,j+1]` at `j+1/2`. Second output `j` maps to input endpoint `j+2`, is available there, and evaluates the centered three-point second-difference estimate at `j+1`. Output counts are `N-1` and `N-2`; no leading padding or unavailable boundary placeholders. Results report only the immediate input-to-output mapping; when the input was previously transformed, consumers add its retained original-coordinate offset. No framework silently carries that prior offset. Exact cancellation in raw or divided differences yields canonical `+0`; a nonzero negative underflow preserves `-0`, and positive underflow is `+0`. No forward, centered first-derivative, or higher-order method is proposed initially.
 
 ## Trend analysis
 
-Candidate API in `TensorSpace.SignalProcessing.Analysis.Trends`:
+API proposal in `TensorSpace.SignalProcessing.Analysis.Trends`:
 
 ```csharp
 public sealed class TrendAnalyzer
 {
 	public NumericResult<LinearTrendResult> AnalyzeGlobal(
-		SampledSeries input, NumericContext context,
-		TrendDirectionOptions? direction = null);
+		SampledSeries input, NumericContext context);
 	public NumericResult<RollingTrendResult> AnalyzeTrailing(
 		SampledSeries input, TrailingTrendOptions options,
 		NumericContext context);
 }
 ```
 
-The global result describes endpoint net change/slope and the full-record centered OLS intercept, slope per sample, slope per declared time interval (`beta/h`), residual RMS, and coefficient of determination. Reuse `HarmonicRegressor.Fit` with an empty frequency list and `includeLinearTrend: true`; this is the already-supported T2 intercept-plus-trend model and returns the centered intercept, slope, reconstruction and residual. Derive R-squared from the supplied source and returned residual with stable scaled norms. T1 `SignalPreprocessor.DetrendLinear` is an independent cross-check; do not create a second regression solver. Center is `(N-1)/2`, intercept is fitted value at that center, and sample-coordinate slope is in value-unit/sample. Physical-coordinate slope is in value-unit per `SampleIntervalUnit`, without unit conversion. Require a finite uniform series and at least two observations.
+The global result describes endpoint net change/slope and the full-record centered OLS intercept, slope per sample, slope per declared time interval (`beta/h`), residual RMS, and coefficient of determination. Reuse `HarmonicRegressor.Fit` with an empty frequency list and `includeLinearTrend: true`; source verification confirms `p=2`, `N>=2`, centered coordinates, and no constant-input rejection in this T2 path. Its unchanged resource formulas are `T2WorkV2(N,2)=26N+32` and `T2MemV2(N,2)=8*(12N+196)` bytes. Derive R-squared from exact/scaled source/residual norms. T1 `SignalPreprocessor.DetrendLinear` is an independent cross-check; do not create a second regression solver. Center is `(N-1)/2`, intercept is fitted value at that center, and sample-coordinate slope is in value-unit/sample. Physical-coordinate slope is in value-unit per `SampleIntervalUnit`, without unit conversion. Require a finite uniform series and at least two observations.
 
-The rolling result uses immutable window length `w >= 2`, trailing complete windows, output count `N-w+1`, output endpoint mapping `j -> j+w-1`, and a center coordinate `j+(w-1)/2` in input-local coordinates. Each output has intercept at its own centered window, slope/sample, slope/interval, residual RMS and R-squared metric. It is trailing, causal at the right endpoint, and prefix-consistent. The initial numerical implementation reuses `HarmonicRegressor.Fit` per window with no harmonic frequencies and trend enabled (provisional O(Nw) total work); do not introduce a rolling-regression recurrence without separate stability analysis and measured need. Resource preflight must sum the T2 v2 work estimate across all windows, add T5 summary passes, bound the largest per-window T2 workspace plus retained rolling outputs, and pass the shared cancellation token and remaining wall-clock budget to each reused fit.
+The rolling result uses immutable window length `w >= 2`, trailing complete windows, output count `O=N-w+1`, output endpoint mapping `j -> j+w-1`, and a center coordinate `j+(w-1)/2` in input-local coordinates. Each output has intercept at its own centered window, slope/sample, slope/interval, residual RMS and R-squared metric. It is trailing, causal at the right endpoint, and prefix-consistent. Reuse `HarmonicRegressor.Fit` per window; no new solver/recurrence. Version-1 work is `N + O*(T2WorkV2(w,2)+4w+2) = N+O*(30w+34)`: input validation; mutable window copy and immutable `SampledSeries` validation; T2 v2 work; source/residual metric visits; and retained record plus immutable publication. Peak estimated memory includes `T2MemV2(w,2)`, `2w*sizeof(double)` for both window representations, `2O*sizeof(TrendWindowSummary)` for builder/immutable outputs, exact R-squared scratch and fixed metadata. Preflight the full saturated total once. Use one operation stopwatch and cancellation token; each fit receives that same token and the remaining wall-clock limit, never a reset budget.
 
-Direction is a descriptive `Up/Down/Neutral` classification on slope/sample or slope/interval only when the caller provides a finite nonnegative threshold in the same slope units. The initial API may defer classification if this validation/threshold contract is not approved; if present, threshold comparison is inclusive neutral (`abs(slope) <= threshold`). No default threshold, financial language, forecast claim, or `R²` quality guarantee. Constant input has slope zero; `R²` is unavailable when total centered sum of squares is zero (`ConstantObservations`).
+Do not expose Up/Down/Neutral classification in T5.3. Only numerical slopes and their units are in scope. Constant input is accepted by the existing T2 fit path; its design matrix is rank two for `N>=2`, and no observation-dependent constant-input rejection is present. `R²` is unavailable when exact total centered sum of squares is zero (`analysis.constant_observations`). Compute `SSE` from the supplied T2 binary64 residuals and `SST` from the exact rational mean; use exact/scaled squared norms and evaluate `1-SSE/SST` without raw square sums. Retain a finite negative value rather than silently clamping it; include `analysis.r_squared_below_zero` warning because supplied residuals are rounded. A value above one is impossible for nonnegative `SSE/SST` and is `analysis.numerical_failure`, not a clamp. R-squared is descriptive, not forecast reliability.
 
 Endpoint net change is `x[N-1]-x[0]`; endpoint slope is net change divided by `(N-1)*h` for physical units or `(N-1)` samples for sample units. It is a distinct summary and not the OLS slope.
 
 ## Turning points
 
-Candidate API in `TensorSpace.SignalProcessing.Analysis.TurningPoints`:
+API proposal in `TensorSpace.SignalProcessing.Analysis.TurningPoints`:
 
 ```csharp
 public sealed class LocalExtremaDetector
@@ -109,50 +193,85 @@ public sealed class LocalExtremaDetector
 }
 ```
 
-Require uniform finite input and at least three observations. Return chronologically ordered immutable extrema with kind, representative input-local index, value/unit, plateau start/end when applicable, confirmation index and availability index. A strict extremum at `i` uses neighbors `i-1,i,i+1`; location `i`, confirmation/earliest availability `i+1`. An exact-equality plateau `[a,b]` is an extremum only if the two existing outer neighbors make it strictly higher/lower; representative index is lower middle `a + floor((b-a)/2)`, and confirmation/availability is `b+1`. A plateau touching either record endpoint is not reported. Comparisons are exact IEEE numeric comparisons, no tolerance; `-0` and `+0` compare equal. No prediction of a future extremum.
+Require uniform finite input and at least three observations. Return chronologically ordered immutable extrema with kind, representative input-local index, the original value bit pattern/unit at that index, full plateau start/end, confirmation index and availability index. A strict extremum at `i` uses neighbors `i-1,i,i+1`; location `i`, confirmation/earliest availability `i+1`. An exact-equality plateau `[a,b]` is an extremum only if the two existing outer neighbors make it strictly higher/lower; representative index is lower middle `a + floor((b-a)/2)`, and confirmation/availability is `b+1`. A plateau touching either record endpoint is not reported. Comparisons are exact IEEE numeric comparisons, no tolerance; `-0` and `+0` compare equal. No prediction of a future extremum.
 
 Initial scope has no prominence/magnitude threshold or minimum-separation filter. A future absolute magnitude threshold could be expressed in `ValueUnit` and require both adjacent side excursions (or plateau-to-outer-neighbor drops) to meet it; a relative threshold would need an explicit positive finite value-unit scale supplied by the caller, not an implicit whole-record range. Neither definition is included now. Classic prominence can require searching farther for bases and may be retrospective. A future minimum separation would be integer samples; to preserve causality it could suppress a later candidate against an already confirmed earlier event, never replace/re-rank the earlier event using future observations. All require a separate design. Strict/plateau extrema ordering and prefix consistency apply to the confirmed set only.
 
 ## Spectrum and harmonic/residual descriptions
 
-Candidate API in `TensorSpace.SignalProcessing.Analysis.Spectral`:
+API proposal in `TensorSpace.SignalProcessing.Analysis.Spectral`:
 
 ```csharp
+[Flags]
+public enum SpectrumMetricSelection
+{
+	None = 0,
+	TotalWindowEnergyNormalizedMeanSquare = 1 << 0,
+	BandWindowEnergyNormalizedMeanSquare = 1 << 1,
+	RelativeBandPower = 1 << 2,
+	DominantFrequency = 1 << 3,
+	DominantPeriod = 1 << 4,
+	SpectralCentroid = 1 << 5,
+	All = (1 << 6) - 1
+}
+
+public sealed class SpectrumDescriptionOptions
+{
+	public SpectrumDescriptionOptions(
+		SpectrumMetricSelection metrics = SpectrumMetricSelection.All,
+		IEnumerable<FrequencyBand>? bands = null);
+	public SpectrumMetricSelection Metrics { get; }
+	public ImmutableArray<FrequencyBand> Bands { get; }
+}
+
 public sealed class SpectrumDescriber
 {
 	public NumericResult<SpectrumDescription> Describe(
 		SpectrumResult spectrum, string valueUnit,
-		IReadOnlyList<FrequencyBand> bands,
+		SpectrumDescriptionOptions options,
 		NumericContext context);
+}
+
+public sealed class ResidualDescriptionOptions
+{
+	public ResidualDescriptionOptions(
+		DescriptiveStatisticsOptions statistics,
+		bool includeEnergy = false);
+	public DescriptiveStatisticsOptions Statistics { get; }
+	public bool IncludeEnergy { get; }
 }
 
 public sealed class ResidualDescriber
 {
 	public NumericResult<ResidualDescription> Describe(
-		SampledSeries residuals, NumericContext context);
+		SampledSeries residuals, ResidualDescriptionOptions options,
+		NumericContext context);
 	public NumericResult<ResidualDescription> Describe(
-		HarmonicFitResult fit, NumericContext context);
+		HarmonicFitResult fit, ResidualDescriptionOptions options,
+		NumericContext context);
 }
 ```
 
-`FrequencyBand` is a proposed immutable pair of finite bounds with strictly smaller lower than upper; band collections are copied and preserve caller order. Spectrum descriptions are computed from existing bins only: normalized total mean-square spectral power, requested band mean-square power and relative share, dominant existing bin (lower-bin tie break), spectral centroid, and optional period when dominant frequency is strictly positive. `SpectrumResult` currently has no input `ValueUnit`; callers therefore supply the nonblank value-unit label explicitly, and the descriptor copies it. Units: total/band power in `ValueUnit^2`, frequency/centroid in the existing `SpectrumResult.FrequencyUnit`, and period in the corresponding interval unit. Caller band edges use that declared frequency unit; lower edge is inclusive, upper edge exclusive except a band ending exactly at the final Nyquist/last bin includes that endpoint. Bin-center inclusion; no interpolation or partial-bin weighting. Overlapping bands are allowed and need not sum to total.
+`SpectrumMetricSelection` contains `TotalWindowEnergyNormalizedMeanSquare`, `BandWindowEnergyNormalizedMeanSquare`, `RelativeBandPower`, `DominantFrequency`, `DominantPeriod`, and `SpectralCentroid`; each corresponding `SpectrumDescription` field is an `AnalysisMetric`, including `NotRequested` fields. `None` is allowed for validated metadata-only description; unknown flag bits are rejected at option construction. `FrequencyBand` is an immutable finite pair satisfying `0 <= lower < upper` at construction; the describer further requires `upper <= theoreticalNyquist`, in the spectrum's declared frequency unit. Bands are copied and caller order is preserved. Theoretical Nyquist is defined by exact `1/(2h)` for the declared binary64 interval `h`; the identity `N*FrequencyResolution/2` is mathematical and must not be evaluated as an exact product of rounded metadata. This differs from the final returned bin center `floor(N/2)*FrequencyResolution` for odd N; for even N that center equals theoretical Nyquist. A finite band upper bound above theoretical Nyquist is invalid; compare in scaled arithmetic rather than overflowing while forming the bound. Bin centers are selected lower-inclusive/upper-exclusive; if upper equals the final returned bin center, include that final bin. A band containing no bin centers has available `+0` band mean-square; its relative band power is available `+0` when the exact supplied-bin total is positive, even if its rounded total metric underflows to zero. Overlapping bands are allowed and need not sum to total.
 
-Reuse T1's unnormalized forward DFT and existing one-sided PSD normalization, not raw squared FFT magnitudes. `sum(PSD[k] * df)` over all bins equals `sum((x[n]w[n])^2)/sum(w[n]^2)` under the specified Parseval convention: a window-energy-normalized mean square, not physical energy. For a rectangular window this is the record's mean square. DC and even-N Nyquist are not doubled; all other one-sided bins are. Windowing/leakage and short-record resolution remain limitations. Zero total power makes relative bands and centroid unavailable (`ZeroTotalEnergy`); dominant bin/frequency/period are unavailable when all bins are zero. A DC dominant bin has unavailable period (`ZeroFrequency`).
+When `BandWindowEnergyNormalizedMeanSquare` or `RelativeBandPower` is selected, at least one band is required; when neither is selected the band collection must be empty. Relative bands and centroid are undefined (`analysis.zero_total_power`) only when the exact supplied-bin total is zero; dominant bin/frequency/period are undefined if all stored bins are zero; DC period is undefined (`analysis.zero_frequency`). Only requested metrics are evaluated: an unrequested unrepresentable total/band mean-square cannot fail a dominant-frequency-only request. The value-unit argument is required and nonblank because `SpectrumResult` has no `ValueUnit` field.
 
-Harmonic component amplitudes/frequencies/phases and existing diagnostics are already exposed on `HarmonicFitResult`; T5 initially reuses those fields rather than adding a second component-summary API. Component powers/energies are not additive unless orthogonality has been established over that record. `ResidualDescriber` accepts either an immutable residual series or a `HarmonicFitResult`; for the fit overload it reuses the supplied residual and authoritative `ResidualRootMeanSquare`, and calls the T5 statistics definition for residual mean/variance. It does not label residuals random noise. Reconstruction goodness-of-fit `R²` requires aligned original observations and fit reconstruction/residual; reject a separate `R²` overload until coordinate/unit equality and caller input identity limitations are resolved. Do not silently recompute a different RMS convention.
+Reuse T1's unnormalized forward DFT and existing one-sided PSD normalization, not raw squared FFT magnitudes. `sum(PSD[k] * df)` over all bins equals `sum((x[n]w[n])^2)/sum(w[n]^2)` under the specified Parseval convention: a window-energy-normalized mean square, not physical energy. For a rectangular window this is the record's mean square. DC and even-N Nyquist are not doubled; all other one-sided bins are. Use exponent-scaled positive sums/products for total and band integration, scaled ratios for relative power, and a scaled weighted-mean calculation for centroid; do not form overflowing `PSD*df`, numerator sums, or ratios unnecessarily. Final overflow of a requested power fails; correctly rounded nonzero underflow may return signed zero according to the nonnegative `+0` convention. Warn only when nonzero underflow is established from supplied nonzero bins. T5 cannot detect power already rounded to zero by T1. Windowing/leakage and short-record resolution remain limitations.
+
+Harmonic component amplitudes/frequencies/phases and existing diagnostics are already exposed on `HarmonicFitResult`; T5 reuses those fields, without energy additivity assumptions. `ResidualDescriptionOptions` selects T5.1 statistics plus optional residual energy. The fit overload reuses `ResidualRootMeanSquare` if RMS is selected and does not recompute it; unselected metrics do not run. Residual energy uses a scaled sum-of-squares and is calculated only when requested. Do not label residuals random noise. No fit `R²` is proposed until source identity/alignment is approved.
 
 ## Failure codes and diagnostics proposal
 
-Stable code families are proposed, subject to a final code table in implementation: `analysis.invalid_axis_kind`, `analysis.non_finite_input`, `analysis.insufficient_samples`, `analysis.invalid_spectrum`, `analysis.invalid_band`, `analysis.numerical_failure`, `analysis.cancellation_requested`, `analysis.resource_budget_exceeded`, and `analysis.time_budget_exceeded`. A family may use a more specific stable suffix where existing code style warrants it; never reuse unrelated `smoothing.*`, `spectral.*`, or `harmonic.*` codes for a T5 operation. Preserve stage errors/warnings if an approved existing API fails during reuse; do not catch broadly or convert an exception into success.
+Stable operation errors are fixed as `analysis.invalid_axis_kind`, `analysis.non_finite_input`, `analysis.insufficient_samples`, `analysis.invalid_spectrum`, `analysis.invalid_band`, `analysis.numerical_failure`, `analysis.cancellation_requested`, `analysis.resource_budget_exceeded`, and `analysis.time_budget_exceeded`. Unknown metric bits and malformed `FrequencyBand` constructor arguments are programmer errors and use the existing argument-exception pattern, not a `NumericResult` error code. Metric reasons include `analysis.metric_not_requested`, `analysis.insufficient_observations`, `analysis.constant_observations`, `analysis.zero_total_power`, and `analysis.zero_frequency`; the negative-R² warning is `analysis.r_squared_below_zero`, and proven underflow warning is `analysis.nonzero_underflow`. Never reuse unrelated `smoothing.*`, `spectral.*`, or `harmonic.*` codes for a T5-owned failure. Preserve stage errors/warnings when a reused API fails; do not catch broadly or convert exceptions into success.
 
 Each result reports algorithm descriptor/version, input/output counts, units, sampling assumptions, causal scope, coordinate alignment/evaluation/availability conventions, options, warnings, and versioned estimated work/additional memory. Statistics record axis kind but need no interval; uniform-only operations record exact interval/unit. Results are published only after complete finite-output validation and final cancellation/time checks.
 
-## Unresolved API choices
+## Remaining review gates
 
-1. Whether statistics return all requested fields as `AnalysisMetric` objects or expose named nullable fields plus an immutable availability map.
-2. Whether direction classification belongs in T5.3 or is deferred until a default-free threshold option is independently approved.
-3. Whether a future residual `R²` operation accepts original series plus fit result, and how it can validate that observations are the same record used by the fit (T2 currently stores no source identity).
-4. Exact descriptor IDs, `AlgorithmCapability` values, error-code granularity, result class names and coordinate metadata field names.
-5. The accepted band-frequency unit selector and band-edge inclusivity configuration.
+1. T5.1 requires independent proof of 34-/67-limb capacity, exact central numerator nonnegativity, ties-to-even rational/square-root conversion, fixed-buffer memory formula, and preservation of every T4 exact-bit/cancellation/resource-v1 fixture.
+2. T5.2 requires independent review of exact short-combination accumulation, direct quotient conversion by `h^r`, underflow warning proof, and its own resource constants.
+3. T5.3 resource estimates must account for temporary window-series copies/validation, T2 v2 work and memory, T5 metric passes, retained outputs, immutable copies, and one shared cancellation/time budget.
+4. T5.5 still requires public review of the exact band-selection arithmetic/finite theoretical-Nyquist validation, selected-metric resource constants, and residual-energy estimate. Fit `R²` remains excluded pending source identity.
+5. Exact result class/layout names and serializer implications remain implementation review items; no JSON schema change is proposed in T5.0.
 
-These are design-review decisions, not implementation discretion.
+These gates do not leave T5.1 mathematical definitions or failure/underflow behavior to implementation discretion. Final T5.0 approval is still requested; implementation remains blocked.
