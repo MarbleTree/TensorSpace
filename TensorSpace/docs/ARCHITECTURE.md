@@ -18,6 +18,9 @@ Accepted T3.0–T3.4 keeps harmonic snapshots and explicit evaluation in the exi
 ### Smoothing (T4)
 T4 implements identity and configurable trailing SMA in `TensorSpace.SignalProcessing.Smoothing`, reusing Core series, result, context, budget, and descriptor contracts. Output warm-up and input-index mapping remain explicit in SignalProcessing results because uniform `TimeAxis` has no origin. The public algorithms are exact, causal, complete-window transformations; no additional smoothing method, pipeline framework, assembly, or production dependency is introduced. T4.4 hardening preserves the reviewed APIs and T3 serialization schema.
 
+### Descriptive analysis (T5 proposal; design only)
+T5.0 proposes descriptive statistics, causal backward differences, global/trailing trends, observed turning points, and descriptions over existing spectra, harmonic fits, and residuals. The proposal places these APIs in subnamespaces of the existing `TensorSpace.SignalProcessing` assembly; `TensorSpace.Core` remains a primitives/contracts layer, and no new project, production dependency, pipeline framework, or finance interpretation is proposed. T5 must reuse T1 preprocessing/spectral conventions, T2 fit/reconstruction/residual contracts, T3 evaluation boundaries, and T4 smoothing alignment without changing accepted behavior or T4 resource formulas. Mathematical evaluation, original/input/output-local coordinates, and availability/confirmation coordinates remain distinct. All capabilities are proposed only; T5.1 is blocked pending independent architecture and numerical design approval. See `T5-ARCHITECTURE.md` and the T5 contracts/spec/plan documents.
+
 ## Execution
 Thread-safe stateless algorithms; immutable inputs/outputs; async reserved for I/O and orchestration; CPU-intensive calculations may execute synchronously on worker threads; `CancellationToken` at application boundary; bounded CPU/memory/time; no global mutable registries.
 
