@@ -1,13 +1,13 @@
 # T5 Descriptive Analysis — Scientific Test Plan
 
-**Status:** Refined T5.0 scientific validation plan. Independent decisions and mandatory fixtures are incorporated; no T5 production algorithm or test implementation exists. Final T5.0 approval is still required before T5.1.
+**Status:** T5.0 is accepted. T5.1 scientific tests are implemented; T5.2–T5.6 tests remain planned and gated. This document does not authorize later-milestone implementation.
 
 ## Decision status
 
 - **Accepted existing contracts:** the 405-test T0–T4 regression baseline, current Core/SignalProcessing/Serialization.Json package references, .NET 10, T1–T4 units/coordinate/failure semantics, and Windows/Linux CI requirements.
 - **Review decisions incorporated:** exact/rational statistics, selection-dependent availability and budgets, correctly rounded underflow, exact difference combinations, slope-only trends, signed-zero plateau values, and odd/even spectrum-band behavior are mandatory test contracts.
 - **Alternatives considered:** production-as-oracle, broad shared tolerances, sleep-based cancellation, cross-platform bitwise guarantees and unmeasured speed thresholds are rejected; use independent analytical/rational expectations and deterministic checkpoints.
-- **Remaining gates:** fixed-limb arithmetic/capacity proofs and later-milestone resource constants are reviewed alongside their independent tests. T5.1 mathematical expectations and failure/underflow behavior are fixed.
+- **Remaining gates:** complete exact-SHA hosted validation and independent T5.1 implementation review. The approved T5.1 memory estimate is version 1; exact internal byte counts and public whole-MiB budget limits are tested separately. Local package/consumer validation passes. Later-milestone arithmetic and resource constants remain gated. T5.1 mathematical expectations and failure/underflow behavior are fixed.
 - **Deferred:** validation for quantiles, irregular timestamps, forward/central methods, prominence/adaptive peaks, entropy/autocorrelation and forecast evaluation is outside T5.1–T5.6 unless separately approved.
 
 ## Oracle principles and tolerances
@@ -33,6 +33,8 @@ Use deterministic hand-built fixtures for each applicable family:
 | Flat maximum/minimum plateaus (odd/even length) | Exact equality, boundaries, lower-middle representative, confirmation at right neighbor, prefix behavior. |
 | Mixed-scale values and cancellation | Stable means/central moments, exact accumulation strategy, representable result despite intermediate overflow. |
 | Rounded-mean versus exact-center pair `[9007199254740992, 9007199254740994]` | Exact mean `9007199254740993`, binary64 mean bits for `9007199254740992`, population/sample variance `1`/`2`, standard deviation `1`/`sqrt(2)`; rejects centering on rounded mean. |
+| F9: `[0, 2^-1074]` | Population variance rounds to `+0`; RMS rounds to the least positive subnormal; population standard deviation is exactly half a subnormal and ties to `+0`; sample standard deviation rounds to the least positive subnormal. Each output is compared to its independent exact rational definition. |
+| F10: default `AnalysisMetric` | Zero-initialized metric is `NotRequested` with `analysis.metric_not_requested`; unavailable `Value` throws and `TryGetValue` returns false; public callers cannot construct an inconsistent state. |
 | Cancellation-preserving second difference `[2^1023, 2^-1074, -2^1023]` | Exact second difference `-2^-1073`; exact output bits prove the subnormal middle term survives cancellation. |
 | Extreme finite binary64 values | `double.MaxValue`, opposite signs, adjacent representables, extreme difference/range/variance/RMS cases, unrepresentable result failures. |
 | Subnormal and normal-boundary values | Mean/MAD/variance/difference underflow policies, scaled arithmetic and exact unit propagation. |
@@ -44,10 +46,11 @@ Use deterministic hand-built fixtures for each applicable family:
 - Compare count/min/max/range/net change to exact finite lists; assert specified signed-zero tie behavior.
 - Derive mean with exact rational binary64 decomposition and correctly rounded division; test cases where naive sum overflows, large terms cancel before a retained small term, and mixed magnitudes.
 - Derive the mean by independent exact rational decomposition and nearest/ties-to-even conversion. For every short variance fixture, independently calculate `C=N*sum(u^2)-sum(u)^2` from rational/integer arithmetic; test the mandatory rounded-mean pair exactly. Derive standard deviation/RMS with independent rational square-root bounds and MAD about the exact rational mean.
+- Exercise production rational and square-root converters against BigInteger references for deterministic random finite binary64 bit patterns, exact halfway and adjacent-near-halfway cases, even/odd significand ties, subnormal/normal transition, significand carry, maximum finite, overflow threshold, and the representable square root of an unrepresentable squared quantity.
 - Test each N boundary, constant signal, zero, extreme finite, subnormal, mixed-scale, cancellation, and representable-final/unrepresentable-intermediate case.
 - Assert sample variance and standard deviation are explicitly unavailable at N=1; population fields remain available. No NaN/infinity sentinel.
 - Test range/net change/variance/RMS mathematically outside finite range fail deterministically; distinguish these from finite results whose naive intermediates overflow. Correctly rounded nonzero underflow to signed zero succeeds; assert the underflow warning only where the independent exact oracle proves nonzero input-result state. Test an unrequested overflowing metric cannot fail a selected finite subset.
-- Assert exact `AnalysisMetric` states/reasons: Available, MathematicallyUndefined, and NotRequested; no sentinel values. Verify default All and single-/multi-metric selections, invalid/empty masks, and selection-dependent work/memory estimates.
+- Assert exact `AnalysisMetric` states/reasons: Available, MathematicallyUndefined, and NotRequested; no sentinel values. Verify default All and single-/multi-metric selections, metadata-only None, invalid mask bits, and selection-dependent work/memory estimates. F10 is a required regression.
 
 ## Differential tests
 
@@ -102,7 +105,10 @@ Use an explicit original sequence, an appended sequence, and a sequence with onl
 ## Regression and delivery gates
 
 - Preserve the accepted 405 baseline tests: Core 34, SignalProcessing 347, Serialization.Json 24 (per current T4.4 record); run all existing plus new tests in Release.
-- Release build/tests with warnings as errors on hosted Windows and Linux; no claim of hosted results until actual workflow evidence exists.
+- T5.1 adds 37 SignalProcessing tests; local complete Release results are Core 34/34, SignalProcessing 384/384, Serialization.Json 24/24 (442 total, 0 failed/skipped). T4's exact-bit fixtures remain part of the 347 existing SignalProcessing baseline and pass after extraction.
+- Internal estimator tests assert exact byte counts for metadata-only, every individual metric, representative combinations, MAD, All, N=1 undefined-only requests, and maximum valid counts. The code's bounded selection mask keeps memory calculation far below `long.MaxValue`; the exact maximum work estimate for `N=int.MaxValue` is asserted. Saturation is unreachable for valid T5.1 inputs (maximum work is `4*N+2`; maximum memory uses 370 limbs plus the fixed allowance), so tests verify maximum-input non-overflow rather than fabricate an impossible saturation input. Exact in-context memory equality or adjacent rejection cannot be tested through Core's whole-MiB budget because T5.1 estimates are all below 1 MiB. Public integration tests cover the representable 1 MiB acceptance and work-budget exact-equality/over-budget rejection. Do not alter Core granularity or claim byte-level public memory boundary coverage.
+- The original estimate (`512+8*L(mask)`) and measured cumulative allocations (MAD 1,944 B; All 3,624 B) motivated independent approval of `1368+8*L(mask)` (MAD 2,720 B; All 4,328 B). The 856-byte fixed allowance increase is documented in the numerical specification. Cumulative allocations do not establish peak-live memory or prove a universal upper bound; no hard allocation threshold is introduced.
+- Release build/tests with warnings as errors on hosted Windows and Linux; no claim of hosted results until actual workflow evidence exists. Local package validation passed for all three packages, including the T5.1 API in an isolated package-only consumer.
 - Scientific public API example for statistics/differences/trends/extrema/spectrum/residuals; deterministic synthetic data only and no domain/forecast interpretation.
 - Package all existing three production packages and run the isolated external NuGet consumer; assert `net10.0`, package IDs/versions and exact unchanged dependency IDs/versions (Core none; SignalProcessing -> Core + MathNet.Numerics 5.0.0; Serialization.Json -> SignalProcessing).
 - Reproducible benchmarks only after correctness, with runtime, hardware, input sizes, warm-up/repetitions, throughput/allocation and independent correctness validation. No arbitrary latency/throughput bar before representative measurements exist.
@@ -110,3 +116,5 @@ Use an explicit original sequence, an appended sequence, and a sequence with onl
 ## Deferred test domains
 
 Robust quantile estimators, irregular timestamp calculus, central/future-looking stencils, adaptive/prominence turning points, entropy/autocorrelation, advanced residual independence/whiteness claims and forecast evaluation are outside T5.1–T5.6 unless separately designed and approved.
+
+F11 remains a mandatory T5.5 acceptance condition as required by the independent T5.0 refinement. The detailed F11 issue text is not present in the T5.1 authorization; preserve the gate and make its exact wording available during T5.5 review rather than inventing a substitute.

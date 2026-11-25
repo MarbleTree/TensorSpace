@@ -1,6 +1,6 @@
 # ADR-T5-002: Define descriptive statistics and stability per metric
 
-- **Status:** Accepted T5.0 design decision; final T5.0 approval remains pending and implementation is not authorized
+- **Status:** T5.0 accepted; T5.1 implemented locally with approved memory estimate v1; hosted validation and independent implementation review remain outstanding; later milestones remain gated
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace numerical review
 
@@ -12,11 +12,11 @@ Finite binary64 observations can have overflowing raw sums/squares, cancellation
 
 For ordered finite `x[0..N-1]`, define mean as `sum(x)/N`, population/sample variance with denominator N/N-1 around the arithmetic mean, standard deviations as square roots, RMS as `sqrt(sum(x^2)/N)`, mean absolute deviation specifically around arithmetic mean, range as max-min, and net change as last-first. For N=1, population fields are defined (zero variance/std), sample variance/std are explicitly unavailable. Median/quantiles/MAD-about-median and higher moments are deferred.
 
-Extract T4's 34-limb exact accumulator and correctly-rounded mean converter into internal `TensorSpace.SignalProcessing.Numerics`; no public accumulator. Preserve T4 arithmetic, zero/sign semantics, cancellation checkpoints, exact-bit regression fixtures, and resource formulas v1. The mean is exact integer-unit accumulation followed by nearest/ties-to-even conversion.
+Extract T4's 34-limb exact accumulator and correctly-rounded mean converter into internal `TensorSpace.SignalProcessing.Numerics`; no public accumulator. Extraction is committed as `e8a27b5`; the 347 existing SignalProcessing tests pass after the move. Preserve T4 arithmetic, zero/sign semantics, cancellation checkpoints, exact-bit regression fixtures, and resource formulas v1. The mean is exact integer-unit accumulation followed by nearest/ties-to-even conversion.
 
 For variance, represent each finite `x[i]` as exact integer units `u[i]=x[i]*2^1074`; form `S=sum(u)`, `Q=sum(u^2)`, `C=NQ-S^2`. Population/sample variance are `C/N^2*2^-2148` and `C/[N(N-1)]*2^-2148`. This is exact centering about the mathematical mean, not the rounded binary64 mean, and does not subtract rounded raw moments. Mean absolute deviation uses exact `A=sum(abs(N*u[i]-S))` and `A/N^2*2^-1074`. Standard deviation and RMS use exponent-scaled rational square-root conversion directly from exact nonnegative sums; never round variance first. Range/net change use exact dyadic subtraction.
 
-For N up to `int.MaxValue`, require proved capacities of 34 limbs (2176 bits) for exact sum and 67 limbs (4288 bits) for sum-of-squares/central numerator. Overflow checks fail explicitly; no truncation. Mandatory fixture `[9007199254740992, 9007199254740994]` has exact mean `9007199254740993`, rounded mean `9007199254740992`, population/sample variance `1`/`2`, and population/sample standard deviation `1`/`sqrt(2)`.
+For N up to `int.MaxValue`, use 34 limbs (2176 bits) for exact sum/MAD and 67 limbs (4288 bits) for squares/central numerators. The proof bounds `u<2^2098`, `S<2^2129`, `Q<2^4227`, `NQ,S²,C<2^4258`, and `A<2^2161`; conversion intermediates are bounded independently below 4260 bits. Overflow checks fail explicitly; no truncation. Mandatory fixture `[9007199254740992, 9007199254740994]` has exact mean `9007199254740993`, rounded mean `9007199254740992`, population/sample variance `1`/`2`, and population/sample standard deviation `1`/`sqrt(2)`.
 
 Never use raw-moment floating subtraction, naive unscaled sums/squares, arbitrary clamping, or accuracy claims based only on finiteness. Use the signed-zero and correctly-rounded-underflow rules in `T5-NUMERICAL-SPEC.md`.
 
@@ -31,10 +31,10 @@ Never use raw-moment floating subtraction, naive unscaled sums/squares, arbitrar
 
 ## Consequences and unresolved questions
 
-Metric definitions/units, exact method, minimum counts, per-metric selection/availability, underflow, and all-or-nothing overflow behavior are specified. T5.1 implementation remains gated on limb-bound proof, correct rational/square-root rounding, independent rational references, exact-bit T4 regressions, and selection-dependent resource tests. No production code is authorized by this ADR.
+Metric definitions/units, exact method, minimum counts, per-metric selection/availability, underflow, and all-or-nothing overflow behavior are specified. Independent review approved T5.1 memory estimate v1 as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal. Cumulative-allocation measurements and their limitations are documented in `T5-NUMERICAL-SPEC.md`; the estimate is not a process-wide cap or proven universal upper bound. The T5.1 implementation is present locally and has passed Release build/tests (442 total) and package/consumer validation. Exact-SHA hosted CI and independent implementation review remain outstanding. No T5.2 work is authorized.
 
-## Questions for review
+## Implementation review status
 
-1. Prove 34-/67-limb capacities and rational conversion bounds for every finite `SampledSeries` length.
-2. Verify extraction leaves T4 bit patterns, cancellation order, resource v1, and all regression tests unchanged.
-3. Validate correctly rounded underflow and signed-zero behavior against independent rational/bit-level oracles.
+1. Fixed-limb bounds, exact rational mean-centered moments, and candidate/midpoint ties-to-even conversion are implemented with independent BigInteger references; implementation review remains required.
+2. T4 exact-bit regressions and version-1 resource behavior passed locally after extraction. Full Release build/tests and package/consumer validation pass locally; exact-SHA hosted validation remains outstanding.
+3. F9 and signed-zero/underflow behavior have exact fixtures. F10 metric default/state/value guards are implemented and tested. Exact memory-estimator values and the public whole-MiB boundary limitation are covered separately; the approved allowance and resource inventory are in `T5-NUMERICAL-SPEC.md`.

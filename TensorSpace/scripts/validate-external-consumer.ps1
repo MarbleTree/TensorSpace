@@ -151,6 +151,7 @@ using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
 using TensorSpace.Serialization.Json;
+using TensorSpace.SignalProcessing.Analysis.Statistics;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
 using TensorSpace.SignalProcessing.Spectral;
@@ -163,6 +164,21 @@ double[] values = Enumerable.Range(0, count)
 	.ToArray();
 SampledSeries input = new(values, TimeAxis.CreateUniform(count, 0.5, "seconds"), "V");
 NumericContext context = new();
+DescriptiveStatisticsResult statistics = Require(new DescriptiveStatisticsAnalyzer().Analyze(
+	input,
+	new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.Mean | DescriptiveStatisticSelection.RootMeanSquare),
+	context));
+if (statistics.ObservationCount != count
+	|| statistics.ValueUnit != "V"
+	|| !statistics.Mean.TryGetValue(out double mean)
+	|| !statistics.RootMeanSquare.TryGetValue(out double rms)
+	|| !double.IsFinite(mean)
+	|| !double.IsFinite(rms))
+{
+	throw new InvalidOperationException("T5.1 descriptive statistics package contract mismatch.");
+}
+Console.WriteLine($"T5.1 statistics: count={statistics.ObservationCount}; unit={statistics.ValueUnit}; mean={mean:R}; RMS={rms:R}");
+
 SmoothingResult identity = Require(new IdentitySmoother().Smooth(input, context));
 if (identity.SmoothedSeries.Count != count || identity.Diagnostics.OutputToInputIndexOffset != 0)
 {

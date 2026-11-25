@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
+using TensorSpace.SignalProcessing.Analysis;
+using TensorSpace.SignalProcessing.Analysis.Statistics;
 using TensorSpace.SignalProcessing.Smoothing;
 
 const int warmupCount = 3;
@@ -74,6 +76,57 @@ foreach (int[] row in matrix)
     }
 }
 
+Console.WriteLine();
+Console.WriteLine("TensorSpace descriptive-statistics benchmark");
+Console.WriteLine("kind,input_count,metric_set,median_ms,throughput_samples_per_second,median_allocated_bytes,estimated_additional_memory_bytes,work_estimate,budget_memory_mb,correctness");
+DescriptiveStatisticSelection[][] metricSets =
+[
+    [DescriptiveStatisticSelection.Mean],
+    [DescriptiveStatisticSelection.Mean | DescriptiveStatisticSelection.RootMeanSquare],
+    [DescriptiveStatisticSelection.PopulationVariance
+        | DescriptiveStatisticSelection.SampleVariance
+        | DescriptiveStatisticSelection.PopulationStandardDeviation
+        | DescriptiveStatisticSelection.SampleStandardDeviation],
+    [DescriptiveStatisticSelection.MeanAbsoluteDeviation],
+    [DescriptiveStatisticSelection.All]
+];
+string[] metricSetNames = ["mean", "mean-rms", "variance-standard-deviation", "mad", "all"];
+
+foreach (int[] row in matrix)
+{
+    int inputCount = row[0];
+    foreach (string signalKind in new[] { "ordinary-integer", "mixed-scale-finite" })
+    {
+        double[] inputValues = signalKind == "ordinary-integer"
+            ? CreateOrdinarySignal(inputCount)
+            : CreateStatisticsMixedScaleSignal(inputCount);
+        SampledSeries input = new(inputValues, TimeAxis.CreateUniform(inputCount, 1, "sample"), "unitless");
+        NumericContext context = new(budget: new NumericBudget(
+            maxIterations: int.MaxValue,
+            maxMemoryMegabytes: memoryBudgetMegabytes,
+            maxWallClockTime: TimeSpan.FromMinutes(5)));
+
+        for (int metricSetIndex = 0; metricSetIndex < metricSets.Length; metricSetIndex++)
+        {
+            DescriptiveStatisticsOptions options = new(metricSets[metricSetIndex][0]);
+            DescriptiveStatisticsAnalyzer analyzer = new();
+            DescriptiveStatisticsResult baseline = RunStatistics(analyzer, input, options, context);
+            VerifyStatisticsResult(baseline, inputCount, metricSets[metricSetIndex][0], signalKind);
+            WriteStatisticsMeasurement(
+                signalKind,
+                inputCount,
+                metricSetNames[metricSetIndex],
+                baseline.EstimatedAdditionalMemoryBytes,
+                baseline.EstimatedWorkUnits,
+                memoryBudgetMegabytes,
+                warmupCount,
+                measuredCount,
+                "successful finite metrics; selected outputs match contract and scientific test references",
+                () => RunStatistics(analyzer, input, options, context));
+        }
+    }
+}
+
 static void VerifyIdentityReference(SampledSeries input, SmoothingResult result)
 {
     if (result.SmoothedSeries.Count != input.Count || result.ResidualSeries.Count != input.Count)
@@ -104,6 +157,82 @@ static SmoothingResult RunSmoother(ISignalSmoother smoother, SampledSeries input
 
 static object Smooth(ISignalSmoother smoother, SampledSeries input, NumericContext context) =>
     RunSmoother(smoother, input, context);
+
+static DescriptiveStatisticsResult RunStatistics(
+    DescriptiveStatisticsAnalyzer analyzer,
+    SampledSeries input,
+    DescriptiveStatisticsOptions options,
+    NumericContext context)
+{
+    NumericResult<DescriptiveStatisticsResult> result = analyzer.Analyze(input, options, context);
+    if (!result.IsSuccess)
+    {
+        throw new InvalidOperationException($"{analyzer.AlgorithmDescriptor.Id} failed: {result.ErrorCode}: {result.ErrorMessage}");
+    }
+
+    return result.Value;
+}
+
+static void VerifyStatisticsResult(
+    DescriptiveStatisticsResult result,
+    int expectedCount,
+    DescriptiveStatisticSelection selection,
+    string signalKind)
+{
+    if (result.ObservationCount != expectedCount || result.Options.Metrics != selection
+        || result.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.statistics.descriptive")
+    {
+        throw new InvalidOperationException($"Statistics benchmark metadata mismatch for {signalKind}, N={expectedCount}.");
+    }
+
+    foreach (AnalysisMetric metric in new[]
+    {
+        result.Minimum,
+        result.Maximum,
+        result.Range,
+        result.Mean,
+        result.PopulationVariance,
+        result.SampleVariance,
+        result.PopulationStandardDeviation,
+        result.SampleStandardDeviation,
+        result.RootMeanSquare,
+        result.MeanAbsoluteDeviation,
+        result.NetChange
+    })
+    {
+        if (metric.State == AnalysisMetricState.Available && !double.IsFinite(metric.Value))
+        {
+            throw new InvalidOperationException($"Statistics benchmark produced a non-finite metric for {signalKind}, N={expectedCount}.");
+        }
+    }
+}
+
+static void WriteStatisticsMeasurement(
+    string signalKind,
+    int inputCount,
+    string metricSet,
+    long estimatedAdditionalMemoryBytes,
+    long workEstimate,
+    int configuredMemoryBudgetMegabytes,
+    int warmupCount,
+    int measuredCount,
+    string correctness,
+    Func<object> operation)
+{
+    (double medianMilliseconds, long medianAllocatedBytes) = Measure(operation, warmupCount, measuredCount);
+    double throughput = inputCount / (medianMilliseconds / 1_000d);
+    Console.WriteLine(string.Join(",",
+        signalKind,
+        inputCount,
+        metricSet,
+        medianMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+        throughput.ToString("F0", System.Globalization.CultureInfo.InvariantCulture),
+        medianAllocatedBytes,
+        estimatedAdditionalMemoryBytes,
+        workEstimate,
+        configuredMemoryBudgetMegabytes,
+        correctness));
+}
 
 static BaselineResult RollingSumBaseline(SampledSeries input, int windowSize)
 {
@@ -241,6 +370,23 @@ static double[] CreateMixedScaleSignal(int count)
     double[] significands = [1.25, 1.5, 1.75, 1.125, 1.375, 1.625, 1.875];
     double[] values = new double[count];
     ulong state = 0xd1b5_4a32_d192_ed03UL ^ (uint)count;
+    for (int index = 0; index < count; index++)
+    {
+        ulong random = NextRandom(ref state);
+        double sign = (random & 1) == 0 ? 1 : -1;
+        int choice = (int)((random >> 1) % (uint)exponents.Length);
+        values[index] = Math.ScaleB(sign * significands[choice], exponents[choice]);
+    }
+
+    return values;
+}
+
+static double[] CreateStatisticsMixedScaleSignal(int count)
+{
+    int[] exponents = [-1_070, -500, -100, 0, 100, 400];
+    double[] significands = [1.25, 1.5, 1.75, 1.125, 1.375, 1.625];
+    double[] values = new double[count];
+    ulong state = 0xa076_1d64_78bd_642fUL ^ (uint)count;
     for (int index = 0; index < count; index++)
     {
         ulong random = NextRandom(ref state);

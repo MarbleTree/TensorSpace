@@ -1,14 +1,14 @@
 # T5 Descriptive Analysis — Implementation Plan
 
-**Status:** Serial sequence and architecture approved in principle; refinements recorded. Final T5.0 approval is requested. No T5.1 work is authorized by this document.
+**Status:** T5.0 design accepted; T5.1 is implemented locally with the independently approved memory estimate v1. Package/hosted validation and T5.1 independent review remain outstanding. T5.2 and later remain unauthorized.
 
 ## Decision status
 
 - **Accepted existing contracts:** all T0–T4 APIs, numerical behavior, versions and resource formulas remain unchanged; .NET 10 and the existing three-package graph are retained.
 - **Review decisions incorporated:** metric availability/selections, exact statistics and difference arithmetic, slope-only trend results, turning-point value-bit preservation, and spectrum band bounds are fixed as described in the T5.0 numerical/contract documents.
-- **Proposed:** milestone boundaries, dependencies and measurable gates below are design; final T5.0 approval is not implementation authorization.
+- **Accepted sequence:** T5.1 through T5.6 remain serial; T5.0 acceptance authorizes T5.1 only and does not authorize T5.2.
 - **Alternatives considered:** replacing existing regression, making new assemblies/dependencies, starting all analyses in parallel, and optimizing rolling computations before evidence; prefer existing SignalProcessing APIs and a reviewable gated sequence.
-- **Remaining gates:** exact arithmetic/capacity proof for T5.1, then milestone-specific arithmetic/resource review gates below. The serial T5.1–T5.6 sequence is the accepted recommendation; no parallelization is proposed.
+- **Remaining gates:** complete exact-SHA hosted validation and obtain independent T5.1 numerical/implementation review. The approved memory formula and estimator tests are finalized; local package/consumer validation passes. Only then may separate milestone-specific reviews authorize later implementation. No parallelization is authorized.
 - **Deferred:** package publication, release tags, robust statistics, additional derivative/turning algorithms, forecasting and all explicitly excluded scope remain deferred.
 
 ## Global boundaries
@@ -22,13 +22,13 @@
 ## Proposed order and gates
 
 ### T5.1 — Descriptive statistics
-**Depends on:** final T5.0 approval; T5.1 formulas, API selection shape, units, signed zero, underflow, numeric failure and version-1 resource formula are specified here and in the contracts/spec.
+**Depends on:** accepted T5.0 design. T5.1 formulas, API selection shape, units, signed zero, underflow, numerical failure, work estimate and approved version-1 memory estimate are fixed.
 
 **Boundary:** count, min, max, range, arithmetic mean, population/sample variance and standard deviation, RMS, mean absolute deviation about the arithmetic mean, net change. Finite input; spacing-independent metrics accept uniform/timestamp axes. No quantiles or robust/shape statistics.
 
 **Implementation constraints:** extract the private T4 exact accumulator/mean converter to internal SignalProcessing.Numerics only after proving unchanged arithmetic, signed zero, cancellation order, exact-bit tests and T4 resource v1. Compute mean from exact integer units with correctly rounded ties-to-even conversion. Compute variance using exact `C=N*sum(u^2)-sum(u)^2` in fixed-width integer units; use exact-rational/scaled converters for variance, standard deviation, RMS and exact-mean MAD. Never center on the rounded mean or use raw-moment floating subtraction. Correctly rounded nonzero underflow is allowed; requested final overflow fails. Apply immutable metric selection and explicit Available/MathematicallyUndefined/NotRequested states; do not evaluate unrequested metrics.
 
-**Acceptance:** exact mandatory fixtures including `[9007199254740992, 9007199254740994]`; independent rational mean/variance/std/MAD/RMS oracles; constants/ramps/mixed scales/extremes/subnormals/signed zero and correctly rounded underflow; metric subsets proving unrequested overflow cannot fail; undefined sample fields at N=1; immutability, cancellation and selection-dependent work/fixed-limb memory boundaries; no T4 behavior, bit fixture, cancellation, or formula change; targeted tests and all 405 existing regressions pass.
+**Implementation status:** added `AnalysisMetric`, selection/options/result contracts, stable error/warning codes, exact statistics, approved resource estimates, deterministic checkpoints, independent BigInteger rational references, F9/F10 fixtures, signed-zero/underflow cases, extreme and mixed-scale cases, exact rational/square-root midpoint tests, and exact estimator/public budget-boundary tests. The T4 accumulator extraction is isolated in commit `e8a27b5`; the post-extraction T4 regressions pass. Local Release validation passes: build 0 warnings/errors and 442 tests (Core 34, SignalProcessing 384, Serialization.Json 24), 0 failed/skipped. All three packages and the isolated consumer using T5.1 mean/RMS pass locally. The approved v1 memory estimate is `1368+8*L(mask)`; benchmark/accounting limitations are in `T5-NUMERICAL-SPEC.md`. Final acceptance requires exact-SHA hosted Windows/Linux evidence and independent review. No T4 arithmetic/resource contract changed.
 
 ### T5.2 — Differences and derivative estimates
 **Depends on:** T5.1 contracts/test infrastructure; independent approval of formulas, output-series API and coordinate metadata.
@@ -67,11 +67,12 @@
 
 ## Review gates and stop conditions
 
-1. T5.0 independent architecture and numerical design approval authorizes only a separately scoped T5.1 task.
-2. Each later milestone has a review gate before dependent implementation; a gate does not authorize later milestones implicitly.
+1. T5.0 independent architecture and numerical design approval authorizes T5.1 only.
+2. T5.1 must pass independent numerical and implementation review before any T5.2 implementation; later milestones each require their own explicit gate.
 3. Any changed T0–T4 behavior, T4 work/memory formula, package dependency, API/unit/coordinate convention, or unresolved numeric policy stops implementation for a revised design approval.
 4. Release gate requires independently derived numerical oracles; the production implementation cannot serve as its own oracle.
-5. No release tag, package publication, or Aetherion behavior change is included.
+5. F11 remains a mandatory T5.5 acceptance condition. Its detailed issue text is not included in the T5.1 authorization and must be preserved verbatim when made available for that review.
+6. No release tag, package publication, or Aetherion behavior change is included.
 
 ## Sequence rationale
 

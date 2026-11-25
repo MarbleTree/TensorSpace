@@ -15,6 +15,13 @@ internal sealed class ExactBinary64Accumulator
 
     internal ReadOnlySpan<ulong> Magnitude => _magnitude;
 
+    internal void Reset()
+    {
+        Array.Clear(_magnitude);
+        _sign = 0;
+        TermCount = 0;
+    }
+
     internal bool TryAdd(double value)
     {
         if (TermCount == int.MaxValue || !Update(value, subtract: false))

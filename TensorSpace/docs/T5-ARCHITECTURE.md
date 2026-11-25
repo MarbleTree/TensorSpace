@@ -1,10 +1,10 @@
 # T5 Descriptive Numerical Analysis — Architecture
 
-**Status:** T5.0 design refinement incorporating independent review decisions. The architecture and capability boundaries are approved in principle; final T5.0 approval is requested. T0–T4 remain accepted. No T5 production API or algorithm is implemented or authorized.
+**Status:** T5.0 received independent design acceptance. T5.1 statistics are implemented locally with the independently approved memory estimate v1; local build/tests and package/consumer validation pass. Exact-SHA hosted validation and independent implementation review remain outstanding. No T5.2 work is authorized. T0–T4 remain accepted.
 
 ## Review basis and baseline
 
-This design records repository baseline `2eef2cf3e4fc28171915c58e4dd97f1a4fb03cdb` (clean worktree at review start). Reviewed the TensorSpace and Aetherion READMEs/architecture/roadmaps and migration histories; Core, numerical, T2/T3/T4 design documents and ADRs; all production project READMEs; relevant Core, preprocessing, spectral, harmonic, smoothing and JSON contracts; tests; the scientific smoothing consumer; benchmark documentation; external NuGet consumer script; and the Windows/Linux CI workflow. Aetherion's `VISION-AND-REQUIREMENTS.md` and `RESEARCH-PROTOCOL.md` are available. They establish a separate, domain-specific research consumer; they do not authorize finance semantics in TensorSpace.
+The original T5 design baseline was `2eef2cf3e4fc28171915c58e4dd97f1a4fb03cdb`; the accepted refined design/documentation HEAD was `590a160bce415b2e6381000036ebb36cef37d7c2`. T5.0 acceptance authorizes T5.1 only. Aetherion's `VISION-AND-REQUIREMENTS.md` and `RESEARCH-PROTOCOL.md` were available during design and establish a separate, domain-specific research consumer; they do not authorize finance semantics in TensorSpace.
 
 The accepted baseline is three .NET 10 production packages: Core (no package dependencies), SignalProcessing (Core plus existing MathNet.Numerics 5.0.0), and optional Serialization.Json (SignalProcessing). The accepted regression baseline is 405 tests, with Windows/Linux Release, scientific-consumer, package, and isolated external-consumer evidence recorded in the existing roadmap/log. T5.0 does not claim a new hosted run.
 
@@ -24,7 +24,7 @@ The accepted baseline is three .NET 10 production packages: Core (no package dep
 | Trailing SMA and alignment | `SmoothingResult.Diagnostics` | Compose offsets explicitly; do not modify T4 outputs or resource formulas. |
 | Package boundary | Current three projects | Add T5 namespaces to SignalProcessing; no package/project/dependency. |
 
-There is no general statistics API in Core. T1 preprocessing has specialized mean/detrending results; it is not a reusable all-statistics contract. T4's exact accumulator is implementation-specific to smoothing today. The reviewed T5.1 design selects extraction of the exact accumulator and correctly-rounded mean converter into an internal `TensorSpace.SignalProcessing.Numerics` namespace. The types remain non-public; extraction is gated on preserving T4 arithmetic, signed zero, cancellation checkpoints, exact-bit regression coverage, and version-1 resource formulas. T5.0 performs no extraction.
+There is no general statistics API in Core. T1 preprocessing has specialized mean/detrending results; it is not a reusable all-statistics contract. T4's exact accumulator and correctly-rounded mean converter were extracted as internal types in `TensorSpace.SignalProcessing.Numerics` in reviewable commit `e8a27b5`; no public accumulator was added. The existing 347 SignalProcessing regressions passed after the move. T4's arithmetic, signed-zero behavior, cancellation sequence and version-1 resource formulas remain unchanged.
 
 ## Boundary and namespace proposal
 
@@ -36,7 +36,7 @@ Keep all proposed production contracts in `TensorSpace.SignalProcessing`:
 - `TensorSpace.SignalProcessing.Analysis.TurningPoints`
 - `TensorSpace.SignalProcessing.Analysis.Spectral`
 
-These Analysis subnamespaces are accepted in principle; they are not implemented namespaces. `TensorSpace.Core` stays focused on data, axes, context, results, and metadata. Although some statistics do not depend on sampling, placing them in SignalProcessing avoids expanding Core with its first numerical-analysis algorithms and a new cross-domain sequence abstraction. The observed reuse surface is sampled signals, residual series, and spectra; no independent non-SignalProcessing consumer demonstrates a shared API need. Reconsider Core placement only with concrete additional consumers and a stable common input contract.
+These Analysis subnamespaces are accepted. T5.1 types are being implemented in `Analysis` and `Analysis.Statistics`; later subnamespaces remain gated. `TensorSpace.Core` stays focused on data, axes, context, results, and metadata. Although some statistics do not depend on sampling, placing them in SignalProcessing avoids expanding Core with its first numerical-analysis algorithms and a new cross-domain sequence abstraction. The observed reuse surface is sampled signals, residual series, and spectra; no independent non-SignalProcessing consumer demonstrates a shared API need. Reconsider Core placement only with concrete additional consumers and a stable common input contract.
 
 The Analysis parent namespace may hold only cross-cutting result/error metadata if needed; avoid a public umbrella API or generic algorithm/pipeline framework. No new package, dependency, finance type, registry, plugin contract, or public Core type is proposed.
 
@@ -68,10 +68,10 @@ Use concrete immutable options, result fields, and `ImmutableArray<T>` collectio
 
 **Alternatives considered:** adding statistics to Core; a new Analysis package; generic result/pipeline/coordinate frameworks; independent regression; normal-equation variance; central/forward derivative APIs; future-dependent prominence detection; new FFT/harmonic implementations. Rejected or deferred for scope, dependency, numerical, causality, or evidence reasons; see ADRs.
 
-**Remaining gates:** final T5.0 approval; independent arithmetic/capacity proof and exact-bit regression check for the shared accumulator extraction; T5.2 quotient-conversion proof; T5.3 aggregate resource and shared-time validation; T5.5 scaled spectral reductions, odd/even band bounds and DTO sizes. No T5.1 numeric rule or API metric-availability policy is left to implementation discretion. No fit R-squared is proposed without source identity. Direction classification remains deferred.
+**T5.0 acceptance:** independently approved; T5.1 is the only authorized implementation. T5.1 memory estimate v1 is finalized as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal; rationale and limitations are recorded in `T5-NUMERICAL-SPEC.md`. Local package/consumer validation passes; exact-SHA hosted Windows/Linux evidence and independent implementation review remain outstanding. T5.2 quotient-conversion proof, T5.3 aggregate resource/shared-time validation, T5.4 confirmation alignment, and T5.5 scaled spectral reductions/odd-even band bounds/DTO sizes remain later gates. F11 remains a mandatory T5.5 acceptance condition; its detailed finding is not present in the T5.1 authorization and must not be reinterpreted here. No fit R-squared is proposed without source identity. Direction classification remains deferred.
 
 ## Deferred capabilities
 
 Median, quantiles, median absolute deviation and other robust estimators; irregular-time derivative/trend/spectral analysis; forward/central/higher-order schemes; adaptive/thresholded/prominence peaks and minimum-separation policies; spectrum interpolation/frequency refinement; autocorrelation, spectral entropy and advanced residual diagnostics; generic temporal coordinate provenance; optimization based on unbenchmarked assumptions; forecasting and domain interpretation.
 
-See `T5-ANALYSIS-CONTRACTS.md`, `T5-NUMERICAL-SPEC.md`, `T5-IMPLEMENTATION-PLAN.md`, `T5-TEST-PLAN.md`, and ADR-T5-001 through ADR-T5-006. T5.1 remains blocked pending final T5.0 approval.
+See `T5-ANALYSIS-CONTRACTS.md`, `T5-NUMERICAL-SPEC.md`, `T5-IMPLEMENTATION-PLAN.md`, `T5-TEST-PLAN.md`, and ADR-T5-001 through ADR-T5-006. Stop after T5.1 for independent numerical and implementation review; do not begin T5.2.

@@ -1,6 +1,6 @@
 # ADR-T5-005: Describe existing spectra and residuals under explicit normalization
 
-- **Status:** Accepted T5.0 design decision; final T5.0 approval remains pending and implementation is not authorized
+- **Status:** T5.0 accepted; T5.5 remains gated pending its milestone review; F11 is a mandatory acceptance condition
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace numerical review
 
@@ -29,6 +29,8 @@ Correctly rounded nonzero underflow to signed zero is permitted; final overflow 
 ## Consequences and unresolved questions
 
 T5 preserves T1 normalization/window semantics and makes band limits auditable. No FFT, fitting algorithm, T1 metadata change, or fit R-squared is authorized. Later implementation gates are the scaled reduction/correctly-rounded underflow tests, theoretical-Nyquist validation, and exact DTO/resource constants.
+
+F11 remains a mandatory T5.5 acceptance condition. Its detailed finding text is not present in the T5.1 authorization and must be preserved verbatim when provided for that review; this ADR does not infer a replacement.
 
 ## Questions for review
 

@@ -1,6 +1,6 @@
 # ADR-T5-006: Distinguish undefined metrics from numerical failure
 
-- **Status:** Accepted T5.0 design decision; final T5.0 approval remains pending and implementation is not authorized
+- **Status:** T5.0 accepted; shared AnalysisMetric and T5.1 statistics availability behavior are implemented locally; approved memory estimate v1; hosted validation and independent review remain outstanding; later families remain gated
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture and numerical review
 
@@ -28,6 +28,8 @@ Use operation-family stable `analysis.*` codes; unknown metric bits and malforme
 ## Consequences and unresolved questions
 
 A small immutable `AnalysisMetric` contract and named result fields are selected. Its three-state availability prevents ambiguity between undefined and unrequested metrics. Operation-level failure remains all-or-nothing for requested defined metrics; no partial-result success is introduced. This ADR preserves `NumericResult` conventions and does not change Core.
+
+T5.1 resolves F10: default construction is a valid `NotRequested` value with reason `analysis.metric_not_requested`; only internal factories construct available/undefined values, unavailable `Value` throws, and `TryGetValue` returns false. F9 is covered by independently derived exact subnormal variance/RMS/standard-deviation cases. A requested proven nonzero underflow returns signed zero and emits `analysis.nonzero_underflow`; exact mathematical zero does not warn.
 
 ## Questions for review
 

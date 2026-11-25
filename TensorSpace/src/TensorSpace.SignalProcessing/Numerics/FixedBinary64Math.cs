@@ -1,0 +1,763 @@
+using System.Numerics;
+
+namespace TensorSpace.SignalProcessing.Numerics;
+
+internal static class FixedBinary64Math
+{
+    internal const int MomentLimbCount = 67;
+    internal const int SumLimbCount = ExactBinary64Accumulator.LimbCount;
+
+    private const ulong SignificandMask = (1UL << 52) - 1;
+    private const ulong HiddenBit = 1UL << 52;
+    private const ulong MaximumFiniteBits = 0x7fef_ffff_ffff_ffff;
+
+    internal static bool TryAddSquare(Span<ulong> sumSquares, double value)
+    {
+        if (sumSquares.Length != MomentLimbCount || !double.IsFinite(value))
+        {
+            return false;
+        }
+
+        GetComponents(value, out ulong significand, out int shift, out _);
+        UInt128 square = (UInt128)significand * significand;
+        Span<ulong> words = stackalloc ulong[2];
+        words[0] = (ulong)square;
+        words[1] = (ulong)(square >> 64);
+        return AddShiftedWords(sumSquares, words, shift * 2);
+    }
+
+    internal static bool TryAddCenteredAbsoluteDeviation(
+        Span<ulong> total,
+        Span<ulong> term,
+        ReadOnlySpan<ulong> exactSum,
+        int exactSumSign,
+        double value,
+        int count)
+    {
+        if (total.Length != SumLimbCount
+            || term.Length != SumLimbCount
+            || exactSum.Length != SumLimbCount
+            || count <= 0
+            || !double.IsFinite(value)
+            || exactSumSign is < -1 or > 1)
+        {
+            return false;
+        }
+
+        term.Clear();
+        GetComponents(value, out ulong significand, out int shift, out int valueSign);
+        UInt128 scaledSignificand = (UInt128)significand * (uint)count;
+        Span<ulong> words = stackalloc ulong[2];
+        words[0] = (ulong)scaledSignificand;
+        words[1] = (ulong)(scaledSignificand >> 64);
+        if (!SetShiftedWords(term, words, shift))
+        {
+            return false;
+        }
+
+        if (valueSign == 0)
+        {
+            if (exactSumSign == 0)
+            {
+                return true;
+            }
+
+            if (!CopyMagnitude(exactSum, term))
+            {
+                return false;
+            }
+        }
+        else if (exactSumSign == 0 || valueSign != exactSumSign)
+        {
+            if (!AddMagnitude(term, exactSum))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            int comparison = CompareMagnitude(term, exactSum);
+            if (comparison >= 0)
+            {
+                if (!SubtractMagnitudeInPlace(term, exactSum))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if (!SubtractMagnitude(exactSum, term, term))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return AddMagnitude(total, term);
+    }
+
+    internal static bool TryMultiply(
+        ReadOnlySpan<ulong> left,
+        ReadOnlySpan<ulong> right,
+        Span<ulong> product)
+    {
+        if (product.Length == 0 || left.Length == 0 || right.Length == 0)
+        {
+            return false;
+        }
+
+        product.Clear();
+        for (int i = 0; i < left.Length; i++)
+        {
+            UInt128 carry = 0;
+            for (int j = 0; j < right.Length; j++)
+            {
+                int index = i + j;
+                if (index >= product.Length)
+                {
+                    return false;
+                }
+
+                UInt128 current = (UInt128)left[i] * right[j] + product[index] + carry;
+                product[index] = (ulong)current;
+                carry = current >> 64;
+            }
+
+            int carryIndex = i + right.Length;
+            while (carry != 0)
+            {
+                if (carryIndex >= product.Length)
+                {
+                    return false;
+                }
+
+                UInt128 current = (UInt128)product[carryIndex] + carry;
+                product[carryIndex] = (ulong)current;
+                carry = current >> 64;
+                carryIndex++;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool TryMultiplyByUInt64(
+        ReadOnlySpan<ulong> value,
+        ulong multiplier,
+        Span<ulong> product)
+    {
+        if (value.Length == 0 || product.Length < value.Length)
+        {
+            return false;
+        }
+
+        product.Clear();
+        UInt128 carry = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            UInt128 current = (UInt128)value[i] * multiplier + carry;
+            product[i] = (ulong)current;
+            carry = current >> 64;
+        }
+
+        if (carry != 0)
+        {
+            if (value.Length >= product.Length)
+            {
+                return false;
+            }
+
+            product[value.Length] = (ulong)carry;
+        }
+
+        return true;
+    }
+
+    internal static bool TrySubtract(
+        ReadOnlySpan<ulong> minuend,
+        ReadOnlySpan<ulong> subtrahend,
+        Span<ulong> difference)
+    {
+        if (minuend.Length != subtrahend.Length || difference.Length < minuend.Length
+            || CompareMagnitude(minuend, subtrahend) < 0)
+        {
+            return false;
+        }
+
+        ulong borrow = 0;
+        for (int i = 0; i < minuend.Length; i++)
+        {
+            ulong current = minuend[i];
+            ulong partial = current - subtrahend[i];
+            bool firstBorrow = current < subtrahend[i];
+            ulong result = partial - borrow;
+            bool secondBorrow = partial < borrow;
+            difference[i] = result;
+            borrow = firstBorrow || secondBorrow ? 1UL : 0UL;
+        }
+
+        return borrow == 0;
+    }
+
+    internal static int CompareMagnitude(ReadOnlySpan<ulong> left, ReadOnlySpan<ulong> right)
+    {
+        int length = Math.Max(left.Length, right.Length);
+        for (int i = length - 1; i >= 0; i--)
+        {
+            ulong leftLimb = i < left.Length ? left[i] : 0;
+            ulong rightLimb = i < right.Length ? right[i] : 0;
+            if (leftLimb != rightLimb)
+            {
+                return leftLimb > rightLimb ? 1 : -1;
+            }
+        }
+
+        return 0;
+    }
+
+    internal static bool IsZero(ReadOnlySpan<ulong> value)
+    {
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (value[i] != 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool TryRoundRationalToDouble(
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        int unitScaleDown,
+        Span<ulong> workspace,
+        out double result)
+    {
+        result = 0;
+        if (denominator == 0 || unitScaleDown < 0 || numerator.Length > MomentLimbCount || workspace.Length < MomentLimbCount)
+        {
+            return false;
+        }
+
+        if (IsZero(numerator))
+        {
+            return true;
+        }
+
+        ulong lower = FindRationalFloor(numerator, denominator, unitScaleDown, workspace);
+        if (lower == MaximumFiniteBits)
+        {
+            int overflowMidpointComparison = CompareRationalWithOverflowMidpoint(numerator, denominator, unitScaleDown, workspace);
+            if (overflowMidpointComparison >= 0)
+            {
+                return false;
+            }
+
+            result = BitConverter.Int64BitsToDouble(unchecked((long)MaximumFiniteBits));
+            return true;
+        }
+
+        int midpointComparison = CompareRationalWithUpperMidpoint(lower, numerator, denominator, unitScaleDown, workspace);
+        bool roundsUp = midpointComparison > 0 || (midpointComparison == 0 && (lower & 1) != 0);
+        ulong rounded = roundsUp ? lower + 1 : lower;
+        result = BitConverter.Int64BitsToDouble(unchecked((long)rounded));
+        return double.IsFinite(result);
+    }
+
+    internal static bool TryRoundSquareRootRatioToDouble(
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        Span<ulong> workspace,
+        out double result)
+    {
+        result = 0;
+        if (denominator == 0 || numerator.Length > MomentLimbCount || workspace.Length < MomentLimbCount)
+        {
+            return false;
+        }
+
+        if (IsZero(numerator))
+        {
+            return true;
+        }
+
+        ulong lower = FindSquareRootFloor(numerator, denominator, workspace);
+        int midpointComparison = CompareSquareRootWithUpperMidpoint(lower, numerator, denominator, workspace);
+        bool roundsUp = midpointComparison > 0 || (midpointComparison == 0 && (lower & 1) != 0);
+
+        if (lower == MaximumFiniteBits)
+        {
+            midpointComparison = CompareSquareRootWithOverflowMidpoint(numerator, denominator, workspace);
+            if (midpointComparison >= 0)
+            {
+                return false;
+            }
+
+            result = BitConverter.Int64BitsToDouble(unchecked((long)MaximumFiniteBits));
+            return true;
+        }
+
+        ulong rounded = roundsUp ? lower + 1 : lower;
+        result = BitConverter.Int64BitsToDouble(unchecked((long)rounded));
+        return double.IsFinite(result);
+    }
+
+    private static ulong FindRationalFloor(
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        int unitScaleDown,
+        Span<ulong> workspace)
+    {
+        ulong lower = 0;
+        ulong upper = MaximumFiniteBits;
+        while (lower < upper)
+        {
+            ulong distance = upper - lower;
+            ulong candidate = lower + (distance / 2) + (distance & 1);
+            if (CompareRationalCandidate(candidate, numerator, denominator, unitScaleDown, workspace) <= 0)
+            {
+                lower = candidate;
+            }
+            else
+            {
+                upper = candidate - 1;
+            }
+        }
+
+        return lower;
+    }
+
+    private static ulong FindSquareRootFloor(ReadOnlySpan<ulong> numerator, ulong denominator, Span<ulong> workspace)
+    {
+        ulong lower = 0;
+        ulong upper = MaximumFiniteBits;
+        while (lower < upper)
+        {
+            ulong distance = upper - lower;
+            ulong candidate = lower + (distance / 2) + (distance & 1);
+            if (CompareSquareCandidate(candidate, numerator, denominator, workspace) <= 0)
+            {
+                lower = candidate;
+            }
+            else
+            {
+                upper = candidate - 1;
+            }
+        }
+
+        return lower;
+    }
+
+    private static int CompareRationalCandidate(
+        ulong bits,
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        int unitScaleDown,
+        Span<ulong> workspace)
+    {
+        GetComponents(BitConverter.Int64BitsToDouble(unchecked((long)bits)), out ulong significand, out int shift, out _);
+        UInt128 product = (UInt128)significand * denominator;
+        Span<ulong> words = stackalloc ulong[2];
+        words[0] = (ulong)product;
+        words[1] = (ulong)(product >> 64);
+        if (!SetShiftedWords(workspace, words, unitScaleDown + shift))
+        {
+            return 1;
+        }
+
+        return CompareMagnitude(workspace, numerator);
+    }
+
+    private static int CompareRationalWithUpperMidpoint(
+        ulong lowerBits,
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        int unitScaleDown,
+        Span<ulong> workspace)
+    {
+        GetMidpointComponents(lowerBits, out ulong significand, out int shift);
+        UInt128 product = (UInt128)significand * denominator;
+        Span<ulong> words = stackalloc ulong[2];
+        words[0] = (ulong)product;
+        words[1] = (ulong)(product >> 64);
+        int midpointShift = unitScaleDown + shift - 1;
+        if (midpointShift >= 0)
+        {
+            if (!SetShiftedWords(workspace, words, midpointShift))
+            {
+                return -1;
+            }
+
+            return CompareMagnitude(numerator, workspace);
+        }
+
+        if (!SetShiftedWords(workspace, words, shift))
+        {
+            return -1;
+        }
+
+        return CompareMagnitude(numerator, workspace, 1);
+    }
+
+    private static int CompareRationalWithOverflowMidpoint(
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        int unitScaleDown,
+        Span<ulong> workspace)
+    {
+        GetMidpointComponents(MaximumFiniteBits, out ulong significand, out int shift, overflow: true);
+        UInt128 product = (UInt128)significand * denominator;
+        Span<ulong> words = stackalloc ulong[2];
+        words[0] = (ulong)product;
+        words[1] = (ulong)(product >> 64);
+        int midpointShift = unitScaleDown + shift - 1;
+        if (midpointShift >= 0)
+        {
+            if (!SetShiftedWords(workspace, words, midpointShift))
+            {
+                return -1;
+            }
+
+            return CompareMagnitude(numerator, workspace);
+        }
+
+        if (!SetShiftedWords(workspace, words, shift))
+        {
+            return -1;
+        }
+
+        return CompareMagnitude(numerator, workspace, 1);
+    }
+
+    private static int CompareSquareCandidate(
+        ulong bits,
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        Span<ulong> workspace)
+    {
+        GetComponents(BitConverter.Int64BitsToDouble(unchecked((long)bits)), out ulong significand, out int shift, out _);
+        if (!SetSquareTimesDenominator(workspace, significand, shift, denominator))
+        {
+            return 1;
+        }
+
+        return CompareMagnitude(workspace, numerator);
+    }
+
+    private static int CompareSquareRootWithUpperMidpoint(
+        ulong lowerBits,
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        Span<ulong> workspace)
+    {
+        GetMidpointComponents(lowerBits, out ulong significand, out int shift);
+        bool quarteredShift = shift >= 1;
+        if (!SetSquareTimesDenominator(workspace, significand, shift, denominator, midpoint: quarteredShift))
+        {
+            return -1;
+        }
+
+        return quarteredShift
+            ? CompareMagnitude(numerator, workspace)
+            : CompareMagnitude(numerator, workspace, 2);
+    }
+
+    private static int CompareSquareRootWithOverflowMidpoint(
+        ReadOnlySpan<ulong> numerator,
+        ulong denominator,
+        Span<ulong> workspace)
+    {
+        GetMidpointComponents(MaximumFiniteBits, out ulong significand, out int shift, overflow: true);
+        if (!SetSquareTimesDenominator(workspace, significand, shift, denominator, midpoint: true))
+        {
+            return -1;
+        }
+
+        return CompareMagnitude(numerator, workspace);
+    }
+
+    private static bool SetSquareTimesDenominator(
+        Span<ulong> destination,
+        ulong significand,
+        int shift,
+        ulong denominator,
+        bool midpoint = false)
+    {
+        UInt128 square = (UInt128)significand * significand;
+        Span<ulong> words = stackalloc ulong[3];
+        MultiplyUInt128ByUInt64(square, denominator, words);
+        return SetShiftedWords(destination, words, (shift * 2) - (midpoint ? 2 : 0));
+    }
+
+    private static void MultiplyUInt128ByUInt64(UInt128 value, ulong multiplier, Span<ulong> product)
+    {
+        ulong low = (ulong)value;
+        ulong high = (ulong)(value >> 64);
+        UInt128 lowProduct = (UInt128)low * multiplier;
+        UInt128 highProduct = (UInt128)high * multiplier;
+        ulong middle = (ulong)(lowProduct >> 64) + (ulong)highProduct;
+        ulong carry = middle < (ulong)(lowProduct >> 64) ? 1UL : 0UL;
+        product[0] = (ulong)lowProduct;
+        product[1] = middle;
+        product[2] = (ulong)(highProduct >> 64) + carry;
+    }
+
+    private static void GetMidpointComponents(ulong lowerBits, out ulong significand, out int shift, bool overflow = false)
+    {
+        GetComponents(BitConverter.Int64BitsToDouble(unchecked((long)lowerBits)), out ulong lowerSignificand, out int lowerShift, out _);
+        ulong upperBits = overflow ? 0x7ff0_0000_0000_0000 : lowerBits + 1;
+        ulong upperSignificand;
+        int upperShift;
+        if (overflow)
+        {
+            upperSignificand = HiddenBit;
+            upperShift = 2_046;
+        }
+        else
+        {
+            GetComponents(BitConverter.Int64BitsToDouble(unchecked((long)upperBits)), out upperSignificand, out upperShift, out _);
+        }
+
+        shift = Math.Min(lowerShift, upperShift);
+        significand = (lowerSignificand << (lowerShift - shift)) + (upperSignificand << (upperShift - shift));
+    }
+
+    private static void GetComponents(double value, out ulong significand, out int shift, out int sign)
+    {
+        ulong bits = unchecked((ulong)BitConverter.DoubleToInt64Bits(value));
+        ulong exponent = (bits >> 52) & 0x7ff;
+        significand = bits & SignificandMask;
+        if (exponent == 0)
+        {
+            shift = 0;
+        }
+        else
+        {
+            significand |= HiddenBit;
+            shift = (int)exponent - 1;
+        }
+
+        sign = significand == 0 ? 0 : (bits >> 63) == 0 ? 1 : -1;
+    }
+
+    private static bool SetShiftedWords(Span<ulong> destination, ReadOnlySpan<ulong> words, int shift)
+    {
+        destination.Clear();
+        if (shift < 0)
+        {
+            return false;
+        }
+
+        int wordOffset = shift / 64;
+        int bitOffset = shift % 64;
+        for (int i = 0; i < words.Length; i++)
+        {
+            ulong word = words[i];
+            if (word == 0)
+            {
+                continue;
+            }
+
+            int index = wordOffset + i;
+            if (index >= destination.Length)
+            {
+                return false;
+            }
+
+            destination[index] |= word << bitOffset;
+            if (bitOffset != 0)
+            {
+                ulong high = word >> (64 - bitOffset);
+                if (high != 0)
+                {
+                    if (index + 1 >= destination.Length)
+                    {
+                        return false;
+                    }
+
+                    destination[index + 1] |= high;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool AddShiftedWords(Span<ulong> destination, ReadOnlySpan<ulong> words, int shift)
+    {
+        if (shift < 0)
+        {
+            return false;
+        }
+
+        int wordOffset = shift / 64;
+        int bitOffset = shift % 64;
+        int wordCount = words.Length + (bitOffset == 0 ? 0 : 1);
+        ulong carry = 0;
+        for (int i = 0; i < wordCount; i++)
+        {
+            ulong addend = 0;
+            int source = i;
+            if (source < words.Length)
+            {
+                addend |= words[source] << bitOffset;
+            }
+
+            if (bitOffset != 0 && source > 0 && source - 1 < words.Length)
+            {
+                addend |= words[source - 1] >> (64 - bitOffset);
+            }
+
+            int index = wordOffset + i;
+            if (index >= destination.Length)
+            {
+                return addend == 0 && carry == 0;
+            }
+
+            ulong current = destination[index];
+            ulong partial = current + addend;
+            bool firstCarry = partial < current;
+            ulong sum = partial + carry;
+            bool secondCarry = sum < partial;
+            destination[index] = sum;
+            carry = firstCarry || secondCarry ? 1UL : 0UL;
+        }
+
+        int carryIndex = wordOffset + wordCount;
+        while (carry != 0)
+        {
+            if (carryIndex >= destination.Length)
+            {
+                return false;
+            }
+
+            ulong current = destination[carryIndex];
+            destination[carryIndex] = current + 1;
+            carry = destination[carryIndex] == 0 ? 1UL : 0UL;
+            carryIndex++;
+        }
+
+        return true;
+    }
+
+    private static bool AddMagnitude(Span<ulong> destination, ReadOnlySpan<ulong> addend)
+    {
+        ulong carry = 0;
+        for (int i = 0; i < destination.Length; i++)
+        {
+            ulong value = i < addend.Length ? addend[i] : 0;
+            ulong current = destination[i];
+            ulong partial = current + value;
+            bool firstCarry = partial < current;
+            ulong sum = partial + carry;
+            bool secondCarry = sum < partial;
+            destination[i] = sum;
+            carry = firstCarry || secondCarry ? 1UL : 0UL;
+        }
+
+        return carry == 0;
+    }
+
+    private static bool SubtractMagnitudeInPlace(Span<ulong> destination, ReadOnlySpan<ulong> subtrahend)
+    {
+        ulong borrow = 0;
+        for (int i = 0; i < destination.Length; i++)
+        {
+            ulong value = i < subtrahend.Length ? subtrahend[i] : 0;
+            ulong current = destination[i];
+            ulong partial = current - value;
+            bool firstBorrow = current < value;
+            ulong difference = partial - borrow;
+            bool secondBorrow = partial < borrow;
+            destination[i] = difference;
+            borrow = firstBorrow || secondBorrow ? 1UL : 0UL;
+        }
+
+        return borrow == 0;
+    }
+
+    private static bool SubtractMagnitude(
+        ReadOnlySpan<ulong> minuend,
+        ReadOnlySpan<ulong> subtrahend,
+        Span<ulong> difference)
+    {
+        ulong borrow = 0;
+        for (int i = 0; i < difference.Length; i++)
+        {
+            ulong left = i < minuend.Length ? minuend[i] : 0;
+            ulong right = i < subtrahend.Length ? subtrahend[i] : 0;
+            ulong partial = left - right;
+            bool firstBorrow = left < right;
+            ulong result = partial - borrow;
+            bool secondBorrow = partial < borrow;
+            difference[i] = result;
+            borrow = firstBorrow || secondBorrow ? 1UL : 0UL;
+        }
+
+        return borrow == 0;
+    }
+
+    private static bool CopyMagnitude(ReadOnlySpan<ulong> source, Span<ulong> destination)
+    {
+        destination.Clear();
+        if (source.Length > destination.Length)
+        {
+            return false;
+        }
+
+        source.CopyTo(destination);
+        return true;
+    }
+
+    private static int CompareMagnitude(ReadOnlySpan<ulong> left, ReadOnlySpan<ulong> right, int leftShift)
+    {
+        int length = Math.Max(left.Length, right.Length);
+        int leftBitLength = GetBitLength(left) + leftShift;
+        int rightBitLength = GetBitLength(right);
+        if (leftBitLength != rightBitLength)
+        {
+            return leftBitLength > rightBitLength ? 1 : -1;
+        }
+
+        int wordOffset = leftShift / 64;
+        int bitOffset = leftShift % 64;
+        for (int i = Math.Max(length, (leftBitLength + 63) / 64) - 1; i >= 0; i--)
+        {
+            ulong shifted = 0;
+            int sourceIndex = i - wordOffset;
+            if (sourceIndex >= 0 && sourceIndex < left.Length)
+            {
+                shifted |= left[sourceIndex] << bitOffset;
+            }
+
+            if (bitOffset != 0 && sourceIndex > 0 && sourceIndex - 1 < left.Length)
+            {
+                shifted |= left[sourceIndex - 1] >> (64 - bitOffset);
+            }
+
+            ulong rightLimb = i < right.Length ? right[i] : 0;
+            if (shifted != rightLimb)
+            {
+                return shifted > rightLimb ? 1 : -1;
+            }
+        }
+
+        return 0;
+    }
+
+    private static int GetBitLength(ReadOnlySpan<ulong> value)
+    {
+        for (int i = value.Length - 1; i >= 0; i--)
+        {
+            if (value[i] != 0)
+            {
+                return (i * 64) + (64 - BitOperations.LeadingZeroCount(value[i]));
+            }
+        }
+
+        return 0;
+    }
+
+}

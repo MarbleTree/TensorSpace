@@ -1,14 +1,14 @@
 # T5 Descriptive Analysis — Proposed Contracts
 
-**Status:** Refined T5.0 design only; no public type below exists. The independent review decisions are incorporated; final T5.0 approval is still required before implementation.
+**Status:** T5.0 design accepted. T5.1 public contracts below are authorized and implemented in the current branch; T5.2–T5.6 remain gated and are not implemented.
 
 ## Decision status
 
 - **Accepted existing contracts:** the shared conventions below (net10.0, three-package dependency graph, Core result/context/descriptor, immutable `SampledSeries`, finite-only T4 behavior, T1 PSD, T2 fit/residual, and explicit local coordinates) remain unchanged.
 - **Review decisions incorporated:** the additive SignalProcessing boundary, named immutable results, selected metric sets, exact mean/central-moment arithmetic, underflow behavior, coordinate contracts, and serial milestone order follow the independent refinement.
-- **T5.1 contract:** the statistics API, mathematics, availability states, errors, units, zero rules, resource estimate, and cancellation checkpoints below are specified for final design approval; implementation remains unauthorized.
+- **T5.1 contract:** the statistics API, mathematics, availability states, errors, units, zero rules, resource estimate, and cancellation checkpoints below are implemented without changing the approved contract.
 - **Alternatives considered:** `T5-ARCHITECTURE.md` and ADR-T5-001–006 record package/namespace, API, numerical, causality and availability alternatives; no new assembly or generic analysis framework is selected.
-- **Remaining gates:** fixed-limb arithmetic/capacity proof and implementation-specific constants for later milestones must pass their documented tests/reviews. No T5.1 mathematical behavior is left to implementation discretion.
+- **Remaining gates:** T5.1 implementation and hosted validation must complete independent review. Fixed-limb conversion/capacity cases are tested as documented in the implementation record and test plan; later-milestone arithmetic/resources remain gated. No T5.1 mathematical behavior is left to implementation discretion.
 - **Deferred:** median/quantiles/median absolute deviation and other robust statistics, irregular-time calculus, forward/central/higher-order differences, adaptive/prominence extrema, entropy/autocorrelation, and residual R-squared without source identity are not in the initial contracts.
 
 ## Shared conventions
@@ -60,7 +60,7 @@ These are existing `AlgorithmCapability` members (`Transform`, `Decompose`, `Fit
 
 ## Statistics
 
-API proposal in `TensorSpace.SignalProcessing.Analysis.Statistics`:
+API in `TensorSpace.SignalProcessing.Analysis.Statistics`:
 
 ```csharp
 [Flags]
@@ -131,7 +131,7 @@ For variance, accumulate exact integer `S = sum u[i]` and `Q = sum u[i]^2`, then
 
 Range and net change use exact dyadic subtraction before conversion. Exact zero for mean after cancellation, range, variance, standard deviation, RMS, MAD and net change is canonical `+0`; a nonzero negative mean/difference that correctly rounds to zero retains `-0`; nonnegative norm/statistic underflow is `+0`. When a zero is the extremal value, minimum chooses `-0` if either tied zero is negative; maximum chooses `+0` if either tied zero is positive; if all tied zeros have one sign, preserve it. Final overflow of a requested metric fails atomically. Fixed-limb bounds, conversion/rounding proofs, and independent rational tests are T5.1 acceptance gates.
 
-The fixed 512-byte result/diagnostic allowance includes named struct metric fields and object headers.
+The approved statistics version-1 memory estimate is `1368 + 8*L(mask)`, replacing the earlier unfinalized `512 + 8*L(mask)` proposal; no version-2 estimate is required. The fixed allowance is 856 bytes larger: 664 bytes for observed cumulative non-limb managed allocation (including outer benchmark timing overhead), 544 bytes for the exact accumulator's two simultaneous 34-limb stack buffers, and 160 bytes reserved for the `NumericWarning`, temporary warning array, immutable warning storage and result wrapper. This source-based inventory and the warning allocation allowance are engineering estimates, not runtime-independent object-size guarantees. `L(mask)` adds only selected fixed-limb payloads: exact sum `S`, squared sum `Q`, central product `P`, central numerator `C`, MAD accumulator `A`, term scratch `T`, and one conversion workspace; shared workspaces are counted once. Result, `NumericResult`, array headers, stopwatch/accumulator objects and other ordinary managed overhead are reflected in the observed non-limb allocation allowance. This is an engineering resource estimate, not a guaranteed process-wide cap or proven universal upper bound. Cumulative allocation is not peak-live memory and does not establish that the earlier estimate was below peak live memory. Existing Core `NumericBudget` whole-MiB granularity and the fact that every valid T5.1 estimate is below one MiB mean public memory equality/over-budget boundaries cannot be expressed; test the exact estimator separately and only test public budget boundaries representable by Core. The bounded metric mask and `int` count keep all valid estimate operands far below `long.MaxValue`; saturating arithmetic remains defensive and maximum-count tests check non-overflowing behavior. Do not change Core or T4 resource contracts.
 
 Median/quantiles/MAD about median, trimmed means, skewness, kurtosis, covariance and coefficient-of-variation are not in the initial API. They require separate interpolation, finite-sample and stability conventions.
 
@@ -260,18 +260,19 @@ Reuse T1's unnormalized forward DFT and existing one-sided PSD normalization, no
 
 Harmonic component amplitudes/frequencies/phases and existing diagnostics are already exposed on `HarmonicFitResult`; T5 reuses those fields, without energy additivity assumptions. `ResidualDescriptionOptions` selects T5.1 statistics plus optional residual energy. The fit overload reuses `ResidualRootMeanSquare` if RMS is selected and does not recompute it; unselected metrics do not run. Residual energy uses a scaled sum-of-squares and is calculated only when requested. Do not label residuals random noise. No fit `R²` is proposed until source identity/alignment is approved.
 
-## Failure codes and diagnostics proposal
+## Failure codes and diagnostics
 
 Stable operation errors are fixed as `analysis.invalid_axis_kind`, `analysis.non_finite_input`, `analysis.insufficient_samples`, `analysis.invalid_spectrum`, `analysis.invalid_band`, `analysis.numerical_failure`, `analysis.cancellation_requested`, `analysis.resource_budget_exceeded`, and `analysis.time_budget_exceeded`. Unknown metric bits and malformed `FrequencyBand` constructor arguments are programmer errors and use the existing argument-exception pattern, not a `NumericResult` error code. Metric reasons include `analysis.metric_not_requested`, `analysis.insufficient_observations`, `analysis.constant_observations`, `analysis.zero_total_power`, and `analysis.zero_frequency`; the negative-R² warning is `analysis.r_squared_below_zero`, and proven underflow warning is `analysis.nonzero_underflow`. Never reuse unrelated `smoothing.*`, `spectral.*`, or `harmonic.*` codes for a T5-owned failure. Preserve stage errors/warnings when a reused API fails; do not catch broadly or convert exceptions into success.
 
 Each result reports algorithm descriptor/version, input/output counts, units, sampling assumptions, causal scope, coordinate alignment/evaluation/availability conventions, options, warnings, and versioned estimated work/additional memory. Statistics record axis kind but need no interval; uniform-only operations record exact interval/unit. Results are published only after complete finite-output validation and final cancellation/time checks.
 
-## Remaining review gates
+## T5.1 implementation record and remaining gates
 
-1. T5.1 requires independent proof of 34-/67-limb capacity, exact central numerator nonnegativity, ties-to-even rational/square-root conversion, fixed-buffer memory formula, and preservation of every T4 exact-bit/cancellation/resource-v1 fixture.
-2. T5.2 requires independent review of exact short-combination accumulation, direct quotient conversion by `h^r`, underflow warning proof, and its own resource constants.
-3. T5.3 resource estimates must account for temporary window-series copies/validation, T2 v2 work and memory, T5 metric passes, retained outputs, immutable copies, and one shared cancellation/time budget.
-4. T5.5 still requires public review of the exact band-selection arithmetic/finite theoretical-Nyquist validation, selected-metric resource constants, and residual-energy estimate. Fit `R²` remains excluded pending source identity.
-5. Exact result class/layout names and serializer implications remain implementation review items; no JSON schema change is proposed in T5.0.
+1. T5.1 uses exact binary64 integer units; proof bounds are `u<2^2098`, `|S|<2^2129`, `Q<2^4227`, `NQ,S^2,C<2^4258`, and `A<2^2161`. Thus 34 limbs hold signed sums/MAD and 67 hold moments/products/comparisons. Denominators are below `2^62`. Rational conversion comparison intermediates are bounded below 3234 bits; square-root candidate/midpoint products below 4260 bits, within the 4288-bit workspace. Checked limb operations reject any impossible carry/borrow/capacity violation.
+2. Correct-rounding uses a binary search over ordered positive finite binary64 encodings and exact integer comparison to each candidate and its adjacent-value midpoint. Square roots compare exact candidate squares and exact midpoint squares to the rational numerator; neither variance nor mean-square is rounded first. Ties use the retained significand low bit (ties-to-even); the overflow midpoint fails; underflow to signed zero succeeds. F9 is covered by `[0, 2^-1074]`; F10 is resolved by a valid default `NotRequested` struct, private state constructors, stable reason, guarded `Value`, and false `TryGetValue`.
+3. Statistics resource estimate v1 is finalized: work `W=N+E*N+A*N+D*N+2G`; memory `1368+8*L(mask)`. The original `512+8*L(mask)` proposal is superseded, not a released version. Independent review approved the 856-byte increase to the fixed allowance. Observed cumulative allocations were 1,944 bytes for MAD (original estimate 1,864; approved estimate 2,720) and 3,624 for All (3,472; 4,328). These measurements are not peak-live memory and do not prove that the original formula underestimated peak live memory; the approved formula is an engineering estimate, not a universal upper bound. The fixed allowance rationale and resource inventory are in this document's Statistics contracts section and `T5-NUMERICAL-SPEC.md`. N=1 undefined-only sample requests incur only validation work and the fixed allowance. The valid-input work estimate cannot overflow `long` because `N<=int.MaxValue` and there are at most four N-sized passes plus two endpoint visits; saturating helpers remain used. Core's whole-MiB memory budget granularity makes exact in-context memory equality/over-budget boundaries unreachable for these sub-MiB workspaces. Internal estimator tests verify exact byte counts; public tests exercise only representable memory-budget boundaries and work-budget rejection/equality. No T4 version-1 estimate changed.
+4. T5.2 requires independent review of exact short-combination accumulation, direct quotient conversion by `h^r`, underflow warning proof, and its own resource constants. T5.3 resource estimates must account for temporary window-series copies/validation, T2 v2 work/memory, T5 metric passes, retained outputs, immutable copies, and one shared cancellation/time budget.
+5. T5.5 still requires public review of exact band-selection arithmetic/finite theoretical-Nyquist validation, selected-metric resource constants, residual-energy estimate, and F11. The detailed F11 issue text was not supplied in the T5.1 authorization; retain it as an explicit acceptance gate and request its precise wording during T5.5 review. Fit `R²` remains excluded pending source identity. No T5.2+ work has started.
+6. Exact result class/layout names and serializer implications remain implementation review items; no JSON schema change is proposed.
 
-These gates do not leave T5.1 mathematical definitions or failure/underflow behavior to implementation discretion. Final T5.0 approval is still requested; implementation remains blocked.
+These gates do not leave T5.1 mathematical definitions or failure/underflow behavior to implementation discretion. T5.0 acceptance authorizes T5.1 only; independent implementation review is required before T5.2.

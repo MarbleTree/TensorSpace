@@ -1,6 +1,6 @@
 # ADR-T5-001: Keep descriptive analysis in SignalProcessing
 
-- **Status:** Accepted in principle by independent review; final T5.0 approval remains pending and implementation is not authorized
+- **Status:** T5.0 accepted by independent review; T5.1 implementation is authorized; T5.2+ remain gated
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture review
 
@@ -27,4 +27,4 @@ No package dependency direction or package count changes; T0–T4 public contrac
 
 1. Verify the approved namespaces add no dependency or production assembly.
 2. Keep any future Core extraction dependent on concrete independent consumers and a stable common input contract.
-3. This ADR does not authorize implementation; final T5.0 approval is still required.
+3. This ADR's acceptance authorizes only the separately scoped T5.1 milestone; it does not authorize T5.2 or later.

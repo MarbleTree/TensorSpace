@@ -1,6 +1,6 @@
 # ADR-T5-004: Separate turning-point location from confirmation
 
-- **Status:** Accepted T5.0 design decision; final T5.0 approval remains pending and implementation is not authorized
+- **Status:** T5.0 accepted; T5.4 remains gated pending its milestone review; no turning-point implementation is authorized
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture and numerical review
 
