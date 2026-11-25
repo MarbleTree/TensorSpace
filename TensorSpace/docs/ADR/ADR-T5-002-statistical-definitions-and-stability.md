@@ -1,6 +1,6 @@
 # ADR-T5-002: Define descriptive statistics and stability per metric
 
-- **Status:** T5.0 accepted; T5.1 implemented locally with approved memory estimate v1; hosted validation and independent implementation review remain outstanding; later milestones remain gated
+- **Status:** T5.0 accepted; T5.1 implemented with approved memory estimate v1 and passed exact-SHA hosted Windows/Linux CI; independent implementation review remains outstanding; later milestones remain gated
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace numerical review
 
@@ -31,10 +31,10 @@ Never use raw-moment floating subtraction, naive unscaled sums/squares, arbitrar
 
 ## Consequences and unresolved questions
 
-Metric definitions/units, exact method, minimum counts, per-metric selection/availability, underflow, and all-or-nothing overflow behavior are specified. Independent review approved T5.1 memory estimate v1 as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal. Cumulative-allocation measurements and their limitations are documented in `T5-NUMERICAL-SPEC.md`; the estimate is not a process-wide cap or proven universal upper bound. The T5.1 implementation is present locally and has passed Release build/tests (442 total) and package/consumer validation. Exact-SHA hosted CI and independent implementation review remain outstanding. No T5.2 work is authorized.
+Metric definitions/units, exact method, minimum counts, per-metric selection/availability, underflow, and all-or-nothing overflow behavior are specified. Independent review approved T5.1 memory estimate v1 as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal. Cumulative-allocation measurements and their limitations are documented in `T5-NUMERICAL-SPEC.md`; the estimate is not a process-wide cap or proven universal upper bound. The T5.1 implementation passed local Release build/tests (442 total) and package/consumer validation; exact implementation SHA `722603ec1e3bc02292d2186f0315fe8a255eb3ee` passed hosted run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114). Independent implementation review remains outstanding. No T5.2 work is authorized.
 
 ## Implementation review status
 
 1. Fixed-limb bounds, exact rational mean-centered moments, and candidate/midpoint ties-to-even conversion are implemented with independent BigInteger references; implementation review remains required.
-2. T4 exact-bit regressions and version-1 resource behavior passed locally after extraction. Full Release build/tests and package/consumer validation pass locally; exact-SHA hosted validation remains outstanding.
+2. T4 exact-bit regressions and version-1 resource behavior passed locally after extraction. Full Release build/tests and package/consumer validation pass locally; exact-SHA hosted Windows/Linux validation passed in run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114).
 3. F9 and signed-zero/underflow behavior have exact fixtures. F10 metric default/state/value guards are implemented and tested. Exact memory-estimator values and the public whole-MiB boundary limitation are covered separately; the approved allowance and resource inventory are in `T5-NUMERICAL-SPEC.md`.

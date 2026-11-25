@@ -1,6 +1,6 @@
 # T5 Descriptive Numerical Analysis — Architecture
 
-**Status:** T5.0 received independent design acceptance. T5.1 statistics are implemented locally with the independently approved memory estimate v1; local build/tests and package/consumer validation pass. Exact-SHA hosted validation and independent implementation review remain outstanding. No T5.2 work is authorized. T0–T4 remain accepted.
+**Status:** T5.0 received independent design acceptance. T5.1 statistics are implemented with the independently approved memory estimate v1. Exact-SHA hosted Windows/Linux run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114) passed; independent implementation review remains outstanding. No T5.2 work is authorized. T0–T4 remain accepted.
 
 ## Review basis and baseline
 
@@ -36,7 +36,7 @@ Keep all proposed production contracts in `TensorSpace.SignalProcessing`:
 - `TensorSpace.SignalProcessing.Analysis.TurningPoints`
 - `TensorSpace.SignalProcessing.Analysis.Spectral`
 
-These Analysis subnamespaces are accepted. T5.1 types are being implemented in `Analysis` and `Analysis.Statistics`; later subnamespaces remain gated. `TensorSpace.Core` stays focused on data, axes, context, results, and metadata. Although some statistics do not depend on sampling, placing them in SignalProcessing avoids expanding Core with its first numerical-analysis algorithms and a new cross-domain sequence abstraction. The observed reuse surface is sampled signals, residual series, and spectra; no independent non-SignalProcessing consumer demonstrates a shared API need. Reconsider Core placement only with concrete additional consumers and a stable common input contract.
+These Analysis subnamespaces are accepted. T5.1 types are implemented in `Analysis` and `Analysis.Statistics`; later subnamespaces remain gated. `TensorSpace.Core` stays focused on data, axes, context, results, and metadata. Although some statistics do not depend on sampling, placing them in SignalProcessing avoids expanding Core with its first numerical-analysis algorithms and a new cross-domain sequence abstraction. The observed reuse surface is sampled signals, residual series, and spectra; no independent non-SignalProcessing consumer demonstrates a shared API need. Reconsider Core placement only with concrete additional consumers and a stable common input contract.
 
 The Analysis parent namespace may hold only cross-cutting result/error metadata if needed; avoid a public umbrella API or generic algorithm/pipeline framework. No new package, dependency, finance type, registry, plugin contract, or public Core type is proposed.
 
@@ -68,7 +68,7 @@ Use concrete immutable options, result fields, and `ImmutableArray<T>` collectio
 
 **Alternatives considered:** adding statistics to Core; a new Analysis package; generic result/pipeline/coordinate frameworks; independent regression; normal-equation variance; central/forward derivative APIs; future-dependent prominence detection; new FFT/harmonic implementations. Rejected or deferred for scope, dependency, numerical, causality, or evidence reasons; see ADRs.
 
-**T5.0 acceptance:** independently approved; T5.1 is the only authorized implementation. T5.1 memory estimate v1 is finalized as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal; rationale and limitations are recorded in `T5-NUMERICAL-SPEC.md`. Local package/consumer validation passes; exact-SHA hosted Windows/Linux evidence and independent implementation review remain outstanding. T5.2 quotient-conversion proof, T5.3 aggregate resource/shared-time validation, T5.4 confirmation alignment, and T5.5 scaled spectral reductions/odd-even band bounds/DTO sizes remain later gates. F11 remains a mandatory T5.5 acceptance condition; its detailed finding is not present in the T5.1 authorization and must not be reinterpreted here. No fit R-squared is proposed without source identity. Direction classification remains deferred.
+**T5.0 acceptance:** independently approved; T5.1 is the only authorized implementation. T5.1 memory estimate v1 is finalized as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal; rationale and limitations are recorded in `T5-NUMERICAL-SPEC.md`. Exact-SHA hosted Windows/Linux run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114) passed, as did local package/consumer validation; independent implementation review remains outstanding. T5.2 quotient-conversion proof, T5.3 aggregate resource/shared-time validation, T5.4 confirmation alignment, and T5.5 scaled spectral reductions/odd-even band bounds/DTO sizes remain later gates. F11 remains a mandatory T5.5 acceptance condition; its detailed finding is not present in the T5.1 authorization and must not be reinterpreted here. No fit R-squared is proposed without source identity. Direction classification remains deferred.
 
 ## Deferred capabilities
 

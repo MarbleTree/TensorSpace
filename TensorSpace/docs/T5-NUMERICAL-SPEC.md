@@ -1,13 +1,13 @@
 # T5 Descriptive Analysis — Numerical Specification
 
-**Status:** T5.0 numerical design accepted. T5.1 descriptive statistics are being implemented against this specification; no T5.2–T5.6 production algorithm is authorized or implemented. Existing T1–T4 numerical contracts remain authoritative and unchanged.
+**Status:** T5.0 numerical design accepted. T5.1 descriptive statistics are implemented and passed exact-SHA hosted Windows/Linux validation; no T5.2–T5.6 production algorithm is authorized or implemented. Existing T1–T4 numerical contracts remain authoritative and unchanged. Independent T5.1 numerical/implementation review remains required.
 
 ## Decision status
 
 - **Accepted existing contracts:** T1's unnormalized forward DFT/one-sided PSD and window metadata; T2 centered-coordinate OLS/harmonic convention, residual sign and RMS; T4 endpoint mapping, finite-only input, cancellation/resource conventions and version-1 estimates; Core binary64 `double`, units and immutable input. None is altered here.
 - **Review decisions incorporated:** exact rational mean-centered moments, selected-metric evaluation, correctly rounded underflow, exact short differences, slope-only trends, and explicit spectral bounds/availability are specified below.
 - **Alternatives considered:** naive/compensated/exact sums, Welford/two-pass variance, forward/central differences, prominence filters, raw squared FFT magnitudes and component-energy sums are compared and rejected/deferred in the relevant sections.
-- **Remaining gates:** T5.1 hosted validation and independent implementation review; later-milestone arithmetic/resource constants/tests are listed in Section 9. T5.1 numeric behavior is no longer discretionary.
+- **Remaining gates:** independent T5.1 numerical/implementation review; later-milestone arithmetic/resource constants/tests are listed in Section 9. Exact-SHA hosted validation passed. T5.1 numeric behavior is no longer discretionary.
 - **Deferred:** quantiles and robust estimators, irregular-time calculus, non-backward stencils, adaptive turning points, frequency refinement, autocorrelation/entropy, residual-noise inference and forecasting are excluded.
 
 ## 1. Input domain, units and common arithmetic policy
@@ -188,5 +188,5 @@ Stats/differences/turning/spectrum reductions are deterministic sequential loops
 
 ## 9. Implementation status and remaining numerical review gates
 
-1. T5.1 design decisions, fixed-width arithmetic bounds, exact candidate/midpoint rounding, metric availability, selection, underflow, work formula and approved v1 memory formula are implemented/tested. `FixedBinary64Math` operations are bounded fixed-width; the exact T4 accumulator remains internal. Local Release and package/consumer validation pass; exact-SHA hosted Windows/Linux evidence and independent numerical/implementation review remain outstanding.
-2. Benchmark allocation/timing methodology, the original estimates, measured cumulative allocations and final v1 estimates are tabulated in Section 8. Re-run the representative benchmark after the estimate update; do not infer peak-live memory from allocated bytes or treat estimates as hard limits.
+1. T5.1 design decisions, fixed-width arithmetic bounds, exact candidate/midpoint rounding, metric availability, selection, underflow, work formula and approved v1 memory formula are implemented/tested. `FixedBinary64Math` operations are bounded fixed-width; the exact T4 accumulator remains internal. Local Release and package/consumer validation pass. Exact implementation commit `722603ec1e3bc02292d2186f0315fe8a255eb3ee` passed hosted Windows/Linux run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114); independent numerical/implementation review remains outstanding.
+2. Benchmark allocation/timing methodology, the original estimates, measured cumulative allocations and final v1 estimates are tabulated in Section 8; the approved-estimate benchmark rerun is recorded in the migration log. Do not infer peak-live memory from allocated bytes or treat estimates as hard limits.

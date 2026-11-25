@@ -8,7 +8,7 @@
 - **Review decisions incorporated:** the additive SignalProcessing boundary, named immutable results, selected metric sets, exact mean/central-moment arithmetic, underflow behavior, coordinate contracts, and serial milestone order follow the independent refinement.
 - **T5.1 contract:** the statistics API, mathematics, availability states, errors, units, zero rules, resource estimate, and cancellation checkpoints below are implemented without changing the approved contract.
 - **Alternatives considered:** `T5-ARCHITECTURE.md` and ADR-T5-001–006 record package/namespace, API, numerical, causality and availability alternatives; no new assembly or generic analysis framework is selected.
-- **Remaining gates:** T5.1 implementation and hosted validation must complete independent review. Fixed-limb conversion/capacity cases are tested as documented in the implementation record and test plan; later-milestone arithmetic/resources remain gated. No T5.1 mathematical behavior is left to implementation discretion.
+- **Remaining gates:** independent T5.1 numerical/implementation review. The exact implementation SHA passed hosted Windows/Linux validation; fixed-limb conversion/capacity cases are tested as documented in the implementation record and test plan. Later-milestone arithmetic/resources remain gated. No T5.1 mathematical behavior is left to implementation discretion.
 - **Deferred:** median/quantiles/median absolute deviation and other robust statistics, irregular-time calculus, forward/central/higher-order differences, adaptive/prominence extrema, entropy/autocorrelation, and residual R-squared without source identity are not in the initial contracts.
 
 ## Shared conventions
