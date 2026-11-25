@@ -1,6 +1,6 @@
 # T5 Descriptive Numerical Analysis — Architecture
 
-**Status:** T5.0 received independent design acceptance. T5.1 statistics are implemented with the independently approved memory estimate v1. Exact-SHA hosted Windows/Linux run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114) passed; independent implementation review remains outstanding. No T5.2 work is authorized. T0–T4 remain accepted.
+**Status:** T5.0 design and T5.1 statistics are accepted. T5.1 uses the independently approved memory estimate v1 and passed exact-SHA hosted Windows/Linux validation. Independent review found no blocking issues. T5.2 remains unauthorized until its specific implementation instructions are provided. T0–T4 remain accepted.
 
 ## Review basis and baseline
 
@@ -68,10 +68,10 @@ Use concrete immutable options, result fields, and `ImmutableArray<T>` collectio
 
 **Alternatives considered:** adding statistics to Core; a new Analysis package; generic result/pipeline/coordinate frameworks; independent regression; normal-equation variance; central/forward derivative APIs; future-dependent prominence detection; new FFT/harmonic implementations. Rejected or deferred for scope, dependency, numerical, causality, or evidence reasons; see ADRs.
 
-**T5.0 acceptance:** independently approved; T5.1 is the only authorized implementation. T5.1 memory estimate v1 is finalized as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal; rationale and limitations are recorded in `T5-NUMERICAL-SPEC.md`. Exact-SHA hosted Windows/Linux run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114) passed, as did local package/consumer validation; independent implementation review remains outstanding. T5.2 quotient-conversion proof, T5.3 aggregate resource/shared-time validation, T5.4 confirmation alignment, and T5.5 scaled spectral reductions/odd-even band bounds/DTO sizes remain later gates. F11 remains a mandatory T5.5 acceptance condition; its detailed finding is not present in the T5.1 authorization and must not be reinterpreted here. No fit R-squared is proposed without source identity. Direction classification remains deferred.
+**T5.1 acceptance:** independently reviewed and accepted with no blocking findings; hosted Windows/Linux run #45 and documentation run #46 succeeded. Memory estimate v1 is `1368+8*L(mask)`; rationale and limitations are in `T5-NUMERICAL-SPEC.md`. F3 requires documented shared-helper contracts and targeted tests before extending fixed-width arithmetic in T5.2; F4 requires independent literal-bit rounding fixtures during T5.6. T5.2 quotient-conversion proof, T5.3 aggregate resource/shared-time validation, T5.4 confirmation alignment, and T5.5 scaled spectral reductions/odd-even band bounds/DTO sizes remain later gates. F11 remains mandatory for T5.5. No fit R-squared is proposed without source identity. Direction classification remains deferred; no new production dependency was added.
 
 ## Deferred capabilities
 
 Median, quantiles, median absolute deviation and other robust estimators; irregular-time derivative/trend/spectral analysis; forward/central/higher-order schemes; adaptive/thresholded/prominence peaks and minimum-separation policies; spectrum interpolation/frequency refinement; autocorrelation, spectral entropy and advanced residual diagnostics; generic temporal coordinate provenance; optimization based on unbenchmarked assumptions; forecasting and domain interpretation.
 
-See `T5-ANALYSIS-CONTRACTS.md`, `T5-NUMERICAL-SPEC.md`, `T5-IMPLEMENTATION-PLAN.md`, `T5-TEST-PLAN.md`, and ADR-T5-001 through ADR-T5-006. Stop after T5.1 for independent numerical and implementation review; do not begin T5.2.
+See `T5-ANALYSIS-CONTRACTS.md`, `T5-NUMERICAL-SPEC.md`, `T5-IMPLEMENTATION-PLAN.md`, `T5-TEST-PLAN.md`, and ADR-T5-001 through ADR-T5-006. T5.1 is closed; do not begin T5.2 until its specific implementation instructions are provided.

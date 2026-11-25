@@ -1,13 +1,13 @@
 # T5 Descriptive Analysis — Numerical Specification
 
-**Status:** T5.0 numerical design accepted. T5.1 descriptive statistics are implemented and passed exact-SHA hosted Windows/Linux validation; no T5.2–T5.6 production algorithm is authorized or implemented. Existing T1–T4 numerical contracts remain authoritative and unchanged. Independent T5.1 numerical/implementation review remains required.
+**Status:** T5.0 numerical design and T5.1 descriptive statistics are accepted. T5.1 passed independent implementation review and exact-SHA hosted Windows/Linux validation with no blocking findings. No T5.2–T5.6 production algorithm is authorized or implemented. Existing T1–T4 numerical contracts remain authoritative and unchanged.
 
 ## Decision status
 
 - **Accepted existing contracts:** T1's unnormalized forward DFT/one-sided PSD and window metadata; T2 centered-coordinate OLS/harmonic convention, residual sign and RMS; T4 endpoint mapping, finite-only input, cancellation/resource conventions and version-1 estimates; Core binary64 `double`, units and immutable input. None is altered here.
 - **Review decisions incorporated:** exact rational mean-centered moments, selected-metric evaluation, correctly rounded underflow, exact short differences, slope-only trends, and explicit spectral bounds/availability are specified below.
 - **Alternatives considered:** naive/compensated/exact sums, Welford/two-pass variance, forward/central differences, prominence filters, raw squared FFT magnitudes and component-energy sums are compared and rejected/deferred in the relevant sections.
-- **Remaining gates:** independent T5.1 numerical/implementation review; later-milestone arithmetic/resource constants/tests are listed in Section 9. Exact-SHA hosted validation passed. T5.1 numeric behavior is no longer discretionary.
+- **Remaining gates:** T5.2–T5.6 arithmetic/resource constants and tests are gated by milestone-specific instructions and reviews. T5.1 exact-SHA hosted validation and independent implementation review passed; its numeric behavior is accepted and no longer discretionary.
 - **Deferred:** quantiles and robust estimators, irregular-time calculus, non-backward stencils, adaptive turning points, frequency refinement, autocorrelation/entropy, residual-noise inference and forecasting are excluded.
 
 ## 1. Input domain, units and common arithmetic policy
@@ -186,7 +186,23 @@ Use checked/saturating work/memory arithmetic and equality acceptance, consisten
 
 Stats/differences/turning/spectrum reductions are deterministic sequential loops unless review approves a reproducible parallel reduction. Existing T1 FFT and T2 numerical-provider behavior stay as-is; do not promise cross-platform bitwise equality beyond existing contracts.
 
+### Initial versus approved-estimate benchmark comparison (F1/F2)
+
+For each metric set, the implementation amendment benchmark was approximately 3.2–4.4 times faster than the initial recorded benchmark (typically about 3.5–4 times). Ratios below are initial median time divided by the approved-estimate rerun median time; ordinary-scale/mixed-scale order is consistent in each pair.
+
+| Metric selection | Initial median ms | Approved-estimate rerun median ms | Ratio |
+|---|---:|---:|---:|
+| Mean | 309 / 303 | 81.199 / 81.800 | 3.81x / 3.70x |
+| Mean + RMS | 353 / 399 | 87.314 / 90.043 | 4.04x / 4.43x |
+| Variance + SD | 349 / 288 | 87.144 / 89.806 | 4.00x / 3.21x |
+| MAD | 653 / 677 | 183.830 / 197.239 | 3.55x / 3.43x |
+| All | 812 / 790 | 208.157 / 221.962 | 3.90x / 3.56x |
+
+Both reports use N=1,000,000 deterministic ordinary/mixed-scale signals, 3 warm-ups and 7 measured iterations. The initial record lists Windows `10.0.26300`, 16 logical processors and CPU Family 6 Model 186, but does not disambiguate its `.NET SDK/runtime 10.0.15` label. The later report specifies Windows 11 Pro `10.0.26300`, an Intel Core i7-1360P (same family/model and logical processor count), SDK 11.0.100 and runtime 10.0.15. The SDK versions and initial OS/CPU detail are not fully matched, and run conditions were not controlled for host load or process state. Therefore these figures are not a controlled before-and-after performance comparison. No cause for the difference is established; it must not be attributed to the memory-estimate amendment. A matched rerun is optional and may be deferred to T5.6. Corrected initial throughput units are recorded in `migration-log.md` as million observations per second.
+
 ## 9. Implementation status and remaining numerical review gates
 
-1. T5.1 design decisions, fixed-width arithmetic bounds, exact candidate/midpoint rounding, metric availability, selection, underflow, work formula and approved v1 memory formula are implemented/tested. `FixedBinary64Math` operations are bounded fixed-width; the exact T4 accumulator remains internal. Local Release and package/consumer validation pass. Exact implementation commit `722603ec1e3bc02292d2186f0315fe8a255eb3ee` passed hosted Windows/Linux run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114); independent numerical/implementation review remains outstanding.
-2. Benchmark allocation/timing methodology, the original estimates, measured cumulative allocations and final v1 estimates are tabulated in Section 8; the approved-estimate benchmark rerun is recorded in the migration log. Do not infer peak-live memory from allocated bytes or treat estimates as hard limits.
+1. T5.1 design decisions, fixed-width arithmetic bounds, exact candidate/midpoint rounding, metric availability, selection, underflow, work formula and approved v1 memory formula are implemented/tested and independently accepted with no blocking findings. F9 and F10 are resolved. `FixedBinary64Math` operations are bounded fixed-width; the exact T4 accumulator remains internal. Local Release and package/consumer validation pass. Exact implementation commit `722603ec1e3bc02292d2186f0315fe8a255eb3ee` passed hosted Windows/Linux run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114); run #46 for the validation documentation commit also concluded successfully.
+2. Benchmark allocation/timing methodology, the original estimates, measured cumulative allocations and final v1 estimates are tabulated in Section 8; corrected initial throughput and comparison caveats are recorded above and in the migration log. Do not infer peak-live memory from allocated bytes or treat estimates as hard limits.
+3. F3 (before T5.2): document each shared fixed-width helper's supported operand sizes, destination capacity, permitted aliasing, shift assumptions and failure-state semantics before extending it. Add targeted tests for helper behavior required by T5.2; do not assume arbitrary operand layouts are supported.
+4. F4 (during T5.6): add independently derived literal-bit rational and square-root rounding fixtures while preserving the BigInteger reference tests. F11 spectral boundary rounding remains a mandatory T5.5 acceptance condition.
