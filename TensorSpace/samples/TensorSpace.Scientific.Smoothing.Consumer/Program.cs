@@ -2,6 +2,7 @@ using System.Globalization;
 using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
+using TensorSpace.SignalProcessing.Analysis.Differential;
 using TensorSpace.Serialization.Json;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
@@ -61,6 +62,24 @@ foreach ((int windowSize, ISignalSmoother smoother) in configurations)
     int offset = smoothed.Diagnostics.OutputToInputIndexOffset;
     int outputCount = smoothed.SmoothedSeries.Count;
     double delay = smoothed.Diagnostics.TheoreticalGroupDelaySamples ?? 0;
+    BackwardDifferenceAnalyzer differenceAnalyzer = new();
+    NumericResult<FirstDifferenceResult> rawDifferenceResult = differenceAnalyzer.FirstDifference(smoothed.SmoothedSeries, context);
+    if (!rawDifferenceResult.IsSuccess)
+    {
+        Console.Error.WriteLine($"First-difference analysis failed for window {windowSize}: {rawDifferenceResult.ErrorCode}: {rawDifferenceResult.ErrorMessage}");
+        return 1;
+    }
+
+    NumericResult<FirstDividedDifferenceResult> dividedDifferenceResult = differenceAnalyzer.FirstDividedDifference(smoothed.SmoothedSeries, context);
+    if (!dividedDifferenceResult.IsSuccess)
+    {
+        Console.Error.WriteLine($"First divided-difference analysis failed for window {windowSize}: {dividedDifferenceResult.ErrorCode}: {dividedDifferenceResult.ErrorMessage}");
+        return 1;
+    }
+
+    DifferentialDiagnostics differenceDiagnostics = rawDifferenceResult.Value.Diagnostics;
+    double originalEvaluationCoordinate = offset + differenceDiagnostics.EvaluationCoordinateOffset;
+    double originalAvailabilityCoordinate = offset + differenceDiagnostics.AvailabilityCoordinateOffset;
     HarmonicFitOptions fitOptions = new([lowFrequency, highFrequency, perturbationFrequency], includeLinearTrend: true);
     NumericResult<HarmonicFitResult> fitResult = new HarmonicRegressor().Fit(smoothed.SmoothedSeries, fitOptions, context);
     if (!fitResult.IsSuccess)
@@ -99,6 +118,7 @@ foreach ((int windowSize, ISignalSmoother smoother) in configurations)
     Console.WriteLine($"Algorithm: {smoothed.Diagnostics.AlgorithmDescriptor.Id} v{smoothed.Diagnostics.AlgorithmDescriptor.Version}");
     Console.WriteLine($"Counts: input={smoothed.Diagnostics.InputSampleCount}, output={smoothed.Diagnostics.OutputSampleCount}, window={windowSize}, warm-up={smoothed.Diagnostics.WarmupSampleCount}, offset={offset}, group delay={delay:R} samples");
     Console.WriteLine($"Coordinates: originalIndex=localIndex+{offset}; local center={fit.Diagnostics.CenterSampleIndex:R}, original center={fit.Diagnostics.CenterSampleIndex + offset:R}");
+    Console.WriteLine($"Differences: raw={rawDifferenceResult.Value.Series.Count} {rawDifferenceResult.Value.Series.ValueUnit}; divided={dividedDifferenceResult.Value.Series.Count} {dividedDifferenceResult.Value.Series.ValueUnit}; original evaluation=j+{originalEvaluationCoordinate:R}, availability=j+{originalAvailabilityCoordinate:R}");
     Console.WriteLine($"Spectrum: bins={spectrumResult.Value.Bins.Length}, df={spectrumResult.Value.FrequencyResolution:R} cycles/{sampleIntervalUnit}; nearest-bin measurements include record-length leakage/window effects");
 
     foreach ((double frequency, double knownAmplitude, double knownPhase, string label) in new[]

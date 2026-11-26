@@ -30,7 +30,7 @@ Correctly rounded nonzero underflow to signed zero is permitted; final overflow 
 
 T5 preserves T1 normalization/window semantics and makes band limits auditable. No FFT, fitting algorithm, T1 metadata change, or fit R-squared is authorized. Later implementation gates are the scaled reduction/correctly-rounded underflow tests, theoretical-Nyquist validation, and exact DTO/resource constants.
 
-F11 remains a mandatory T5.5 acceptance condition. Its detailed finding text is not present in the T5.1 authorization and must be preserved verbatim when provided for that review; this ADR does not infer a replacement.
+F11 remains a mandatory T5.5 acceptance condition: returned binary64 spectrum frequency coordinates may be rounded relative to the exact theoretical Nyquist boundary. Consumers must be able to use the returned final-bin frequency as a band boundary without contradictory domain validation.
 
 ## Questions for review
 

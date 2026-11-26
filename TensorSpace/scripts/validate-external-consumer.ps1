@@ -151,6 +151,7 @@ using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
 using TensorSpace.Serialization.Json;
+using TensorSpace.SignalProcessing.Analysis.Differential;
 using TensorSpace.SignalProcessing.Analysis.Statistics;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
@@ -178,6 +179,22 @@ if (statistics.ObservationCount != count
 	throw new InvalidOperationException("T5.1 descriptive statistics package contract mismatch.");
 }
 Console.WriteLine($"T5.1 statistics: count={statistics.ObservationCount}; unit={statistics.ValueUnit}; mean={mean:R}; RMS={rms:R}");
+
+FirstDifferenceResult rawDifference = Require(new BackwardDifferenceAnalyzer().FirstDifference(input, context));
+FirstDividedDifferenceResult dividedDifference = Require(new BackwardDifferenceAnalyzer().FirstDividedDifference(input, context));
+if (rawDifference.Series.Count != count - 1
+	|| dividedDifference.Series.Count != count - 1
+	|| rawDifference.Diagnostics.OutputToInputIndexOffset != 1
+	|| rawDifference.Diagnostics.EvaluationCoordinateOffset != 0.5
+	|| rawDifference.Diagnostics.AvailabilityCoordinateOffset != 1
+	|| rawDifference.Diagnostics.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.differential.backward-first-difference"
+	|| dividedDifference.Diagnostics.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.differential.backward-first-divided-difference"
+	|| rawDifference.Series.ValueUnit != "V"
+	|| dividedDifference.Series.ValueUnit != "V/seconds")
+{
+	throw new InvalidOperationException("T5.2 differential package contract mismatch.");
+}
+Console.WriteLine($"T5.2 differences: raw={rawDifference.Series.Count} {rawDifference.Series.ValueUnit}; divided={dividedDifference.Series.Count} {dividedDifference.Series.ValueUnit}; endpoint=j+{rawDifference.Diagnostics.OutputToInputIndexOffset}; evaluation=j+{rawDifference.Diagnostics.EvaluationCoordinateOffset:R}; available=j+{rawDifference.Diagnostics.AvailabilityCoordinateOffset:R}");
 
 SmoothingResult identity = Require(new IdentitySmoother().Smooth(input, context));
 if (identity.SmoothedSeries.Count != count || identity.Diagnostics.OutputToInputIndexOffset != 0)

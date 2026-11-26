@@ -1,6 +1,6 @@
 # Trailing-SMA benchmark harness
 
-This standalone Release console benchmark uses the existing public identity and trailing-SMA APIs. It compares exact SMA with a simple floating-point rolling-sum baseline for performance context only; the baseline is approximate and is not treated as numerically equivalent. No benchmark or production package dependency is added.
+This standalone Release console benchmark uses the existing public identity, trailing-SMA, descriptive-statistics, and backward-difference APIs. It compares exact SMA with a simple floating-point rolling-sum baseline for performance context only; the baseline is approximate and is not treated as numerically equivalent. A `--differential-only` command-line option runs the focused difference matrix without the existing SMA/statistics cases. No benchmark or production package dependency is added.
 
 The deterministic matrix is:
 
@@ -26,3 +26,9 @@ dotnet run --project TensorSpace/samples/TensorSpace.Smoothing.Benchmarks/Tensor
 ```
 
 There are no arbitrary performance pass/fail thresholds. Compare results only with matching measurement scope and environment; the T4.2 figures in `docs/T4-NUMERICAL-SPEC.md` used sinusoid mixtures and are historical machine-specific measurements.
+
+The differential-only matrix uses ordinary integer and mixed-scale finite data at all four input counts. It times all four operations with three warm-ups and five measured iterations; divided operations use both a power-of-two interval (`h=1`) and non-power-of-two interval (`h=0.3`). It validates output shape/causal diagnostics/finiteness and exact first/middle/last values against a test-harness-only BigInteger rational reference outside the timed region. The report includes estimated operation-owned memory and cumulative per-thread allocation; cumulative allocation is not peak-live memory. Run from the repository root with:
+
+```powershell
+dotnet run --project TensorSpace\samples\TensorSpace.Smoothing.Benchmarks\TensorSpace.Smoothing.Benchmarks.csproj -c Release -- --differential-only
+```

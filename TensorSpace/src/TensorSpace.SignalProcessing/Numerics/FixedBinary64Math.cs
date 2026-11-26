@@ -6,7 +6,7 @@ internal static class FixedBinary64Math
 {
     internal const int MomentLimbCount = 67;
     internal const int SumLimbCount = ExactBinary64Accumulator.LimbCount;
-    internal const int MaximumRationalUnitScaleDown = 3_016;
+    internal const int MaximumRationalUnitScaleDown = 2_097;
 
     private const ulong SignificandMask = (1UL << 52) - 1;
     private const ulong HiddenBit = 1UL << 52;
@@ -255,7 +255,7 @@ internal static class FixedBinary64Math
 
     internal static bool TryRoundRationalToDouble(
         ReadOnlySpan<ulong> numerator,
-        ulong denominator,
+        UInt128 denominator,
         int unitScaleDown,
         Span<ulong> workspace,
         out double result)
@@ -339,7 +339,7 @@ internal static class FixedBinary64Math
 
     private static ulong FindRationalFloor(
         ReadOnlySpan<ulong> numerator,
-        ulong denominator,
+        UInt128 denominator,
         int unitScaleDown,
         Span<ulong> workspace)
     {
@@ -386,15 +386,13 @@ internal static class FixedBinary64Math
     private static int CompareRationalCandidate(
         ulong bits,
         ReadOnlySpan<ulong> numerator,
-        ulong denominator,
+        UInt128 denominator,
         int unitScaleDown,
         Span<ulong> workspace)
     {
         GetComponents(BitConverter.Int64BitsToDouble(unchecked((long)bits)), out ulong significand, out int shift, out _);
-        UInt128 product = (UInt128)significand * denominator;
-        Span<ulong> words = stackalloc ulong[2];
-        words[0] = (ulong)product;
-        words[1] = (ulong)(product >> 64);
+        Span<ulong> words = stackalloc ulong[3];
+        MultiplyUInt128ByUInt64(denominator, significand, words);
         if (!SetShiftedWords(workspace, words, unitScaleDown + shift))
         {
             return 1;
@@ -406,15 +404,13 @@ internal static class FixedBinary64Math
     private static int CompareRationalWithUpperMidpoint(
         ulong lowerBits,
         ReadOnlySpan<ulong> numerator,
-        ulong denominator,
+        UInt128 denominator,
         int unitScaleDown,
         Span<ulong> workspace)
     {
         GetMidpointComponents(lowerBits, out ulong significand, out int shift);
-        UInt128 product = (UInt128)significand * denominator;
-        Span<ulong> words = stackalloc ulong[2];
-        words[0] = (ulong)product;
-        words[1] = (ulong)(product >> 64);
+        Span<ulong> words = stackalloc ulong[3];
+        MultiplyUInt128ByUInt64(denominator, significand, words);
         int midpointShift = unitScaleDown + shift - 1;
         if (midpointShift >= 0)
         {
@@ -436,15 +432,13 @@ internal static class FixedBinary64Math
 
     private static int CompareRationalWithOverflowMidpoint(
         ReadOnlySpan<ulong> numerator,
-        ulong denominator,
+        UInt128 denominator,
         int unitScaleDown,
         Span<ulong> workspace)
     {
         GetMidpointComponents(MaximumFiniteBits, out ulong significand, out int shift, overflow: true);
-        UInt128 product = (UInt128)significand * denominator;
-        Span<ulong> words = stackalloc ulong[2];
-        words[0] = (ulong)product;
-        words[1] = (ulong)(product >> 64);
+        Span<ulong> words = stackalloc ulong[3];
+        MultiplyUInt128ByUInt64(denominator, significand, words);
         int midpointShift = unitScaleDown + shift - 1;
         if (midpointShift >= 0)
         {
@@ -611,6 +605,53 @@ internal static class FixedBinary64Math
                     }
 
                     destination[index + 1] |= high;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool TryShiftLeft(
+        ReadOnlySpan<ulong> source,
+        int shift,
+        Span<ulong> destination)
+    {
+        if (source.Length == 0
+            || source.Length > SumLimbCount
+            || shift < 0
+            || shift > 2_148
+            || destination.Length < MomentLimbCount
+            || source.Overlaps(destination))
+        {
+            return false;
+        }
+
+        int bitLength = GetBitLength(source);
+        if (bitLength != 0 && bitLength + shift > destination.Length * 64)
+        {
+            return false;
+        }
+
+        destination.Clear();
+        int wordOffset = shift / 64;
+        int bitOffset = shift % 64;
+        for (int i = 0; i < source.Length; i++)
+        {
+            ulong word = source[i];
+            if (word == 0)
+            {
+                continue;
+            }
+
+            int index = wordOffset + i;
+            destination[index] |= word << bitOffset;
+            if (bitOffset != 0)
+            {
+                ulong spill = word >> (64 - bitOffset);
+                if (spill != 0)
+                {
+                    destination[index + 1] |= spill;
                 }
             }
         }

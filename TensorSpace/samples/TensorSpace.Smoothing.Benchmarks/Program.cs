@@ -7,6 +7,12 @@ using TensorSpace.SignalProcessing.Analysis;
 using TensorSpace.SignalProcessing.Analysis.Statistics;
 using TensorSpace.SignalProcessing.Smoothing;
 
+if (args.Contains("--differential-only", StringComparer.OrdinalIgnoreCase))
+{
+    TensorSpace.Smoothing.Benchmarks.DifferentialBenchmark.Run();
+    return;
+}
+
 const int warmupCount = 3;
 const int measuredCount = 7;
 const int memoryBudgetMegabytes = 128;
@@ -126,6 +132,8 @@ foreach (int[] row in matrix)
         }
     }
 }
+
+TensorSpace.Smoothing.Benchmarks.DifferentialBenchmark.Run();
 
 static void VerifyIdentityReference(SampledSeries input, SmoothingResult result)
 {
