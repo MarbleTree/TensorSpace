@@ -21,6 +21,8 @@ The `ReadOnlySpan` signature is conceptual; use compatible non-ref-struct contra
 ## Extending
 Register trusted, compiled implementations through dependency injection in the host; no reflection scanning or dynamic untrusted DLL loading in MVP. Algorithm descriptor: stable ID, version, capability (transform/decompose/fit/predict), required sampling assumptions, option schema, output schema. Unsupported input must fail explicitly.
 
+Public mathematical features are independent capabilities. Hosts may use each capability alone or compose features explicitly; TensorSpace does not prescribe a pipeline or add an application-specific orchestration layer. Document each actual prerequisite, input/output mapping, unit, resource requirement, and failure contract at the feature boundary. Integration examples are demonstrations, not the public API's required workflow.
+
 ## Contract tests
 Every algorithm must pass finite-output checks, determinism under fixed seed, input immutability, bounds/cancellation, documented unit behavior, serialization of metadata, and at least one known-answer test.
 
