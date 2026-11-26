@@ -1,6 +1,6 @@
 # T5 Descriptive Analysis — Implementation Plan
 
-**Current authorization/status:** T5.6 is authorized from accepted baseline `6fe61ca5b1129cc3b4242dc061cf1d8dccaac622`; local implementation and validation are complete. Exact-SHA hosted CI and independent review remain pending. The previous “ready for separate authorization” statements below are historical and superseded.
+**Current authorization/status:** T5.6 is authorized from accepted baseline `6fe61ca5b1129cc3b4242dc061cf1d8dccaac622`; local implementation/validation and exact-SHA hosted workflow #62 are complete. A separate read-only code review returned no significant issues; independent acceptance remains pending. The previous “ready for separate authorization” statements below are historical and superseded.
 
 ## T5.6 internal delivery stages
 
