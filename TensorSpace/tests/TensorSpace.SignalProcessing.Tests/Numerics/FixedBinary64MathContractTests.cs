@@ -107,6 +107,85 @@ public sealed class FixedBinary64MathContractTests
     }
 
     [Fact]
+    public void TryRoundSignedRationalToDouble_MatchesIndependentLargeIntegerReferences()
+    {
+        BigInteger largeDenominator = (BigInteger.One << 4_256) + (BigInteger.One << 2_047) + 37;
+        BigInteger largeNumerator = (largeDenominator * 3) / 4;
+        (BigInteger Numerator, BigInteger Denominator, int Sign)[] fixtures =
+        [
+            (BigInteger.One, new BigInteger(3), 1),
+            (BigInteger.One, new BigInteger(3), -1),
+            (largeNumerator, largeDenominator, 1),
+            (largeDenominator - 1, largeDenominator, -1),
+            ((BigInteger.One << 53) + 1, BigInteger.One << 53, 1),
+            ((BigInteger.One << 54) + 3, BigInteger.One << 54, 1),
+            (BigInteger.One, BigInteger.One << 1_075, -1),
+            (new BigInteger(3), BigInteger.One << 1_076, 1)
+        ];
+
+        foreach ((BigInteger numerator, BigInteger denominator, int sign) in fixtures)
+        {
+            AssertRationalMatchesReference(numerator, denominator, sign);
+        }
+
+        Random random = new(0x5EED);
+        for (int i = 0; i < 32; i++)
+        {
+            BigInteger denominator = RandomMagnitude(random, 4_100 + (i * 5));
+            BigInteger numerator = RandomMagnitude(random, 4_000 + (i * 7));
+            int sign = (i & 1) == 0 ? 1 : -1;
+            AssertRationalMatchesReference(numerator, denominator, sign);
+        }
+    }
+
+    [Fact]
+    public void TryRoundSignedRationalToDouble_HandlesExactMidpointsAndOverflowThreshold()
+    {
+        BigInteger overflowMidpoint = ((BigInteger.One << 54) - 1) << 970;
+
+        AssertRationalMatchesReference((BigInteger.One << 53) + 1, BigInteger.One << 53, 1);
+        AssertRationalMatchesReference((BigInteger.One << 54) + 3, BigInteger.One << 54, 1);
+        AssertRationalMatchesReference((overflowMidpoint << 1) - 1, 2, 1);
+        AssertRationalMatchesReference(overflowMidpoint, 1, 1);
+        AssertRationalMatchesReference((overflowMidpoint << 1) + 1, 2, -1);
+    }
+
+    [Fact]
+    public void TryRoundSignedRationalToDouble_ValidatesSignDenominatorAndWorkspaceBeforeUse()
+    {
+        ulong[] numerator = new ulong[FixedBinary64Math.MomentLimbCount];
+        numerator[0] = 3;
+        ulong[] denominator = [5];
+        ulong[] tooSmall = Enumerable.Repeat(17UL, FixedBinary64Math.MomentLimbCount).ToArray();
+        ulong[] originalSmall = (ulong[])tooSmall.Clone();
+
+        Assert.False(FixedBinary64Math.TryRoundSignedRationalToDouble(
+            numerator, 1, denominator, tooSmall, out double smallWorkspaceResult, out bool smallWorkspaceUnderflow));
+        Assert.Equal(0L, BitConverter.DoubleToInt64Bits(smallWorkspaceResult));
+        Assert.False(smallWorkspaceUnderflow);
+        Assert.Equal(originalSmall, tooSmall);
+
+        ulong[] workspace = new ulong[FixedBinary64Math.RationalConversionWorkspaceLimbCount];
+        Assert.False(FixedBinary64Math.TryRoundSignedRationalToDouble(
+            numerator, 1, [0], workspace, out _, out _));
+        Assert.False(FixedBinary64Math.TryRoundSignedRationalToDouble(
+            numerator, 2, denominator, workspace, out _, out _));
+        Assert.False(FixedBinary64Math.TryRoundSignedRationalToDouble(
+            numerator, 0, denominator, workspace, out _, out _));
+        Assert.True(FixedBinary64Math.TryRoundSignedRationalToDouble(
+            new ulong[1], 0, denominator, workspace, out double exactZero, out bool exactZeroUnderflow));
+        Assert.Equal(0L, BitConverter.DoubleToInt64Bits(exactZero));
+        Assert.False(exactZeroUnderflow);
+
+        ulong[] aliasedWorkspace = new ulong[FixedBinary64Math.RationalConversionWorkspaceLimbCount];
+        aliasedWorkspace[0] = 1;
+        ulong[] originalAliased = (ulong[])aliasedWorkspace.Clone();
+        Assert.False(FixedBinary64Math.TryRoundSignedRationalToDouble(
+            aliasedWorkspace.AsSpan(0, 1), 1, denominator, aliasedWorkspace, out _, out _));
+        Assert.Equal(originalAliased, aliasedWorkspace);
+    }
+
+    [Fact]
     public void TryAddCenteredAbsoluteDeviation_RejectsWorkspaceAliasingBeforeMutation()
     {
         ulong[] total = new ulong[FixedBinary64Math.SumLimbCount];
@@ -146,5 +225,137 @@ public sealed class FixedBinary64MathContractTests
         }
 
         return result;
+    }
+
+    private static void AssertRationalMatchesReference(BigInteger numerator, BigInteger denominator, int sign)
+    {
+        ulong[] numeratorLimbs = ToLimbs(numerator);
+        ulong[] denominatorLimbs = ToLimbs(denominator);
+        ulong[] workspace = new ulong[FixedBinary64Math.RationalConversionWorkspaceLimbCount];
+        bool converted = FixedBinary64Math.TryRoundSignedRationalToDouble(
+            numeratorLimbs,
+            sign,
+            denominatorLimbs,
+            workspace,
+            out double actual,
+            out bool nonzeroUnderflow);
+        long? expectedBits = RoundRationalReference(numerator, denominator, sign);
+
+        Assert.Equal(expectedBits.HasValue, converted);
+        if (expectedBits.HasValue)
+        {
+            Assert.Equal(expectedBits.Value, BitConverter.DoubleToInt64Bits(actual));
+            Assert.Equal(numerator != BigInteger.Zero && (unchecked((ulong)expectedBits.Value) & 0x7fff_ffff_ffff_ffff) == 0, nonzeroUnderflow);
+        }
+        else
+        {
+            Assert.Equal(0L, BitConverter.DoubleToInt64Bits(actual));
+            Assert.False(nonzeroUnderflow);
+        }
+    }
+
+    private static ulong[] ToLimbs(BigInteger value)
+    {
+        if (value.Sign < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
+        ulong[] limbs = new ulong[FixedBinary64Math.MomentLimbCount];
+        for (int i = 0; i < limbs.Length; i++)
+        {
+            limbs[i] = (ulong)(value & ulong.MaxValue);
+            value >>= 64;
+        }
+
+        if (!value.IsZero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
+        return limbs;
+    }
+
+    private static BigInteger RandomMagnitude(Random random, int bitCount)
+    {
+        byte[] bytes = new byte[(bitCount + 7) / 8];
+        random.NextBytes(bytes);
+        BigInteger value = new(bytes, isUnsigned: true, isBigEndian: true);
+        value &= (BigInteger.One << bitCount) - 1;
+        value |= BigInteger.One << (bitCount - 1);
+        return value;
+    }
+
+    private static long? RoundRationalReference(BigInteger numerator, BigInteger denominator, int sign)
+    {
+        if (denominator <= BigInteger.Zero || numerator < BigInteger.Zero || sign is < -1 or > 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(denominator));
+        }
+
+        if (numerator.IsZero)
+        {
+            return sign == 0 ? 0 : null;
+        }
+
+        if (sign == 0)
+        {
+            return null;
+        }
+
+        ulong lower = 0;
+        ulong upper = 0x7fef_ffff_ffff_ffff;
+        BigInteger scaledNumerator = numerator << 1_074;
+        while (lower < upper)
+        {
+            ulong distance = upper - lower;
+            ulong candidate = lower + (distance / 2) + (distance & 1);
+            if (UnitsFromBits(candidate) * denominator <= scaledNumerator)
+            {
+                lower = candidate;
+            }
+            else
+            {
+                upper = candidate - 1;
+            }
+        }
+
+        BigInteger lowerUnits = UnitsFromBits(lower);
+        BigInteger upperUnits = lower == 0x7fef_ffff_ffff_ffff
+            ? BigInteger.One << 2_098
+            : UnitsFromBits(lower + 1);
+        int midpointComparison = (numerator << 1_075).CompareTo(denominator * (lowerUnits + upperUnits));
+        if (lower == 0x7fef_ffff_ffff_ffff && midpointComparison >= 0)
+        {
+            return null;
+        }
+
+        ulong rounded = midpointComparison > 0 || (midpointComparison == 0 && (lower & 1) != 0)
+            ? lower + 1
+            : lower;
+        if (rounded > 0x7fef_ffff_ffff_ffff)
+        {
+            return null;
+        }
+
+        if (sign < 0)
+        {
+            rounded |= 1UL << 63;
+        }
+
+        return unchecked((long)rounded);
+    }
+
+    private static BigInteger UnitsFromBits(ulong bits)
+    {
+        int exponent = (int)((bits >> 52) & 0x7ff);
+        ulong significand = bits & ((1UL << 52) - 1);
+        if (exponent == 0)
+        {
+            return significand;
+        }
+
+        significand |= 1UL << 52;
+        return (BigInteger)significand << (exponent - 1);
     }
 }

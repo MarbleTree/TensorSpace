@@ -7,6 +7,7 @@ internal static class FixedBinary64Math
     internal const int MomentLimbCount = 67;
     internal const int SumLimbCount = ExactBinary64Accumulator.LimbCount;
     internal const int MaximumRationalUnitScaleDown = 2_097;
+    internal const int RationalConversionWorkspaceLimbCount = MomentLimbCount + 1;
 
     private const ulong SignificandMask = (1UL << 52) - 1;
     private const ulong HiddenBit = 1UL << 52;
@@ -296,6 +297,86 @@ internal static class FixedBinary64Math
         return double.IsFinite(result);
     }
 
+    internal static bool TryRoundSignedRationalToDouble(
+        ReadOnlySpan<ulong> numeratorMagnitude,
+        int sign,
+        ReadOnlySpan<ulong> denominator,
+        Span<ulong> workspace,
+        out double result,
+        out bool nonzeroUnderflow)
+    {
+        result = 0;
+        nonzeroUnderflow = false;
+        if (sign is < -1 or > 1
+            || numeratorMagnitude.Length == 0
+            || numeratorMagnitude.Length > MomentLimbCount
+            || denominator.Length == 0
+            || denominator.Length > MomentLimbCount
+            || workspace.Length < RationalConversionWorkspaceLimbCount
+            || IsZero(denominator)
+            || numeratorMagnitude.Overlaps(workspace)
+            || denominator.Overlaps(workspace))
+        {
+            return false;
+        }
+
+        bool numeratorIsZero = IsZero(numeratorMagnitude);
+        if (sign == 0)
+        {
+            return numeratorIsZero;
+        }
+
+        if (numeratorIsZero)
+        {
+            return false;
+        }
+
+        Span<ulong> productWorkspace = workspace[..RationalConversionWorkspaceLimbCount];
+        if (!TryFindSignedRationalFloor(numeratorMagnitude, denominator, productWorkspace, out ulong lower))
+        {
+            return false;
+        }
+
+        ulong rounded;
+        if (lower == MaximumFiniteBits)
+        {
+            if (!TryCompareRationalWithMidpoint(
+                    numeratorMagnitude,
+                    denominator,
+                    MaximumFiniteBits,
+                    overflow: true,
+                    productWorkspace,
+                    out int overflowComparison)
+                || overflowComparison >= 0)
+            {
+                return false;
+            }
+
+            rounded = MaximumFiniteBits;
+        }
+        else
+        {
+            if (!TryCompareRationalWithMidpoint(
+                    numeratorMagnitude,
+                    denominator,
+                    lower,
+                    overflow: false,
+                    productWorkspace,
+                    out int midpointComparison))
+            {
+                return false;
+            }
+
+            bool roundsUp = midpointComparison > 0 || (midpointComparison == 0 && (lower & 1) != 0);
+            rounded = roundsUp ? lower + 1 : lower;
+        }
+
+        nonzeroUnderflow = rounded == 0;
+        ulong resultBits = rounded | (sign < 0 ? 1UL << 63 : 0);
+        result = BitConverter.Int64BitsToDouble(unchecked((long)resultBits));
+        return double.IsFinite(result);
+    }
+
     internal static bool TryRoundSquareRootRatioToDouble(
         ReadOnlySpan<ulong> numerator,
         ulong denominator,
@@ -360,6 +441,143 @@ internal static class FixedBinary64Math
         }
 
         return lower;
+    }
+
+    private static bool TryFindSignedRationalFloor(
+        ReadOnlySpan<ulong> numerator,
+        ReadOnlySpan<ulong> denominator,
+        Span<ulong> workspace,
+        out ulong floor)
+    {
+        ulong lower = 0;
+        ulong upper = MaximumFiniteBits;
+        while (lower < upper)
+        {
+            ulong distance = upper - lower;
+            ulong candidate = lower + (distance / 2) + (distance & 1);
+            if (!TryCompareRationalWithBinary64(numerator, denominator, candidate, workspace, out int comparison))
+            {
+                floor = 0;
+                return false;
+            }
+
+            if (comparison >= 0)
+            {
+                lower = candidate;
+            }
+            else
+            {
+                upper = candidate - 1;
+            }
+        }
+
+        floor = lower;
+        return true;
+    }
+
+    private static bool TryCompareRationalWithBinary64(
+        ReadOnlySpan<ulong> numerator,
+        ReadOnlySpan<ulong> denominator,
+        ulong bits,
+        Span<ulong> workspace,
+        out int comparison)
+    {
+        GetComponents(BitConverter.Int64BitsToDouble(unchecked((long)bits)), out ulong significand, out int shift, out _);
+        return TryCompareRationalWithDyadic(
+            numerator,
+            denominator,
+            significand,
+            shift - 1_074,
+            workspace,
+            out comparison);
+    }
+
+    private static bool TryCompareRationalWithMidpoint(
+        ReadOnlySpan<ulong> numerator,
+        ReadOnlySpan<ulong> denominator,
+        ulong lowerBits,
+        bool overflow,
+        Span<ulong> workspace,
+        out int comparison)
+    {
+        GetMidpointComponents(lowerBits, out ulong significand, out int shift, overflow);
+        return TryCompareRationalWithDyadic(
+            numerator,
+            denominator,
+            significand,
+            shift - 1_075,
+            workspace,
+            out comparison);
+    }
+
+    private static bool TryCompareRationalWithDyadic(
+        ReadOnlySpan<ulong> numerator,
+        ReadOnlySpan<ulong> denominator,
+        ulong significand,
+        int binaryExponent,
+        Span<ulong> workspace,
+        out int comparison)
+    {
+        if (significand == 0)
+        {
+            workspace.Clear();
+            comparison = IsZero(numerator) ? 0 : 1;
+            return true;
+        }
+
+        if (!TryMultiplyByUInt64(denominator, significand, workspace))
+        {
+            comparison = 0;
+            return false;
+        }
+
+        comparison = binaryExponent >= 0
+            ? CompareShiftedMagnitude(numerator, 0, workspace, binaryExponent)
+            : CompareShiftedMagnitude(numerator, -binaryExponent, workspace, 0);
+        return true;
+    }
+
+    private static int CompareShiftedMagnitude(
+        ReadOnlySpan<ulong> left,
+        int leftShift,
+        ReadOnlySpan<ulong> right,
+        int rightShift)
+    {
+        int leftBitLength = GetBitLength(left) + leftShift;
+        int rightBitLength = GetBitLength(right) + rightShift;
+        if (leftBitLength != rightBitLength)
+        {
+            return leftBitLength > rightBitLength ? 1 : -1;
+        }
+
+        int wordCount = (leftBitLength + 63) / 64;
+        for (int index = wordCount - 1; index >= 0; index--)
+        {
+            ulong leftWord = GetShiftedWord(left, leftShift, index);
+            ulong rightWord = GetShiftedWord(right, rightShift, index);
+            if (leftWord != rightWord)
+            {
+                return leftWord > rightWord ? 1 : -1;
+            }
+        }
+
+        return 0;
+    }
+
+    private static ulong GetShiftedWord(ReadOnlySpan<ulong> value, int shift, int destinationIndex)
+    {
+        int wordOffset = shift / 64;
+        int bitOffset = shift % 64;
+        int sourceIndex = destinationIndex - wordOffset;
+        ulong word = sourceIndex >= 0 && sourceIndex < value.Length
+            ? value[sourceIndex] << bitOffset
+            : 0;
+        if (bitOffset != 0 && sourceIndex > 0 && sourceIndex - 1 < value.Length)
+        {
+            word |= value[sourceIndex - 1] >> (64 - bitOffset);
+        }
+
+        return word;
     }
 
     private static ulong FindSquareRootFloor(ReadOnlySpan<ulong> numerator, ulong denominator, Span<ulong> workspace)
