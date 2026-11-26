@@ -18,6 +18,7 @@ public sealed class SpectrumDescriber
     private const long ExactRationalStackLimbCount = 67 + 67 + 68 + 34;
     private const long AccumulatorObjectAndArrayBytes = (FixedBinary64Math.SumLimbCount * BytesPerLimb) + 48;
     private const long Megabyte = 1_048_576;
+    private const int FrequencyUnitPrefixLength = 11;
 
     private static readonly AlgorithmDescriptor Descriptor = new(
         "tensorspace.signal.analysis.spectral.description",
@@ -65,11 +66,10 @@ public sealed class SpectrumDescriber
             return InvalidSpectrum("Spectrum metadata is inconsistent or invalid.");
         }
 
-        string normalizedValueUnit = valueUnit.Trim();
-        string frequencyUnit = spectrum.FrequencyUnit;
-        string powerSpectralDensityUnit = $"{normalizedValueUnit}^2 per {frequencyUnit}";
-        string meanSquareUnit = $"{normalizedValueUnit}^2";
-        const string relativePowerUnit = "1";
+        GetTrimmedBounds(valueUnit, out int valueUnitStart, out int normalizedValueUnitLength);
+        int frequencyUnitLength = AddUnitLength(spectrum.SampleIntervalUnit.Length, FrequencyUnitPrefixLength);
+        int powerUnitLength = AddUnitLength(AddUnitLength(normalizedValueUnitLength, 7), frequencyUnitLength);
+        int meanSquareUnitLength = AddUnitLength(normalizedValueUnitLength, 2);
         string periodUnit = spectrum.SampleIntervalUnit;
         int binCount = spectrum.Bins.Length;
         int bandCount = options.Bands.Length;
@@ -86,10 +86,10 @@ public sealed class SpectrumDescriber
         long estimatedAdditionalMemoryBytes = EstimateAdditionalMemoryBytes(
             bandCount,
             metrics,
-            normalizedValueUnit.Length,
-            frequencyUnit.Length,
-            powerSpectralDensityUnit.Length,
-            meanSquareUnit.Length,
+            normalizedValueUnitLength,
+            frequencyUnitLength,
+            powerUnitLength,
+            meanSquareUnitLength,
             periodUnit.Length);
         long memoryBudgetBytes = (long)context.Budget.MaxMemoryMegabytes * Megabyte;
         if (estimatedWorkUnits > context.Budget.MaxIterations
@@ -105,6 +105,12 @@ public sealed class SpectrumDescriber
         {
             return Fail(preflightCheck);
         }
+
+        string normalizedValueUnit = valueUnit.Substring(valueUnitStart, normalizedValueUnitLength);
+        string frequencyUnit = spectrum.FrequencyUnit;
+        string powerSpectralDensityUnit = $"{normalizedValueUnit}^2 per {frequencyUnit}";
+        string meanSquareUnit = $"{normalizedValueUnit}^2";
+        const string relativePowerUnit = "1";
 
         bool isZeroSpectrum = true;
         for (int i = 0; i < binCount; i++)
@@ -338,7 +344,7 @@ public sealed class SpectrumDescriber
                 if (!FixedBinary64Math.TryShiftLeft(psdSum.Magnitude, 1_074, denominatorScratch)
                     || !FixedBinary64Math.TryRoundSignedRationalToDouble(
                         weightedFrequencySum,
-                        sign: 1,
+                        sign: FixedBinary64Math.IsZero(weightedFrequencySum) ? 0 : 1,
                         denominatorScratch,
                         conversionWorkspace,
                         out double centroid,
@@ -581,6 +587,28 @@ public sealed class SpectrumDescriber
             SaturatingAdd(powerUnitLength, SaturatingAdd(meanSquareUnitLength, periodUnitLength)));
         estimate = SaturatingAdd(estimate, SaturatingAdd(160, SaturatingMultiply(2, generatedUnitCharacters)));
         return estimate;
+    }
+
+    private static void GetTrimmedBounds(string value, out int start, out int length)
+    {
+        start = 0;
+        int end = value.Length;
+        while (start < end && char.IsWhiteSpace(value[start]))
+        {
+            start++;
+        }
+
+        while (end > start && char.IsWhiteSpace(value[end - 1]))
+        {
+            end--;
+        }
+
+        length = end - start;
+    }
+
+    private static int AddUnitLength(int left, int right)
+    {
+        return left > int.MaxValue - right ? int.MaxValue : left + right;
     }
 
     private static bool HasValidMetadata(SpectrumResult spectrum)

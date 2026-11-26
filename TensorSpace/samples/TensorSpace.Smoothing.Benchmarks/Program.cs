@@ -25,6 +25,12 @@ if (args.Contains("--turning-points-only", StringComparer.OrdinalIgnoreCase))
     return;
 }
 
+if (args.Contains("--descriptions-only", StringComparer.OrdinalIgnoreCase))
+{
+    TensorSpace.Smoothing.Benchmarks.DescriptionBenchmark.Run();
+    return;
+}
+
 const int warmupCount = 3;
 const int measuredCount = 7;
 const int memoryBudgetMegabytes = 128;

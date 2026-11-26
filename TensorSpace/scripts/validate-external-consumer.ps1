@@ -152,6 +152,8 @@ using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
 using TensorSpace.Serialization.Json;
 using TensorSpace.SignalProcessing.Analysis.Differential;
+using TensorSpace.SignalProcessing.Analysis.Residual;
+using TensorSpace.SignalProcessing.Analysis.Spectral;
 using TensorSpace.SignalProcessing.Analysis.Statistics;
 using TensorSpace.SignalProcessing.Analysis.Trends;
 using TensorSpace.SignalProcessing.Analysis.TurningPoints;
@@ -196,6 +198,90 @@ if (globalTrend.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.trends.gl
 	throw new InvalidOperationException("T5.3 trend package contract mismatch.");
 }
 Console.WriteLine($"T5.3 trends: global slope/sample={globalTrend.RegressionSlopePerSample:R}; rolling windows={rollingTrend.OutputCount}; final endpoint={rollingTrend.Windows[^1].InputEndpointIndex}; center={rollingTrend.Windows[^1].EvaluationCenterSampleIndex:R}");
+
+double[] spectralValues = Enumerable.Range(0, count)
+	.Select(index => 2 * Math.Cos((2 * Math.PI * frequency * index) + 0.23))
+	.ToArray();
+SampledSeries spectralInput = new(spectralValues, TimeAxis.CreateUniform(count, 0.5, "seconds"), "V");
+SpectrumResult existingSpectrum = Require(new SpectralEstimator().Estimate(
+	spectralInput,
+	WindowFunction.Create(count, WindowType.Rectangular),
+	context));
+double finalReturnedFrequency = existingSpectrum.Bins[^1].Frequency;
+SpectrumDescription spectrumDescription = Require(new SpectrumDescriber().Describe(
+	existingSpectrum,
+	"V",
+	new SpectrumDescriptionOptions(SpectrumMetricSelection.All,
+	[
+		new FrequencyBand(0, finalReturnedFrequency),
+		new FrequencyBand(0.1, 0.3),
+	]),
+	context));
+if (spectrumDescription.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.spectral.description"
+	|| !spectrumDescription.TotalWindowEnergyNormalizedMeanSquare.TryGetValue(out double windowMeanSquare)
+	|| !spectrumDescription.DominantFrequency.TryGetValue(out double dominantFrequency)
+	|| !spectrumDescription.DominantPeriod.TryGetValue(out double dominantPeriod)
+	|| !spectrumDescription.SpectralCentroid.TryGetValue(out double centroid)
+	|| spectrumDescription.Bands.Length != 2
+	|| !spectrumDescription.Bands[0].BandWindowEnergyNormalizedMeanSquare.TryGetValue(out _)
+	|| !spectrumDescription.Bands[0].RelativeBandPower.TryGetValue(out _)
+	|| dominantFrequency != 0.25
+	|| dominantPeriod != 4)
+{
+	throw new InvalidOperationException("T5.5 spectrum description package contract mismatch.");
+}
+Console.WriteLine($"T5.5 spectrum: mean-square={windowMeanSquare:R} V^2; dominant={dominantFrequency:R} cycles/second; period={dominantPeriod:R} seconds; centroid={centroid:R}; bands={spectrumDescription.Bands.Length}; final-center boundary={finalReturnedFrequency:R}");
+
+SampledSeries dcInput = new([2d, 2d, 2d, 2d], TimeAxis.CreateUniform(4, 1, "seconds"), "V");
+SpectrumResult dcSpectrum = Require(new SpectralEstimator().Estimate(
+	dcInput,
+	WindowFunction.Create(4, WindowType.Rectangular),
+	context));
+SpectrumDescription dcDescription = Require(new SpectrumDescriber().Describe(
+	dcSpectrum,
+	"V",
+	new SpectrumDescriptionOptions(SpectrumMetricSelection.SpectralCentroid),
+	context));
+if (!dcDescription.SpectralCentroid.TryGetValue(out double dcCentroid)
+	|| BitConverter.DoubleToInt64Bits(dcCentroid) != 0)
+{
+	throw new InvalidOperationException("T5.5 DC-only centroid contract mismatch.");
+}
+
+SampledSeries directResiduals = new([3d, -4d, 5d], TimeAxis.CreateUniform(3, 0.5, "seconds"), "V");
+ResidualDescription directResidualDescription = Require(new ResidualDescriber().Describe(
+	directResiduals,
+	new ResidualDescriptionOptions(
+		new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.Mean | DescriptiveStatisticSelection.RootMeanSquare),
+		includeEnergy: true),
+	context));
+if (!directResidualDescription.Statistics.Mean.TryGetValue(out double residualMean)
+	|| !directResidualDescription.Statistics.RootMeanSquare.TryGetValue(out double directResidualRms)
+	|| !directResidualDescription.Energy.TryGetValue(out double residualEnergy)
+	|| residualEnergy != 50)
+{
+	throw new InvalidOperationException("T5.5 direct residual description package contract mismatch.");
+}
+
+HarmonicFitResult residualFit = Require(new HarmonicRegressor().Fit(
+	spectralInput,
+	new HarmonicFitOptions([frequency]),
+	context));
+ResidualDescription fitResidualDescription = Require(new ResidualDescriber().Describe(
+	residualFit,
+	new ResidualDescriptionOptions(
+		new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.Mean | DescriptiveStatisticSelection.RootMeanSquare),
+		includeEnergy: true),
+	context));
+if (!fitResidualDescription.Statistics.RootMeanSquare.TryGetValue(out double fitResidualRms)
+	|| BitConverter.DoubleToInt64Bits(fitResidualRms)
+		!= BitConverter.DoubleToInt64Bits(residualFit.ResidualRootMeanSquare)
+	|| !fitResidualDescription.Energy.TryGetValue(out _)
+	|| !fitResidualDescription.Diagnostics.IsFromHarmonicFit)
+{
+	throw new InvalidOperationException("T5.5 authoritative fit-RMS package contract mismatch.");
+}
+Console.WriteLine($"T5.5 residuals: direct mean={residualMean:R} V; RMS={directResidualRms:R} V; energy={residualEnergy:R} V^2; fit RMS reused exactly={fitResidualRms:R} V");
 
 SampledSeries strictExtremumInput = new([0d, 3d, 0d], TimeAxis.CreateUniform(3, 0.5, "seconds"), "V");
 TurningPointResult strictExtrema = Require(new LocalExtremaDetector().Detect(strictExtremumInput, context));

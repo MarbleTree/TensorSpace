@@ -101,9 +101,13 @@ public sealed class ResidualDescriber
         DescriptiveStatisticSelection effectiveSelection,
         int observationCount,
         bool includeEnergy,
-        int valueUnitLength)
+        int valueUnitLength,
+        int fitWarningCount = 0)
     {
-        if (observationCount <= 0 || valueUnitLength < 0 || (effectiveSelection & ~DescriptiveStatisticSelection.All) != 0)
+        if (observationCount <= 0
+            || valueUnitLength < 0
+            || fitWarningCount < 0
+            || (effectiveSelection & ~DescriptiveStatisticSelection.All) != 0)
         {
             return long.MaxValue;
         }
@@ -122,6 +126,10 @@ public sealed class ResidualDescriber
             estimate = SaturatingAdd(estimate, 816);
         }
 
+        long warningReferenceCount = SaturatingAdd(fitWarningCount, 2);
+        estimate = SaturatingAdd(estimate, SaturatingMultiply(
+            SaturatingMultiply(2, warningReferenceCount),
+            IntPtr.Size));
         long energyUnitLength = SaturatingAdd(SaturatingMultiply(2, valueUnitLength), 1);
         return SaturatingAdd(estimate, SaturatingAdd(32, SaturatingMultiply(2, energyUnitLength)));
     }
@@ -160,6 +168,11 @@ public sealed class ResidualDescriber
             return NumericalFailure("The authoritative harmonic-fit residual RMS is not finite and nonnegative.", fitWarnings);
         }
 
+        if (fit is not null && fitWarnings.Length > (long)fit.Components.Length + 2)
+        {
+            return NumericalFailure("The harmonic-fit warning count exceeds the T2 warning contract.", fitWarnings);
+        }
+
         bool adaptAuthoritativeRms = fitOverload && rmsSelected;
         DescriptiveStatisticSelection effectiveSelection = options.Statistics.Metrics;
         if (fitOverload)
@@ -180,7 +193,8 @@ public sealed class ResidualDescriber
             effectiveSelection,
             observationCount,
             options.IncludeEnergy,
-            residuals.ValueUnit.Length);
+            residuals.ValueUnit.Length,
+            fitWarnings.Length);
         long statisticsMemoryBytes = DescriptiveStatisticsAnalyzer.EstimateAdditionalMemoryBytes(
             effectiveSelection,
             observationCount,
@@ -211,7 +225,7 @@ public sealed class ResidualDescriber
             return Fail(preflightCheck, fitWarnings);
         }
 
-        NumericResult<NumericContext> nestedContext = CreateNestedStatisticsContext(
+        NumericResult<NestedStatisticsContext> nestedContext = CreateNestedStatisticsContext(
             context,
             stopwatch,
             estimatedAdditionalMemoryBytes,
@@ -232,18 +246,19 @@ public sealed class ResidualDescriber
             return Fail(beforeStatistics, fitWarnings);
         }
 
-        TimeSpan statisticsStart = ReadElapsed(stopwatch, "nested descriptive statistics start");
         DescriptiveStatisticsAnalyzer statisticsAnalyzer = new(
             phase => _checkpointObserver?.Invoke(phase),
             phase =>
             {
                 TimeSpan elapsed = ReadElapsed(stopwatch, phase);
-                return elapsed >= statisticsStart ? elapsed - statisticsStart : TimeSpan.Zero;
+                return elapsed >= nestedContext.Value.ElapsedOrigin
+                    ? elapsed - nestedContext.Value.ElapsedOrigin
+                    : TimeSpan.Zero;
             });
         NumericResult<DescriptiveStatisticsResult> statisticsResult = statisticsAnalyzer.Analyze(
             residuals,
             effectiveOptions,
-            nestedContext.Value);
+            nestedContext.Value.Context);
         if (!statisticsResult.IsSuccess)
         {
             return NumericResult<ResidualDescription>.Failure(
@@ -350,7 +365,7 @@ public sealed class ResidualDescriber
         return publicationCheck is null ? result : Fail(publicationCheck, warnings);
     }
 
-    private NumericResult<NumericContext> CreateNestedStatisticsContext(
+    private NumericResult<NestedStatisticsContext> CreateNestedStatisticsContext(
         NumericContext outerContext,
         Stopwatch stopwatch,
         long aggregateMemoryEstimate,
@@ -361,12 +376,12 @@ public sealed class ResidualDescriber
         NumericResult<bool>? executionFailure = CheckExecution(outerContext, stopwatch, $"{phase} resource reservation");
         if (executionFailure is not null)
         {
-            return NumericResult<NumericContext>.Failure(executionFailure.ErrorCode, executionFailure.ErrorMessage, executionFailure.Warnings);
+            return NumericResult<NestedStatisticsContext>.Failure(executionFailure.ErrorCode, executionFailure.ErrorMessage, executionFailure.Warnings);
         }
 
         if (statisticsWorkEstimate > int.MaxValue)
         {
-            return NumericResult<NumericContext>.Failure(
+            return NumericResult<NestedStatisticsContext>.Failure(
                 AnalysisErrorCodes.ResourceBudgetExceeded,
                 $"The required nested descriptive-statistics work {statisticsWorkEstimate} cannot be represented by Core's integer iteration budget.");
         }
@@ -377,18 +392,19 @@ public sealed class ResidualDescriber
         if (nestedMemoryMegabytes <= 0 || nestedMemoryMegabytes > int.MaxValue)
         {
             long minimumOuterMemoryMegabytes = MinimumOuterMemoryMegabytes(aggregateMemoryEstimate, statisticsMemoryEstimate);
-            return NumericResult<NumericContext>.Failure(
+            return NumericResult<NestedStatisticsContext>.Failure(
                 AnalysisErrorCodes.ResourceBudgetExceeded,
                 $"The remaining outer memory reservation cannot express a valid nested T5.1 budget during {phase}; configure at least {minimumOuterMemoryMegabytes} MiB for this operation.");
         }
 
+        TimeSpan elapsedOrigin = ReadElapsed(stopwatch, $"{phase} elapsed-time origin");
         TimeSpan? remainingTime = null;
         if (outerContext.Budget.MaxWallClockTime.HasValue)
         {
-            TimeSpan remaining = outerContext.Budget.MaxWallClockTime.Value - ReadElapsed(stopwatch, $"{phase} remaining-time calculation");
+            TimeSpan remaining = outerContext.Budget.MaxWallClockTime.Value - elapsedOrigin;
             if (remaining <= TimeSpan.Zero)
             {
-                return NumericResult<NumericContext>.Failure(
+                return NumericResult<NestedStatisticsContext>.Failure(
                     AnalysisErrorCodes.TimeBudgetExceeded,
                     $"The operation wall-clock budget expired before {phase}.");
             }
@@ -408,8 +424,10 @@ public sealed class ResidualDescriber
             outerContext.MissingValuePolicy,
             outerContext.InfiniteValuePolicy,
             outerContext.CancellationToken);
-        return NumericResult<NumericContext>.Success(nestedContext);
+        return NumericResult<NestedStatisticsContext>.Success(new NestedStatisticsContext(nestedContext, elapsedOrigin));
     }
+
+    private readonly record struct NestedStatisticsContext(NumericContext Context, TimeSpan ElapsedOrigin);
 
     private static long EstimateStatisticsWorkUnits(int observationCount, DescriptiveStatisticSelection metrics)
     {
