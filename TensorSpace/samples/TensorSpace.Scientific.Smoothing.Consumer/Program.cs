@@ -2,8 +2,12 @@ using System.Globalization;
 using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
+using TensorSpace.SignalProcessing.Analysis.Residual;
+using TensorSpace.SignalProcessing.Analysis.Spectral;
+using TensorSpace.SignalProcessing.Analysis.Statistics;
 using TensorSpace.SignalProcessing.Analysis.Differential;
 using TensorSpace.SignalProcessing.Analysis.TurningPoints;
+using TensorSpace.SignalProcessing.Analysis.Trends;
 using TensorSpace.Serialization.Json;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
@@ -83,6 +87,20 @@ foreach ((int windowSize, ISignalSmoother smoother) in configurations)
         return 1;
     }
 
+    NumericResult<SecondDifferenceResult> secondDifferenceResult = differenceAnalyzer.SecondDifference(smoothed.SmoothedSeries, context);
+    if (!secondDifferenceResult.IsSuccess)
+    {
+        Console.Error.WriteLine($"Second-difference analysis failed for window {windowSize}: {secondDifferenceResult.ErrorCode}: {secondDifferenceResult.ErrorMessage}");
+        return 1;
+    }
+
+    NumericResult<SecondDividedDifferenceResult> secondDividedDifferenceResult = differenceAnalyzer.SecondDividedDifference(smoothed.SmoothedSeries, context);
+    if (!secondDividedDifferenceResult.IsSuccess)
+    {
+        Console.Error.WriteLine($"Second divided-difference analysis failed for window {windowSize}: {secondDividedDifferenceResult.ErrorCode}: {secondDividedDifferenceResult.ErrorMessage}");
+        return 1;
+    }
+
     NumericResult<FirstDividedDifferenceResult> dividedDifferenceResult = differenceAnalyzer.FirstDividedDifference(smoothed.SmoothedSeries, context);
     if (!dividedDifferenceResult.IsSuccess)
     {
@@ -128,11 +146,43 @@ foreach ((int windowSize, ISignalSmoother smoother) in configurations)
         return 1;
     }
 
+    SpectrumDescription spectrumDescription = Require(
+        new SpectrumDescriber().Describe(
+            spectrumResult.Value,
+            smoothed.SmoothedSeries.ValueUnit,
+            new SpectrumDescriptionOptions(
+                SpectrumMetricSelection.TotalWindowEnergyNormalizedMeanSquare | SpectrumMetricSelection.DominantFrequency),
+            context),
+        $"Spectrum description for window {windowSize}");
+    ResidualDescription residualDescription = Require(
+        new ResidualDescriber().Describe(
+            fitResult.Value,
+            new ResidualDescriptionOptions(new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.All), includeEnergy: true),
+            context),
+        $"Harmonic-fit residual description for window {windowSize}");
+    DescriptiveStatisticsResult smoothedResidualStatistics = Require(
+        new DescriptiveStatisticsAnalyzer().Analyze(
+            smoothed.ResidualSeries,
+            DescriptiveStatisticsOptions.All,
+            context),
+        $"Smoothing-residual statistics for window {windowSize}");
+    LinearTrendResult globalTrend = Require(
+        new TrendAnalyzer().AnalyzeGlobal(smoothed.SmoothedSeries, context),
+        $"Global trend for window {windowSize}");
+    RollingTrendResult trailingTrend = Require(
+        new TrendAnalyzer().AnalyzeTrailing(
+            smoothed.SmoothedSeries,
+            new TrailingTrendOptions(Math.Min(10, outputCount)),
+            context),
+        $"Trailing trend for window {windowSize}");
+
     Console.WriteLine($"Algorithm: {smoothed.Diagnostics.AlgorithmDescriptor.Id} v{smoothed.Diagnostics.AlgorithmDescriptor.Version}");
     Console.WriteLine($"Counts: input={smoothed.Diagnostics.InputSampleCount}, output={smoothed.Diagnostics.OutputSampleCount}, window={windowSize}, warm-up={smoothed.Diagnostics.WarmupSampleCount}, offset={offset}, group delay={delay:R} samples");
     Console.WriteLine($"Coordinates: originalIndex=localIndex+{offset}; local center={fit.Diagnostics.CenterSampleIndex:R}, original center={fit.Diagnostics.CenterSampleIndex + offset:R}");
-    Console.WriteLine($"Differences: raw={rawDifferenceResult.Value.Series.Count} {rawDifferenceResult.Value.Series.ValueUnit}; divided={dividedDifferenceResult.Value.Series.Count} {dividedDifferenceResult.Value.Series.ValueUnit}; original evaluation=j+{originalEvaluationCoordinate:R}, availability=j+{originalAvailabilityCoordinate:R}");
+    Console.WriteLine($"Differences: first raw/divided={rawDifferenceResult.Value.Series.Count}/{dividedDifferenceResult.Value.Series.Count}; second raw/divided={secondDifferenceResult.Value.Series.Count}/{secondDividedDifferenceResult.Value.Series.Count}; units={rawDifferenceResult.Value.Series.ValueUnit}/{dividedDifferenceResult.Value.Series.ValueUnit}; original evaluation=j+{originalEvaluationCoordinate:R}, availability=j+{originalAvailabilityCoordinate:R}");
     Console.WriteLine($"Spectrum: bins={spectrumResult.Value.Bins.Length}, df={spectrumResult.Value.FrequencyResolution:R} cycles/{sampleIntervalUnit}; nearest-bin measurements include record-length leakage/window effects");
+    Console.WriteLine($"Optional descriptions: dominant-frequency state={spectrumDescription.DominantFrequency.State}; fit-residual energy state={residualDescription.Energy.State}; smoothed-residual mean state={smoothedResidualStatistics.Mean.State}");
+    Console.WriteLine($"Optional trends: global slope={globalTrend.RegressionSlopePerInterval:R} {globalTrend.SlopePerIntervalUnit}; trailing outputs={trailingTrend.OutputCount}, upstream offset={trailingTrend.OutputToInputIndexOffset}, evaluation center={trailingTrend.EvaluationCenterOffset:R}, causal right-endpoint={trailingTrend.IsCausalAtRightEndpoint}");
 
     foreach ((double frequency, double knownAmplitude, double knownPhase, string label) in new[]
     {
@@ -243,6 +293,63 @@ Console.WriteLine($"  expected |H|={expectedFftAttenuation:R}, measured same-len
 Console.WriteLine($"  Both spectra use df={smoothedFft.FrequencyResolution:R} cycles/{sampleIntervalUnit}, a rectangular window, identical endpoint-aligned record lengths, and the same coherent bin.");
 
 Console.WriteLine("No external data, network access, forecasting method, or domain-specific interpretation was used.");
+
+Console.WriteLine();
+Console.WriteLine("Standalone public capabilities (independent of an analysis pipeline)");
+foreach ((int windowSize, ISignalSmoother smoother) in configurations)
+{
+    SmoothingResult standaloneSmoothing = Require(smoother.Smooth(original, context), $"Standalone smoothing width {windowSize}");
+    Console.WriteLine($"Smoothing width {windowSize}: output N={standaloneSmoothing.SmoothedSeries.Count}, input offset={standaloneSmoothing.Diagnostics.OutputToInputIndexOffset}, phase delay={standaloneSmoothing.Diagnostics.TheoreticalGroupDelaySamples:R}");
+}
+
+DescriptiveStatisticsResult standaloneStatistics = Require(
+    new DescriptiveStatisticsAnalyzer().Analyze(original, DescriptiveStatisticsOptions.All, context),
+    "Standalone descriptive statistics");
+TurningPointResult standaloneExtrema = Require(
+    new LocalExtremaDetector().Detect(original, context),
+    "Standalone observed extrema");
+BackwardDifferenceAnalyzer standaloneDifferences = new();
+_ = Require(standaloneDifferences.FirstDifference(original, context), "Standalone first difference");
+_ = Require(standaloneDifferences.FirstDividedDifference(original, context), "Standalone first divided difference");
+_ = Require(standaloneDifferences.SecondDifference(original, context), "Standalone second difference");
+_ = Require(standaloneDifferences.SecondDividedDifference(original, context), "Standalone second divided difference");
+LinearTrendResult standaloneGlobalTrend = Require(new TrendAnalyzer().AnalyzeGlobal(original, context), "Standalone global trend");
+RollingTrendResult standaloneTrailingTrend = Require(
+    new TrendAnalyzer().AnalyzeTrailing(original, new TrailingTrendOptions(10), context),
+    "Standalone trailing trend");
+SpectrumResult standaloneSpectrum = Require(
+    new SpectralEstimator().Estimate(original, WindowFunction.Create(original.Count, WindowType.Rectangular), context),
+    "Standalone spectrum estimation");
+SpectrumDescription standaloneSpectrumDescription = Require(
+    new SpectrumDescriber().Describe(
+        standaloneSpectrum,
+        original.ValueUnit,
+        new SpectrumDescriptionOptions(SpectrumMetricSelection.DominantFrequency),
+        context),
+    "Standalone spectral description");
+ResidualDescriptionOptions residualOptions = new(new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.All), includeEnergy: true);
+SampledSeries directResiduals = new(
+    [0.25, -0.5, 0.75, -1, 0.5, 0],
+    TimeAxis.CreateUniform(6, sampleInterval, sampleIntervalUnit),
+    valueUnit);
+ResidualDescription directResidualDescription = Require(
+    new ResidualDescriber().Describe(directResiduals, residualOptions, context),
+    "Standalone direct-residual description");
+HarmonicFitResult standaloneFit = Require(
+    new HarmonicRegressor().Fit(
+        original,
+        new HarmonicFitOptions([lowFrequency, highFrequency, perturbationFrequency], includeLinearTrend: true),
+        context),
+    "Standalone harmonic regression");
+ResidualDescription fitResidualDescription = Require(
+    new ResidualDescriber().Describe(standaloneFit, residualOptions, context),
+    "Standalone harmonic-fit residual description");
+double standaloneEvaluation = Require(
+    new HarmonicModelEvaluator().Evaluate(standaloneFit.ToModelSnapshot(), standaloneFit.Diagnostics.CenterSampleIndex, context),
+    "Standalone harmonic model evaluation");
+Console.WriteLine($"Standalone statistics mean state={standaloneStatistics.Mean.State}; extrema count={standaloneExtrema.TurningPoints.Length}; global slope={standaloneGlobalTrend.RegressionSlopePerInterval:R}; trailing outputs={standaloneTrailingTrend.OutputCount}");
+Console.WriteLine($"Standalone spectrum bins={standaloneSpectrum.Bins.Length}, dominant-frequency state={standaloneSpectrumDescription.DominantFrequency.State}; direct-residual energy state={directResidualDescription.Energy.State}; fit-residual RMS state={fitResidualDescription.Statistics.RootMeanSquare.State}; independent model evaluation={standaloneEvaluation:R}");
+Console.WriteLine("Combinations above are optional examples. Coordinates, outputs, and declared units remain explicit; smoothing's upstream offset and phase delay are distinct.");
 return 0;
 
 static (double Real, double Imaginary) CalculateResponse(double frequency, int windowSize)
@@ -275,4 +382,14 @@ static double CalculateRms(IReadOnlyList<double> values)
     }
 
     return Math.Sqrt(sumSquares / values.Count);
+}
+
+static T Require<T>(NumericResult<T> result, string operation)
+{
+    if (!result.IsSuccess)
+    {
+        throw new InvalidOperationException($"{operation} failed: {result.ErrorCode}: {result.ErrorMessage}");
+    }
+
+    return result.Value;
 }

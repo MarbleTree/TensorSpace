@@ -82,6 +82,66 @@ internal static class TrendBenchmark
         }
     }
 
+    internal static void RunAllocationInvestigationCase(bool reverseCases = false)
+    {
+        Console.WriteLine("TensorSpace focused trailing-trend allocation investigation: N=10,000, w=100");
+        Console.WriteLine($"OS={RuntimeInformation.OSDescription}; architecture={RuntimeInformation.ProcessArchitecture}; processors={Environment.ProcessorCount}; CPU={GetCpuDescription()}");
+        Console.WriteLine($"Runtime={RuntimeInformation.FrameworkDescription}; configuration=Release; warmups={WarmupCount}; measured iterations={MeasuredCount}; case_order={(reverseCases ? "reversed" : "forward")}; ordinary/mixed deterministic input seeds are count-derived");
+        Console.WriteLine("kind,input_count,operation,window,output_count,median_ms,throughput_per_second,median_allocated_bytes_per_call,work_estimate,approved_memory_estimate_bytes,numerical_validation");
+
+        string[] signalKinds = reverseCases
+            ? ["mixed-scale", "ordinary-scale"]
+            : ["ordinary-scale", "mixed-scale"];
+        foreach (string signalKind in signalKinds)
+        {
+            const int observationCount = 10_000;
+            const int windowLength = 100;
+            SampledSeries input = CreateInput(observationCount, signalKind);
+            TrailingTrendOptions options = new(windowLength);
+            TrendAnalyzer analyzer = new();
+            NumericContext context = CreateContext();
+            RollingTrendResult baseline = RunTrailing(analyzer, input, options, context);
+            VerifyTrailing(input, options, baseline, context);
+            WriteMeasurement(
+                signalKind,
+                observationCount,
+                "trailing",
+                windowLength,
+                baseline.OutputCount,
+                baseline.EstimatedWorkUnits,
+                baseline.EstimatedAdditionalMemoryBytes,
+                () => RunTrailing(analyzer, input, options, context));
+        }
+    }
+
+    internal static void RunAllocationProfileOnce()
+    {
+        const int observationCount = 10_000;
+        const int windowLength = 100;
+        SampledSeries input = CreateInput(observationCount, "ordinary-scale");
+        TrailingTrendOptions options = new(windowLength);
+        TrendAnalyzer analyzer = new();
+        NumericContext context = CreateContext();
+        RollingTrendResult warmup = RunTrailing(analyzer, input, options, context);
+        GC.KeepAlive(warmup);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        NumericResult<RollingTrendResult> result = analyzer.AnalyzeTrailing(input, options, context);
+        stopwatch.Stop();
+        long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        if (!result.IsSuccess)
+        {
+            throw new InvalidOperationException($"Focused trailing trend failed: {result.ErrorCode}: {result.ErrorMessage}");
+        }
+
+        VerifyTrailing(input, options, result.Value, context);
+        Console.WriteLine($"Single measured trailing trend call after one warmup: N={observationCount}, w={windowLength}, outputs={result.Value.OutputCount}, elapsed_ms={stopwatch.Elapsed.TotalMilliseconds:F3}, allocated_bytes={allocatedBytes}, estimated_additional_memory_bytes={result.Value.EstimatedAdditionalMemoryBytes}, work_estimate={result.Value.EstimatedWorkUnits}; correctness=representative outputs match standalone T2 outside the measured allocation interval");
+    }
+
     private static NumericContext CreateContext() => new(budget: new NumericBudget(
         maxIterations: int.MaxValue,
         maxMemoryMegabytes: MemoryBudgetMegabytes,

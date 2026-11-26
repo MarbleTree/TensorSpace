@@ -21,7 +21,7 @@ internal static class DescriptionBenchmark
     private static readonly int[] Sizes = [1_000, 10_000, 100_000, 1_000_000];
     private static readonly int[] SpectrumSizes = [2_000, 10_000, 100_000, 1_000_000];
 
-    internal static void Run()
+    internal static void Run(bool reverseCases = false)
     {
 #if DEBUG
         const string configuration = "Debug";
@@ -31,14 +31,84 @@ internal static class DescriptionBenchmark
         Console.WriteLine("TensorSpace T5.5 spectrum/residual description benchmarks (FFT and fitting excluded from timed calls)");
         Console.WriteLine($"OS={RuntimeInformation.OSDescription}; architecture={RuntimeInformation.ProcessArchitecture}; processors={Environment.ProcessorCount}; CPU={Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "unavailable"}");
         Console.WriteLine($"Runtime={RuntimeInformation.FrameworkDescription}; configuration={configuration}; warmups={WarmupCount}; measured iterations={MeasuredCount}; memory budget={MemoryBudgetMegabytes} MiB; time budget=00:30:00");
-        Console.WriteLine("spectrum,signal,bins,selection,bands,median_ms,bins_per_second,median_allocated_bytes,estimated_work,estimated_memory_bytes,correctness");
-        RunSpectrumBenchmarks();
+        Console.WriteLine("spectrum,signal,input_observations,returned_bins,selection,bands,median_ms,bins_per_second,median_allocated_bytes,estimated_work,estimated_memory_bytes,correctness");
+        RunSpectrumBenchmarks(reverseCases);
         Console.WriteLine("residual,signal,observations,selection,energy,median_ms,observations_per_second,median_allocated_bytes,estimated_work,estimated_memory_bytes,correctness");
         RunDirectResidualBenchmarks();
         RunFitAdapterBenchmarks();
     }
 
-    private static void RunSpectrumBenchmarks()
+    internal static void RunLargeSpectrumOnly(bool reverseCases = false)
+    {
+        const int observationCount = 2_000_000;
+        (string Signal, string Name, SpectrumMetricSelection Metrics, int BandCount)[] cases =
+        [
+            ("ordinary", "metadata-only", SpectrumMetricSelection.None, 0),
+            ("ordinary", "dominant-only", SpectrumMetricSelection.DominantFrequency | SpectrumMetricSelection.DominantPeriod, 0),
+            ("ordinary", "total-only", SpectrumMetricSelection.TotalWindowEnergyNormalizedMeanSquare, 0),
+            ("ordinary", "centroid-only", SpectrumMetricSelection.SpectralCentroid, 0),
+            ("ordinary", "relative-band-B1", SpectrumMetricSelection.RelativeBandPower, 1),
+            ("ordinary", "relative-band-B8", SpectrumMetricSelection.RelativeBandPower, 8),
+            ("ordinary", "all-B1", SpectrumMetricSelection.All, 1),
+            ("ordinary", "all-B8", SpectrumMetricSelection.All, 8),
+            ("mixed-exponent", "relative-band-B8", SpectrumMetricSelection.RelativeBandPower, 8),
+            ("mixed-exponent", "all-B8", SpectrumMetricSelection.All, 8)
+        ];
+        if (reverseCases)
+        {
+            Array.Reverse(cases);
+        }
+
+        Console.WriteLine("TensorSpace T5.6 large spectral-description benchmark (FFT construction excluded from timed calls)");
+        Console.WriteLine($"OS={RuntimeInformation.OSDescription}; architecture={RuntimeInformation.ProcessArchitecture}; processors={Environment.ProcessorCount}; CPU={Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "unavailable"}");
+        Console.WriteLine($"Runtime={RuntimeInformation.FrameworkDescription}; configuration=Release; warmups={WarmupCount}; measured iterations={MeasuredCount}; input_observations={observationCount}; expected_returned_bins={observationCount / 2 + 1}; memory budget={MemoryBudgetMegabytes} MiB; case_order={(reverseCases ? "reversed" : "listed")}");
+        Console.WriteLine("spectrum,signal,input_observations,returned_bins,selection,bands,median_ms,bins_per_second,median_allocated_bytes,estimated_work,estimated_memory_bytes,correctness");
+
+        Dictionary<string, (SampledSeries Input, SpectrumResult Spectrum)> prepared = new(StringComparer.Ordinal);
+        foreach (string signalKind in cases.Select(item => item.Signal).Distinct(StringComparer.Ordinal))
+        {
+            SampledSeries input = CreateSignal(observationCount, signalKind);
+            NumericContext context = CreateContext();
+            SpectrumResult spectrum = Require(new SpectralEstimator().Estimate(
+                input,
+                WindowFunction.Create(observationCount, WindowType.Rectangular),
+                context), $"T1 estimate {signalKind} N={observationCount}");
+            VerifySpectrumReference(input, spectrum, signalKind, observationCount);
+            prepared.Add(signalKind, (input, spectrum));
+        }
+
+        foreach ((string signalKind, string name, SpectrumMetricSelection metrics, int bandCount) in cases)
+        {
+            (SampledSeries input, SpectrumResult spectrum) = prepared[signalKind];
+            NumericContext context = CreateContext();
+            FrequencyBand[] bands = CreateBands(spectrum.Bins[^1].Frequency, bandCount);
+            SpectrumDescriptionOptions options = new(metrics, bands);
+            SpectrumDescriber describer = new();
+            SpectrumDescription baseline = Require(
+                describer.Describe(spectrum, "unit", options, context),
+                $"{name} {signalKind} N={observationCount}");
+            VerifySpectrumDescription(spectrum, baseline, metrics, bands.Length);
+            Measurement measurement = Measure(
+                () => Require(describer.Describe(spectrum, "unit", options, context), name),
+                result => VerifySpectrumDescription(spectrum, result, metrics, bands.Length));
+            double throughput = spectrum.Bins.Length / (measurement.MedianMilliseconds / 1_000d);
+            Console.WriteLine(string.Join(",",
+                "description",
+                signalKind,
+                observationCount,
+                spectrum.Bins.Length,
+                name,
+                bandCount,
+                Format(measurement.MedianMilliseconds),
+                Format(throughput),
+                measurement.MedianAllocatedBytes,
+                baseline.Diagnostics.EstimatedWorkUnits,
+                baseline.Diagnostics.EstimatedAdditionalMemoryBytes,
+                "independent time-domain Parseval and supplied-bin checks"));
+        }
+    }
+
+    private static void RunSpectrumBenchmarks(bool reverseCases)
     {
         (string Name, SpectrumMetricSelection Metrics, int BandCount)[] selections =
         [
@@ -51,6 +121,10 @@ internal static class DescriptionBenchmark
             ("all-B1", SpectrumMetricSelection.All, 1),
             ("all-B8", SpectrumMetricSelection.All, 8),
         ];
+        if (reverseCases)
+        {
+            Array.Reverse(selections);
+        }
 
         foreach (int count in SpectrumSizes)
         {
@@ -79,6 +153,7 @@ internal static class DescriptionBenchmark
                     Console.WriteLine(string.Join(",",
                         "description",
                         signalKind,
+                        count,
                         spectrum.Bins.Length,
                         name,
                         bandCount,

@@ -75,6 +75,113 @@ internal static class DifferentialBenchmark
         }
     }
 
+    internal static void RunSecondDividedOnly(bool reverseCases)
+    {
+        const int focusedWarmups = 3;
+        const int focusedMeasurements = 7;
+        (int Count, string Signal, double Interval)[] cases =
+        [
+            (100_000, "ordinary-integer", 1d),
+            (100_000, "ordinary-integer", 0.3d),
+            (100_000, "mixed-scale-finite", 1d),
+            (100_000, "mixed-scale-finite", 0.3d),
+            (1_000_000, "ordinary-integer", 1d),
+            (1_000_000, "ordinary-integer", 0.3d),
+            (1_000_000, "mixed-scale-finite", 1d),
+            (1_000_000, "mixed-scale-finite", 0.3d)
+        ];
+        if (reverseCases)
+        {
+            Array.Reverse(cases);
+        }
+
+        Console.WriteLine("TensorSpace focused second-divided-difference Release benchmark");
+        Console.WriteLine($"OS={RuntimeInformation.OSDescription}; architecture={RuntimeInformation.ProcessArchitecture}; processors={Environment.ProcessorCount}; CPU={Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "not reported"}");
+        Console.WriteLine($"Runtime={RuntimeInformation.FrameworkDescription}; configuration=Release; warmups={focusedWarmups}; measured iterations={focusedMeasurements}; seed=existing deterministic count-derived seeds; case_order={(reverseCases ? "reversed" : "forward")}; input_counts=100000,1000000; operation=second-divided");
+        Console.WriteLine("signal,input_count,interval,output_count,median_ms,throughput_outputs_per_second,median_allocated_bytes,estimated_additional_memory_bytes,work_estimate,correctness");
+
+        foreach ((int count, string signal, double interval) in cases)
+        {
+            double[] values = signal == "ordinary-integer"
+                ? CreateOrdinarySignal(count)
+                : CreateMixedScaleSignal(count);
+            SampledSeries input = new(values, TimeAxis.CreateUniform(count, interval, "sample"), "unitless");
+            NumericContext context = new(budget: new NumericBudget(int.MaxValue, MemoryBudgetMegabytes, TimeSpan.FromMinutes(10)));
+            BackwardDifferenceAnalyzer analyzer = new();
+            BenchmarkOutcome baseline = Execute(analyzer, input, context, DifferenceKind.SecondDivided);
+            VerifyOutsideTimedRegion(input, baseline, DifferenceKind.SecondDivided);
+            (double medianMilliseconds, long medianAllocatedBytes) = Measure(
+                () => Execute(analyzer, input, context, DifferenceKind.SecondDivided),
+                focusedWarmups,
+                focusedMeasurements);
+            Console.WriteLine(string.Join(",",
+                signal,
+                count,
+                interval.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                baseline.Series.Count,
+                medianMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                (baseline.Series.Count / (medianMilliseconds / 1_000d)).ToString("F0", System.Globalization.CultureInfo.InvariantCulture),
+                medianAllocatedBytes,
+                baseline.Diagnostics.EstimatedAdditionalMemoryBytes,
+                baseline.Diagnostics.EstimatedWorkUnits,
+                "finite shape/metadata and exact BigInteger first-middle-last reference"));
+        }
+    }
+
+    internal static void RunRawOnly(bool reverseCases)
+    {
+        const int focusedWarmups = 3;
+        const int focusedMeasurements = 7;
+        (int Count, string Signal, DifferenceKind Kind)[] cases =
+        [
+            (100_000, "ordinary-integer", DifferenceKind.First),
+            (100_000, "ordinary-integer", DifferenceKind.Second),
+            (100_000, "mixed-scale-finite", DifferenceKind.First),
+            (100_000, "mixed-scale-finite", DifferenceKind.Second),
+            (1_000_000, "ordinary-integer", DifferenceKind.First),
+            (1_000_000, "ordinary-integer", DifferenceKind.Second),
+            (1_000_000, "mixed-scale-finite", DifferenceKind.First),
+            (1_000_000, "mixed-scale-finite", DifferenceKind.Second)
+        ];
+        if (reverseCases)
+        {
+            Array.Reverse(cases);
+        }
+
+        Console.WriteLine("TensorSpace focused raw-difference Release benchmark");
+        Console.WriteLine($"OS={RuntimeInformation.OSDescription}; architecture={RuntimeInformation.ProcessArchitecture}; processors={Environment.ProcessorCount}; CPU={Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "not reported"}");
+        Console.WriteLine($"Runtime={RuntimeInformation.FrameworkDescription}; configuration=Release; warmups={focusedWarmups}; measured iterations={focusedMeasurements}; case_order={(reverseCases ? "reversed" : "forward")}; input_counts=100000,1000000; operations=first,second raw differences");
+        Console.WriteLine("signal,input_count,operation,output_count,median_ms,throughput_outputs_per_second,median_allocated_bytes,estimated_additional_memory_bytes,work_estimate,correctness");
+
+        foreach ((int count, string signal, DifferenceKind kind) in cases)
+        {
+            double[] values = signal == "ordinary-integer"
+                ? CreateOrdinarySignal(count)
+                : CreateMixedScaleSignal(count);
+            SampledSeries input = new(values, TimeAxis.CreateUniform(count, 1d, "sample"), "unitless");
+            NumericContext context = new(budget: new NumericBudget(int.MaxValue, MemoryBudgetMegabytes, TimeSpan.FromMinutes(10)));
+            BackwardDifferenceAnalyzer analyzer = new();
+            BenchmarkOutcome baseline = Execute(analyzer, input, context, kind);
+            VerifyOutsideTimedRegion(input, baseline, kind);
+            (double medianMilliseconds, long medianAllocatedBytes) = Measure(
+                () => Execute(analyzer, input, context, kind),
+                focusedWarmups,
+                focusedMeasurements);
+
+            Console.WriteLine(string.Join(",",
+                signal,
+                count,
+                KindName(kind),
+                baseline.Series.Count,
+                medianMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                (baseline.Series.Count / (medianMilliseconds / 1_000d)).ToString("F0", System.Globalization.CultureInfo.InvariantCulture),
+                medianAllocatedBytes,
+                baseline.Diagnostics.EstimatedAdditionalMemoryBytes,
+                baseline.Diagnostics.EstimatedWorkUnits,
+                "finite shape/metadata and exact BigInteger first-middle/last reference"));
+        }
+    }
+
     private static BenchmarkOutcome Execute(
         BackwardDifferenceAnalyzer analyzer,
         SampledSeries input,

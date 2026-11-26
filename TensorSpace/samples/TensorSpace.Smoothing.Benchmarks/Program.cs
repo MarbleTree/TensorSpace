@@ -13,9 +13,36 @@ if (args.Contains("--differential-only", StringComparer.OrdinalIgnoreCase))
     return;
 }
 
+if (args.Contains("--raw-difference-only", StringComparer.OrdinalIgnoreCase))
+{
+    TensorSpace.Smoothing.Benchmarks.DifferentialBenchmark.RunRawOnly(
+        args.Contains("--reverse-cases", StringComparer.OrdinalIgnoreCase));
+    return;
+}
+
+if (args.Contains("--second-divided-only", StringComparer.OrdinalIgnoreCase))
+{
+    TensorSpace.Smoothing.Benchmarks.DifferentialBenchmark.RunSecondDividedOnly(
+        args.Contains("--reverse-cases", StringComparer.OrdinalIgnoreCase));
+    return;
+}
+
 if (args.Contains("--trends-only", StringComparer.OrdinalIgnoreCase))
 {
     TensorSpace.Smoothing.Benchmarks.TrendBenchmark.Run();
+    return;
+}
+
+if (args.Contains("--trailing-allocation-case", StringComparer.OrdinalIgnoreCase))
+{
+    TensorSpace.Smoothing.Benchmarks.TrendBenchmark.RunAllocationInvestigationCase(
+        args.Contains("--reverse-cases", StringComparer.OrdinalIgnoreCase));
+    return;
+}
+
+if (args.Contains("--trailing-allocation-profile-once", StringComparer.OrdinalIgnoreCase))
+{
+    TensorSpace.Smoothing.Benchmarks.TrendBenchmark.RunAllocationProfileOnce();
     return;
 }
 
@@ -25,9 +52,24 @@ if (args.Contains("--turning-points-only", StringComparer.OrdinalIgnoreCase))
     return;
 }
 
+if (args.Contains("--turning-point-investigation", StringComparer.OrdinalIgnoreCase))
+{
+    TensorSpace.Smoothing.Benchmarks.TurningPointBenchmark.RunInvestigationCases(
+        args.Contains("--reverse-cases", StringComparer.OrdinalIgnoreCase));
+    return;
+}
+
 if (args.Contains("--descriptions-only", StringComparer.OrdinalIgnoreCase))
 {
-    TensorSpace.Smoothing.Benchmarks.DescriptionBenchmark.Run();
+    TensorSpace.Smoothing.Benchmarks.DescriptionBenchmark.Run(
+        args.Contains("--reverse-cases", StringComparer.OrdinalIgnoreCase));
+    return;
+}
+
+if (args.Contains("--large-descriptions-only", StringComparer.OrdinalIgnoreCase))
+{
+    TensorSpace.Smoothing.Benchmarks.DescriptionBenchmark.RunLargeSpectrumOnly(
+        args.Contains("--reverse-cases", StringComparer.OrdinalIgnoreCase));
     return;
 }
 

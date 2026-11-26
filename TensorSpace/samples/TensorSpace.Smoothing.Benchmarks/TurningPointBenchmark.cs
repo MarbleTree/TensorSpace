@@ -97,6 +97,77 @@ internal static class TurningPointBenchmark
         }
     }
 
+    internal static void RunInvestigationCases(bool reverseCases = false)
+    {
+        const int observationCount = 1_000_000;
+        string[] patterns = reverseCases
+            ? ["constant", "monotone"]
+            : ["monotone", "constant"];
+        Console.WriteLine("TensorSpace focused F23 turning-point benchmark: monotone versus constant");
+        Console.WriteLine($"OS={RuntimeInformation.OSDescription}; architecture={RuntimeInformation.ProcessArchitecture}; processors={Environment.ProcessorCount}; CPU={GetCpuDescription()}");
+        Console.WriteLine($"Runtime={RuntimeInformation.FrameworkDescription}; configuration=Release; warmups={WarmupCount}; measured iterations={MeasuredCount}; N={observationCount}; memory budget={MemoryBudgetMegabytes} MiB; case_order={(reverseCases ? "reversed" : "forward")}");
+        Console.WriteLine("pattern,observations,event_count,median_ms,observations_per_second,median_allocated_bytes_per_call,preflight_work,realized_work,estimated_additional_memory_bytes,validation");
+
+        foreach (string pattern in patterns)
+        {
+            double[] values = CreateSignal(pattern, observationCount);
+            SampledSeries input = new(values, TimeAxis.CreateUniform(observationCount, 0.25d, "s"), "unitless");
+            NumericContext context = new(budget: new NumericBudget(int.MaxValue, MemoryBudgetMegabytes, TimeSpan.FromMinutes(15)));
+            LocalExtremaDetector detector = new();
+            ExpectedEvent[] reference = [];
+            NumericResult<TurningPointResult> baselineResult = detector.Detect(input, context);
+            if (!baselineResult.IsSuccess)
+            {
+                throw new InvalidOperationException($"Baseline detection failed for {pattern}: {baselineResult.ErrorCode}: {baselineResult.ErrorMessage}");
+            }
+
+            TurningPointResult baseline = baselineResult.Value;
+            VerifyAgainstReference(values, baseline, reference, pattern, observationCount);
+            double[] elapsedMilliseconds = new double[MeasuredCount];
+            long[] allocatedBytes = new long[MeasuredCount];
+            for (int warmup = 0; warmup < WarmupCount; warmup++)
+            {
+                NumericResult<TurningPointResult> warmupResult = detector.Detect(input, context);
+                if (!warmupResult.IsSuccess)
+                {
+                    throw new InvalidOperationException($"Warm-up failed for {pattern}: {warmupResult.ErrorCode}: {warmupResult.ErrorMessage}");
+                }
+            }
+
+            for (int repetition = 0; repetition < MeasuredCount; repetition++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                long allocationStart = GC.GetAllocatedBytesForCurrentThread();
+                Stopwatch stopwatch = Stopwatch.StartNew();
+                NumericResult<TurningPointResult> result = detector.Detect(input, context);
+                stopwatch.Stop();
+                allocatedBytes[repetition] = GC.GetAllocatedBytesForCurrentThread() - allocationStart;
+                elapsedMilliseconds[repetition] = stopwatch.Elapsed.TotalMilliseconds;
+                if (!result.IsSuccess)
+                {
+                    throw new InvalidOperationException($"Measured detection failed for {pattern}: {result.ErrorCode}: {result.ErrorMessage}");
+                }
+
+                VerifyAgainstReference(values, result.Value, reference, pattern, observationCount);
+            }
+
+            double medianMilliseconds = Median(elapsedMilliseconds);
+            Console.WriteLine(string.Join(",",
+                pattern,
+                observationCount,
+                baseline.Diagnostics.EventCount,
+                medianMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                (observationCount / (medianMilliseconds / 1_000d)).ToString("F0", System.Globalization.CultureInfo.InvariantCulture),
+                Median(allocatedBytes),
+                baseline.Diagnostics.PreflightEstimatedWorkUnits,
+                baseline.Diagnostics.RealizedEstimatedWorkUnits,
+                baseline.Diagnostics.EstimatedAdditionalMemoryBytes,
+                "complete reference event-sequence match"));
+        }
+    }
+
     private static double[] CreateSignal(string pattern, int count)
     {
         double[] values = new double[count];
