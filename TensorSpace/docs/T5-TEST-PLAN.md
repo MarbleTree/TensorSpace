@@ -1,13 +1,13 @@
 # T5 Descriptive Analysis — Scientific Test Plan
 
-**Status:** T5.0 design, T5.1 statistics, and T5.2 differences are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` and F3 commit `3ef00e54762189adaadf6c2599c430eb4a35d7d0` passed independent review and hosted Windows/Linux run #48. Each platform passed 472 tests (Core 34, SignalProcessing 414, Serialization.Json 24), with zero failures/skips and all three packages and both consumers passing. T5.3–T5.6 remain gated.
+**Status:** T5.0 design, T5.1 statistics, and T5.2 differences are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` and F3 commit `3ef00e54762189adaadf6c2599c430eb4a35d7d0` passed independent review and hosted Windows/Linux run #48. Each platform passed 472 tests (Core 34, SignalProcessing 414, Serialization.Json 24), with zero failures/skips and all three packages and both consumers passing. T5.3 is authorized from baseline `d92355ed07af69575a8c0b6812bd344d2e19df0b` and is in progress; T5.4–T5.6 remain gated.
 
 ## Decision status
 
 - **Accepted existing contracts:** the 405-test T0–T4 regression baseline, 37 new T5.1 SignalProcessing tests, current Core/SignalProcessing/Serialization.Json package references, .NET 10, T1–T4 units/coordinate/failure semantics, and Windows/Linux CI requirements.
 - **Review decisions incorporated:** exact/rational statistics, selection-dependent availability and budgets, correctly rounded underflow, exact difference combinations, slope-only trends, signed-zero plateau values, and odd/even spectrum-band behavior are mandatory test contracts.
 - **Alternatives considered:** production-as-oracle, broad shared tolerances, sleep-based cancellation, cross-platform bitwise guarantees and unmeasured speed thresholds are rejected; use independent analytical/rational expectations and deterministic checkpoints.
-- **Remaining gates:** none for T5.0–T5.2; independent review and exact-SHA hosted validation passed. F3 helper-specific contracts/tests are complete. The T5.2 fixed memory estimate is approved as a reasonable source-based estimate, not a peak-live bound. F4 additional literal-bit fixtures are required during T5.6. F11 is mandatory for T5.5: returned binary64 spectrum frequency coordinates may be rounded relative to exact theoretical Nyquist; consumers must be able to use the returned final-bin frequency as a band boundary without contradictory domain validation. T5.3 and later remain unauthorized.
+- **Remaining gates:** none for T5.0–T5.2; independent review and exact-SHA hosted validation passed. F3 helper-specific contracts/tests are complete. The T5.2 fixed memory estimate is approved as a reasonable source-based estimate, not a peak-live bound. F4 additional literal-bit fixtures are required during T5.6. F11 is mandatory for T5.5: returned binary64 spectrum frequency coordinates may be rounded relative to exact theoretical Nyquist; consumers must be able to use the returned final-bin frequency as a band boundary without contradictory domain validation. T5.3 implementation/validation and independent acceptance remain open; T5.4–T5.6 are unauthorized.
 - **Deferred:** validation for quantiles, irregular timestamps, forward/central methods, prominence/adaptive peaks, entropy/autocorrelation and forecast evaluation is outside T5.1–T5.6 unless separately approved.
 
 ## Oracle principles and tolerances
@@ -126,7 +126,7 @@ T5.2 is accepted and closed with no blocking numerical or architectural findings
 - **F14:** compare exact-conversion alternatives only with matched reproducible benchmarks and independent expected-bit tests, including raw conversion with divisor one, exact power-of-two intervals, general rational conversion, and hoisted interval-square calculation. Preserve rounding/failure behavior; no approximate mode.
 - **F15:** report review source/scope separately from development-stage numerical and resource review, including the limitation that run #49 job logs were not independently inspected.
 
-F4 additional independent literal-bit rounding fixtures remain due during T5.6. F11 remains a mandatory T5.5 acceptance condition. No T5.3 implementation is authorized.
+F4 additional independent literal-bit rounding fixtures remain due during T5.6. F11 remains a mandatory T5.5 acceptance condition. T5.3 implementation is authorized from the accepted baseline and remains in progress; T5.4 is not authorized.
 
 ## Deferred test domains
 

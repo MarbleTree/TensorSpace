@@ -1,6 +1,6 @@
 # T5 Descriptive Analysis — Implementation Plan
 
-**Status:** T5.0–T5.2 are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` passed independent acceptance review and hosted Windows/Linux run #48; no blocking findings remain. T5.3 is not authorized.
+**Status:** T5.0–T5.2 are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` passed independent acceptance review and hosted Windows/Linux run #48; no blocking findings remain. T5.3 is authorized from baseline `d92355ed07af69575a8c0b6812bd344d2e19df0b` and is in progress. T5.4–T5.6 remain unauthorized.
 
 ## Decision status
 
@@ -8,7 +8,7 @@
 - **Review decisions incorporated:** metric availability/selections, exact statistics and difference arithmetic, slope-only trend results, turning-point value-bit preservation, and spectrum band bounds are fixed as described in the T5.0 numerical/contract documents.
 - **Accepted sequence:** T5.1 through T5.6 remain serial. T5.0 authorized T5.1 only; the user has separately authorized T5.2. T5.2 does not authorize T5.3.
 - **Alternatives considered:** replacing existing regression, making new assemblies/dependencies, starting all analyses in parallel, and optimizing rolling computations before evidence; prefer existing SignalProcessing APIs and a reviewable gated sequence.
-- **Remaining gates:** No T5.0–T5.2 acceptance gates remain. F3 was resolved before extending the shared fixed-width converter; the helper contracts and eight focused tests are recorded in the numerical specification. F4's additional independently derived literal-bit fixtures are due in T5.6; F11 remains mandatory for T5.5. T5.3 and later remain unauthorized.
+- **Remaining gates:** No T5.0–T5.2 acceptance gates remain. F3 was resolved before extending the shared fixed-width converter; the helper contracts and eight focused tests are recorded in the numerical specification. F4's additional independently derived literal-bit fixtures are due in T5.6; F11 remains mandatory for T5.5. T5.3 implementation/validation and independent acceptance remain open; do not begin T5.4.
 - **Deferred:** package publication, release tags, robust statistics, additional derivative/turning algorithms, forecasting and all explicitly excluded scope remain deferred.
 
 ## Global boundaries

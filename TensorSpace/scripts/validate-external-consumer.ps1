@@ -153,6 +153,7 @@ using TensorSpace.Core.Execution;
 using TensorSpace.Serialization.Json;
 using TensorSpace.SignalProcessing.Analysis.Differential;
 using TensorSpace.SignalProcessing.Analysis.Statistics;
+using TensorSpace.SignalProcessing.Analysis.Trends;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
 using TensorSpace.SignalProcessing.Spectral;
@@ -179,6 +180,21 @@ if (statistics.ObservationCount != count
 	throw new InvalidOperationException("T5.1 descriptive statistics package contract mismatch.");
 }
 Console.WriteLine($"T5.1 statistics: count={statistics.ObservationCount}; unit={statistics.ValueUnit}; mean={mean:R}; RMS={rms:R}");
+
+LinearTrendResult globalTrend = Require(new TrendAnalyzer().AnalyzeGlobal(input, context));
+RollingTrendResult rollingTrend = Require(new TrendAnalyzer().AnalyzeTrailing(input, new TrailingTrendOptions(8), context));
+if (globalTrend.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.trends.global-linear"
+	|| globalTrend.FitDiagnostics.ParameterCount != 2
+	|| globalTrend.ValueUnit != "V"
+	|| globalTrend.SampleIntervalUnit != "seconds"
+	|| rollingTrend.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.trends.trailing-linear"
+	|| rollingTrend.OutputCount != count - 8 + 1
+	|| rollingTrend.Windows[^1].InputEndpointIndex != count - 1
+	|| rollingTrend.Windows[^1].EarliestAvailabilityIndex != count - 1)
+{
+	throw new InvalidOperationException("T5.3 trend package contract mismatch.");
+}
+Console.WriteLine($"T5.3 trends: global slope/sample={globalTrend.RegressionSlopePerSample:R}; rolling windows={rollingTrend.OutputCount}; final endpoint={rollingTrend.Windows[^1].InputEndpointIndex}; center={rollingTrend.Windows[^1].EvaluationCenterSampleIndex:R}");
 
 FirstDifferenceResult rawDifference = Require(new BackwardDifferenceAnalyzer().FirstDifference(input, context));
 FirstDividedDifferenceResult dividedDifference = Require(new BackwardDifferenceAnalyzer().FirstDividedDifference(input, context));
