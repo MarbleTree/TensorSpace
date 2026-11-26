@@ -10,6 +10,7 @@ using TensorSpace.SignalProcessing.Analysis.Trends;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Preprocessing;
 using TensorSpace.SignalProcessing.Numerics;
+using TensorSpace.SignalProcessing.Smoothing;
 
 namespace TensorSpace.SignalProcessing.Tests.Analysis.Trends;
 
@@ -163,6 +164,144 @@ public sealed class TrendAnalyzerTests
         }
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void AnalyzeTrailing_OddEvenMinimumAndFullLengthWindowsMatchStandaloneT2(int windowLength)
+    {
+        SampledSeries input = CreateSeries([0d, 1d, 3d, 6d, 6d, 4d, 1d, -3d], 0.25d, "s");
+        NumericResult<RollingTrendResult> result = new TrendAnalyzer().AnalyzeTrailing(
+            input,
+            new TrailingTrendOptions(windowLength),
+            new NumericContext());
+
+        AssertSuccess(result);
+        Assert.Equal(input.Count - windowLength + 1, result.Value.OutputCount);
+        Assert.Equal(windowLength - 1, result.Value.WarmupObservationCount);
+        Assert.Equal(0, result.Value.Windows[0].InputStartIndex);
+        Assert.Equal(windowLength - 1, result.Value.Windows[0].InputEndpointIndex);
+        if (windowLength == input.Count)
+        {
+            Assert.Single(result.Value.Windows);
+        }
+
+        int[] representativeIndices = [0, result.Value.OutputCount / 2, result.Value.OutputCount - 1];
+        foreach (int outputIndex in representativeIndices.Distinct())
+        {
+            double[] windowValues = new double[windowLength];
+            for (int i = 0; i < windowLength; i++)
+            {
+                windowValues[i] = input[outputIndex + i];
+            }
+
+            SampledSeries windowInput = CreateSeries(windowValues, input.Axis.SampleInterval, "s");
+            HarmonicFitResult fit = new HarmonicRegressor().Fit(
+                windowInput,
+                new HarmonicFitOptions(Array.Empty<double>(), includeLinearTrend: true),
+                new NumericContext()).Value;
+            TrendWindowSummary summary = result.Value.Windows[outputIndex];
+
+            Assert.Equal(fit.InterceptAtCenter, summary.CenteredIntercept);
+            Assert.Equal(fit.LinearTrendSlopePerSample!.Value, summary.RegressionSlopePerSample);
+            Assert.Equal(fit.ResidualRootMeanSquare, summary.ResidualRootMeanSquare);
+            if (windowValues.All(value => value == windowValues[0]))
+            {
+                Assert.Equal(AnalysisMetricState.MathematicallyUndefined, summary.CoefficientOfDetermination.State);
+            }
+            else
+            {
+                Assert.Equal(
+                    ReferenceRSquaredBits(windowValues, fit.ResidualSeries.Values),
+                    BitConverter.DoubleToInt64Bits(summary.CoefficientOfDetermination.Value));
+            }
+        }
+    }
+
+    [Fact]
+    public void AnalyzeGlobalAndTrailing_AfterIdentityAndSmaComposeOriginalCoordinatesExplicitly()
+    {
+        SampledSeries original = CreateSeries([0d, 1d, 4d, 2d, 8d, 3d, 9d, 5d, 12d, 7d, 15d, 10d], 0.5d, "s");
+        TrendAnalyzer analyzer = new();
+
+        foreach (int smoothingWindow in new[] { 1, 2, 3, 5 })
+        {
+            ISignalSmoother smoother = smoothingWindow == 1
+                ? new IdentitySmoother()
+                : new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(smoothingWindow));
+            SmoothingResult smoothed = smoother.Smooth(original, new NumericContext()).Value;
+            int upstreamEndpointOffset = smoothed.Diagnostics.OutputToInputIndexOffset;
+            Assert.Equal(smoothingWindow - 1, upstreamEndpointOffset);
+
+            NumericResult<LinearTrendResult> global = analyzer.AnalyzeGlobal(smoothed.SmoothedSeries, new NumericContext());
+            NumericResult<RollingTrendResult> trailing = analyzer.AnalyzeTrailing(
+                smoothed.SmoothedSeries,
+                new TrailingTrendOptions(3),
+                new NumericContext());
+            AssertSuccess(global);
+            AssertSuccess(trailing);
+
+            const int outputIndex = 1;
+            TrendWindowSummary summary = trailing.Value.Windows[outputIndex];
+            int originalEndpoint = summary.InputEndpointIndex + upstreamEndpointOffset;
+            double originalCenter = summary.EvaluationCenterSampleIndex + upstreamEndpointOffset;
+            Assert.Equal(outputIndex + smoothingWindow + 3 - 2, originalEndpoint);
+            Assert.Equal(outputIndex + smoothingWindow - 1 + (3 - 1) / 2d, originalCenter);
+            if (smoothingWindow > 1 && smoothed.Diagnostics.TheoreticalGroupDelaySamples.HasValue)
+            {
+                Assert.NotEqual(
+                    outputIndex + smoothed.Diagnostics.TheoreticalGroupDelaySamples.Value + (3 - 1) / 2d,
+                    originalCenter);
+            }
+        }
+    }
+
+    [Fact]
+    public void AnalyzeGlobalAndTrailing_PiecewiseLinearWindowsRetainIncreasingFlatAndDecreasingSlopes()
+    {
+        SampledSeries input = CreateSeries([0d, 1d, 2d, 3d, 3d, 3d, 3d, 2d, 1d, 0d]);
+        TrendAnalyzer analyzer = new();
+        NumericResult<LinearTrendResult> global = analyzer.AnalyzeGlobal(input, new NumericContext());
+        NumericResult<RollingTrendResult> rolling = analyzer.AnalyzeTrailing(
+            input,
+            new TrailingTrendOptions(3),
+            new NumericContext());
+
+        AssertSuccess(global);
+        AssertSuccess(rolling);
+        Assert.Equal(1d, rolling.Value.Windows[0].RegressionSlopePerSample, 12);
+        Assert.Equal(0d, rolling.Value.Windows[4].RegressionSlopePerSample, 12);
+        Assert.Equal(-1d, rolling.Value.Windows[^1].RegressionSlopePerSample, 12);
+        Assert.NotEqual(rolling.Value.Windows[0].RegressionSlopePerSample, global.Value.RegressionSlopePerSample);
+    }
+
+    [Fact]
+    public void AnalyzeGlobalAndTrailing_IndependentConcurrentCallsAreDeterministic()
+    {
+        SampledSeries input = CreateSeries([0d, 1d, 4d, 2d, 8d, 3d, 9d, 5d, 12d, 7d]);
+        TrendAnalyzer analyzer = new();
+
+        Parallel.For(0, 8, index =>
+        {
+            if (index % 2 == 0)
+            {
+                NumericResult<LinearTrendResult> result = analyzer.AnalyzeGlobal(input, new NumericContext());
+                AssertSuccess(result);
+                Assert.Equal(TrendResourceEstimator.EstimateGlobalWork(input.Count), result.Value.EstimatedWorkUnits);
+            }
+            else
+            {
+                NumericResult<RollingTrendResult> result = analyzer.AnalyzeTrailing(
+                    input,
+                    new TrailingTrendOptions(4),
+                    new NumericContext());
+                AssertSuccess(result);
+                Assert.Equal(input.Count - 3, result.Value.OutputCount);
+            }
+        });
+    }
+
     [Fact]
     public void AnalyzeGlobal_RejectsTimestampedAndNonfiniteInputs()
     {
@@ -219,6 +358,64 @@ public sealed class TrendAnalyzerTests
     }
 
     [Fact]
+    public void AnalyzeTrailing_ElapsedTimeExpiresDuringLaterWindowAtomically()
+    {
+        TrendAnalyzer analyzer = new(
+            checkpointObserver: null,
+            elapsedTimeProvider: phase => phase == "trailing window copy 1"
+                ? TimeSpan.FromMilliseconds(11)
+                : TimeSpan.Zero);
+
+        NumericResult<RollingTrendResult> result = analyzer.AnalyzeTrailing(
+            CreateSeries([0d, 1d, 2d, 3d, 4d]),
+            new TrailingTrendOptions(2),
+            new NumericContext(budget: new NumericBudget(10_000, 16, TimeSpan.FromMilliseconds(10))));
+
+        AssertFailure(result, AnalysisErrorCodes.TimeBudgetExceeded);
+        Assert.Contains("trailing window copy 1", result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("global exact source-moment pass")]
+    [InlineData("global exact residual-norm pass")]
+    public void AnalyzeGlobal_ElapsedTimeExpiresDuringExactMetricPass(string expiredPhase)
+    {
+        TrendAnalyzer analyzer = new(
+            checkpointObserver: null,
+            elapsedTimeProvider: phase => phase == expiredPhase
+                ? TimeSpan.FromMilliseconds(11)
+                : TimeSpan.Zero);
+
+        NumericResult<LinearTrendResult> result = analyzer.AnalyzeGlobal(
+            CreateSeries([0d, 1d, 3d, 2d]),
+            new NumericContext(budget: new NumericBudget(10_000, 16, TimeSpan.FromMilliseconds(10))));
+
+        AssertFailure(result, AnalysisErrorCodes.TimeBudgetExceeded);
+        Assert.Contains(expiredPhase, result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnalyzeTrailing_NestedT2FitUsesRemainingOuterWallClockBudget()
+    {
+        TrendAnalyzer analyzer = new(
+            checkpointObserver: null,
+            elapsedTimeProvider: phase => phase switch
+            {
+                "trailing window 1 T2 fit resource reservation" => TimeSpan.FromMilliseconds(9),
+                "T2 fit start for trailing window 1" => TimeSpan.FromMilliseconds(9),
+                "nested T2 fit preflight" => TimeSpan.FromMilliseconds(11),
+                _ => TimeSpan.Zero
+            });
+
+        NumericResult<RollingTrendResult> result = analyzer.AnalyzeTrailing(
+            CreateSeries([0d, 1d, 2d, 3d]),
+            new TrailingTrendOptions(2),
+            new NumericContext(budget: new NumericBudget(10_000, 16, TimeSpan.FromMilliseconds(10))));
+
+        AssertFailure(result, HarmonicFitErrorCodes.TimeBudgetExceeded);
+    }
+
+    [Fact]
     public void EstimateTrailingWork_UsesSaturatingArithmetic()
     {
         long estimate = TrendResourceEstimator.EstimateTrailingWork(int.MaxValue, int.MaxValue / 2);
@@ -252,7 +449,7 @@ public sealed class TrendAnalyzerTests
     [Fact]
     public void ResourceEstimatesMatchApprovedVersionOneFormulas()
     {
-        Assert.Equal(28L * 5 + 36, TrendResourceEstimator.EstimateGlobalWork(5));
+        Assert.Equal(29L * 5 + 36, TrendResourceEstimator.EstimateGlobalWork(5));
         Assert.Equal(5L + 3L * (30L * 3 + 34), TrendResourceEstimator.EstimateTrailingWork(5, 3));
         Assert.Equal(26L * 5 + 32, TrendResourceEstimator.EstimateT2Work(5));
         Assert.Equal(8L * (12L * 5 + 196), TrendResourceEstimator.EstimateT2Memory(5));
@@ -269,6 +466,92 @@ public sealed class TrendAnalyzerTests
             + 48 + (2L * ("m/sample".Length + "m/s".Length));
         Assert.Equal(expectedTrailingMemory, TrendResourceEstimator.EstimateTrailingMemory(5, 3,
             TrendResourceEstimator.TrendWindowSummarySizeBytes, 1, 1));
+
+        long fitMemory = TrendResourceEstimator.EstimateT2Memory(5);
+        long aggregateMemory = TrendResourceEstimator.EstimateGlobalMemory(5, 1, 1);
+        Assert.Equal(1L, TrendResourceEstimator.MinimumNestedFitMemoryMegabytes(fitMemory));
+        Assert.Equal(2L, TrendResourceEstimator.MinimumOuterMemoryMegabytes(aggregateMemory, fitMemory));
+    }
+
+    [Fact]
+    public void NestedMemoryReservation_PublicMinimumBudgetsAreActionableAndAccepted()
+    {
+        SampledSeries globalInput = CreateSeries([0d, 1d, 2d]);
+        long globalFit = TrendResourceEstimator.EstimateT2Memory(globalInput.Count);
+        long globalAggregate = TrendResourceEstimator.EstimateGlobalMemory(
+            globalInput.Count,
+            globalInput.ValueUnit.Length,
+            globalInput.Axis.SampleIntervalUnit!.Length);
+        long globalMinimum = TrendResourceEstimator.MinimumOuterMemoryMegabytes(globalAggregate, globalFit);
+
+        NumericResult<LinearTrendResult> globalTooSmall = new TrendAnalyzer().AnalyzeGlobal(
+            globalInput,
+            new NumericContext(budget: new NumericBudget(int.MaxValue, 1, null)));
+        AssertFailure(globalTooSmall, AnalysisErrorCodes.ResourceBudgetExceeded);
+        Assert.Contains($"at least {globalMinimum} MiB", globalTooSmall.ErrorMessage, StringComparison.Ordinal);
+        AssertSuccess(new TrendAnalyzer().AnalyzeGlobal(
+            globalInput,
+            new NumericContext(budget: new NumericBudget(int.MaxValue, checked((int)globalMinimum), null))));
+
+        SampledSeries rollingInput = CreateSeries([0d, 1d, 2d, 3d]);
+        const int windowLength = 2;
+        long rollingFit = TrendResourceEstimator.EstimateT2Memory(windowLength);
+        long rollingAggregate = TrendResourceEstimator.EstimateTrailingMemory(
+            rollingInput.Count,
+            windowLength,
+            TrendResourceEstimator.TrendWindowSummarySizeBytes,
+            rollingInput.ValueUnit.Length,
+            rollingInput.Axis.SampleIntervalUnit!.Length);
+        long rollingMinimum = TrendResourceEstimator.MinimumOuterMemoryMegabytes(rollingAggregate, rollingFit);
+
+        NumericResult<RollingTrendResult> rollingTooSmall = new TrendAnalyzer().AnalyzeTrailing(
+            rollingInput,
+            new TrailingTrendOptions(windowLength),
+            new NumericContext(budget: new NumericBudget(int.MaxValue, 1, null)));
+        AssertFailure(rollingTooSmall, AnalysisErrorCodes.ResourceBudgetExceeded);
+        Assert.Contains($"at least {rollingMinimum} MiB", rollingTooSmall.ErrorMessage, StringComparison.Ordinal);
+        AssertSuccess(new TrendAnalyzer().AnalyzeTrailing(
+            rollingInput,
+            new TrailingTrendOptions(windowLength),
+            new NumericContext(budget: new NumericBudget(int.MaxValue, checked((int)rollingMinimum), null))));
+    }
+
+    [Fact]
+    public void NestedMemoryReservation_CrossingT2WholeMiBBoundaryRequiresNextOuterMiB()
+    {
+        const int windowLength = 10_907;
+        const long mebibyte = 1_048_576;
+        long fitMemory = TrendResourceEstimator.EstimateT2Memory(windowLength);
+        Assert.True(fitMemory > mebibyte);
+        Assert.Equal(2L, TrendResourceEstimator.MinimumNestedFitMemoryMegabytes(fitMemory));
+
+        double[] values = new double[windowLength];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = i;
+        }
+
+        SampledSeries input = CreateSeries(values);
+        long aggregateMemory = TrendResourceEstimator.EstimateTrailingMemory(
+            windowLength,
+            windowLength,
+            TrendResourceEstimator.TrendWindowSummarySizeBytes,
+            input.ValueUnit.Length,
+            input.Axis.SampleIntervalUnit!.Length);
+        long minimumOuterMemory = TrendResourceEstimator.MinimumOuterMemoryMegabytes(aggregateMemory, fitMemory);
+        Assert.Equal(3L, minimumOuterMemory);
+
+        NumericResult<RollingTrendResult> belowMinimum = new TrendAnalyzer().AnalyzeTrailing(
+            input,
+            new TrailingTrendOptions(windowLength),
+            new NumericContext(budget: new NumericBudget(int.MaxValue, checked((int)minimumOuterMemory - 1), null)));
+        AssertFailure(belowMinimum, AnalysisErrorCodes.ResourceBudgetExceeded);
+        Assert.Contains("at least 3 MiB", belowMinimum.ErrorMessage, StringComparison.Ordinal);
+
+        AssertSuccess(new TrendAnalyzer().AnalyzeTrailing(
+            input,
+            new TrailingTrendOptions(windowLength),
+            new NumericContext(budget: new NumericBudget(int.MaxValue, checked((int)minimumOuterMemory), null))));
     }
 
     [Fact]
@@ -473,6 +756,28 @@ public sealed class TrendAnalyzerTests
             new NumericContext(cancellationToken: cancellation.Token));
 
         Assert.False(result.TryGetValue(out LinearTrendResult? value));
+        Assert.Null(value);
+        Assert.Equal(AnalysisErrorCodes.CancellationRequested, result.ErrorCode);
+    }
+
+    [Fact]
+    public void AnalyzeTrailing_CancellationAtFinalPublicationReturnsNoResult()
+    {
+        using CancellationTokenSource cancellation = new();
+        TrendAnalyzer analyzer = new(phase =>
+        {
+            if (phase == "trailing final publication")
+            {
+                cancellation.Cancel();
+            }
+        });
+
+        NumericResult<RollingTrendResult> result = analyzer.AnalyzeTrailing(
+            CreateSeries([1d, 2d, 3d]),
+            new TrailingTrendOptions(2),
+            new NumericContext(cancellationToken: cancellation.Token));
+
+        Assert.False(result.TryGetValue(out RollingTrendResult? value));
         Assert.Null(value);
         Assert.Equal(AnalysisErrorCodes.CancellationRequested, result.ErrorCode);
     }

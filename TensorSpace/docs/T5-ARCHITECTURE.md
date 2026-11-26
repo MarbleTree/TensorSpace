@@ -1,6 +1,6 @@
 # T5 Descriptive Numerical Analysis — Architecture
 
-**Status:** T5.0 design, T5.1 statistics, and T5.2 differences are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` passed independent acceptance review and hosted Windows/Linux run #48; details and F12-F15 dispositions are recorded in the numerical specification and migration log. F3 helper hardening is commit `3ef00e54762189adaadf6c2599c430eb4a35d7d0`. T5.3 is authorized from baseline `d92355ed07af69575a8c0b6812bd344d2e19df0b` and implementation is in progress; T5.4–T5.6 remain unauthorized. T0–T4 remain accepted.
+**Status:** T5.0 design, T5.1 statistics, and T5.2 differences are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` passed independent acceptance review and hosted Windows/Linux run #48; details and F12-F15 dispositions are recorded in the numerical specification and migration log. F3 helper hardening is commit `3ef00e54762189adaadf6c2599c430eb4a35d7d0`. T5.3 is authorized from baseline `d92355ed07af69575a8c0b6812bd344d2e19df0b`; F16-F20 refinements passed local validation and independent read-only review, with exact-refinement-SHA hosted CI pending. T5.4–T5.6 remain unauthorized. T0–T4 remain accepted.
 
 ## Review basis and baseline
 
@@ -74,4 +74,4 @@ Use concrete immutable options, result fields, and `ImmutableArray<T>` collectio
 
 Median, quantiles, median absolute deviation and other robust estimators; irregular-time derivative/trend/spectral analysis; forward/central/higher-order schemes; adaptive/thresholded/prominence peaks and minimum-separation policies; spectrum interpolation/frequency refinement; autocorrelation, spectral entropy and advanced residual diagnostics; generic temporal coordinate provenance; optimization based on unbenchmarked assumptions; forecasting and domain interpretation.
 
-See `T5-ANALYSIS-CONTRACTS.md`, `T5-NUMERICAL-SPEC.md`, `T5-IMPLEMENTATION-PLAN.md`, `T5-TEST-PLAN.md`, and ADR-T5-001 through ADR-T5-006. T5.0–T5.2 are accepted and closed; T5.3 is authorized and in progress. Do not begin T5.4 without its specific authorization.
+See `T5-ANALYSIS-CONTRACTS.md`, `T5-NUMERICAL-SPEC.md`, `T5-IMPLEMENTATION-PLAN.md`, `T5-TEST-PLAN.md`, and ADR-T5-001 through ADR-T5-006. T5.0–T5.2 are accepted and closed; T5.3 is authorized and its F16-F20 refinement has no blocking independent-review findings. Exact-refinement-SHA hosted validation must still complete before closure. Do not begin T5.4 without its specific authorization.

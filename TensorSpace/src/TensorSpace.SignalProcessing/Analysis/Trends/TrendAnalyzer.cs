@@ -85,12 +85,17 @@ public sealed class TrendAnalyzer
             observationCount,
             input.ValueUnit.Length,
             sampleIntervalUnit!.Length);
+        long t2MemoryBytes = TrendResourceEstimator.EstimateT2Memory(observationCount);
+        long minimumOuterMemoryMegabytes = TrendResourceEstimator.MinimumOuterMemoryMegabytes(
+            estimatedAdditionalMemoryBytes,
+            t2MemoryBytes);
         if (estimatedWorkUnits > context.Budget.MaxIterations
-            || estimatedAdditionalMemoryBytes > BudgetBytes(context.Budget))
+            || estimatedAdditionalMemoryBytes > BudgetBytes(context.Budget)
+            || context.Budget.MaxMemoryMegabytes < minimumOuterMemoryMegabytes)
         {
             return NumericResult<LinearTrendResult>.Failure(
                 AnalysisErrorCodes.ResourceBudgetExceeded,
-                $"Global trend analysis requires an estimated {estimatedWorkUnits} work units and {estimatedAdditionalMemoryBytes} additional bytes, exceeding the configured work or memory budget.");
+                $"Global trend analysis requires an estimated {estimatedWorkUnits} work units and {estimatedAdditionalMemoryBytes} additional bytes, and at least {minimumOuterMemoryMegabytes} MiB configured memory to reserve the nested T2 fit; the configured work or memory budget is insufficient.");
         }
 
         executionFailure = CheckExecution(context, stopwatch, "global resource preflight completion");
@@ -129,7 +134,6 @@ public sealed class TrendAnalyzer
 
         TrendArithmeticWorkspace workspace = new();
         TrendWarningAccumulator warnings = new();
-        long t2MemoryBytes = TrendResourceEstimator.EstimateT2Memory(observationCount);
         NumericResult<NumericContext> nestedContext = CreateNestedFitContext(
             context,
             stopwatch,
@@ -341,13 +345,16 @@ public sealed class TrendAnalyzer
             estimatedWorkUnits,
             estimatedAdditionalMemoryBytes);
 
+        NumericResult<LinearTrendResult> success = NumericResult<LinearTrendResult>.Success(
+            result,
+            warnings.ToImmutableArray());
         executionFailure = CheckExecution(context, stopwatch, "global final publication");
         if (executionFailure is not null)
         {
             return Failure<LinearTrendResult>(executionFailure, warnings);
         }
 
-        return NumericResult<LinearTrendResult>.Success(result, warnings.ToImmutableArray());
+        return success;
     }
 
     public NumericResult<RollingTrendResult> AnalyzeTrailing(
@@ -398,12 +405,17 @@ public sealed class TrendAnalyzer
             summarySizeBytes,
             input.ValueUnit.Length,
             sampleIntervalUnit!.Length);
+        long t2MemoryBytes = TrendResourceEstimator.EstimateT2Memory(windowLength);
+        long minimumOuterMemoryMegabytes = TrendResourceEstimator.MinimumOuterMemoryMegabytes(
+            estimatedAdditionalMemoryBytes,
+            t2MemoryBytes);
         if (estimatedWorkUnits > context.Budget.MaxIterations
-            || estimatedAdditionalMemoryBytes > BudgetBytes(context.Budget))
+            || estimatedAdditionalMemoryBytes > BudgetBytes(context.Budget)
+            || context.Budget.MaxMemoryMegabytes < minimumOuterMemoryMegabytes)
         {
             return NumericResult<RollingTrendResult>.Failure(
                 AnalysisErrorCodes.ResourceBudgetExceeded,
-                $"Trailing trend analysis requires an estimated {estimatedWorkUnits} work units and {estimatedAdditionalMemoryBytes} additional bytes, exceeding the configured work or memory budget.");
+                $"Trailing trend analysis requires an estimated {estimatedWorkUnits} work units and {estimatedAdditionalMemoryBytes} additional bytes, and at least {minimumOuterMemoryMegabytes} MiB configured memory to reserve the nested T2 fit; the configured work or memory budget is insufficient.");
         }
 
         executionFailure = CheckExecution(context, stopwatch, "trailing resource preflight completion");
@@ -444,7 +456,6 @@ public sealed class TrendAnalyzer
         TrendWindowSummary[] summaryBuffer = new TrendWindowSummary[outputCount];
         TrendArithmeticWorkspace workspace = new();
         TrendWarningAccumulator warnings = new();
-        long t2MemoryBytes = TrendResourceEstimator.EstimateT2Memory(windowLength);
         TimeSpan currentFitStart = TimeSpan.Zero;
         HarmonicRegressor regressor = CreateRegressor(stopwatch, () => currentFitStart);
 
@@ -548,13 +559,16 @@ public sealed class TrendAnalyzer
             estimatedWorkUnits,
             estimatedAdditionalMemoryBytes);
 
+        NumericResult<RollingTrendResult> success = NumericResult<RollingTrendResult>.Success(
+            result,
+            warnings.ToImmutableArray());
         executionFailure = CheckExecution(context, stopwatch, "trailing final publication");
         if (executionFailure is not null)
         {
             return Failure<RollingTrendResult>(executionFailure, warnings);
         }
 
-        return NumericResult<RollingTrendResult>.Success(result, warnings.ToImmutableArray());
+        return success;
     }
 
     private NumericResult<TrendWindowSummary> AnalyzeWindow(
@@ -782,9 +796,12 @@ public sealed class TrendAnalyzer
         int nestedMemoryMegabytes = TrendResourceEstimator.NestedFitMemoryMegabytes(availableFitBytes, fitMemoryEstimate);
         if (nestedMemoryMegabytes == 0)
         {
+            long minimumOuterMemoryMegabytes = TrendResourceEstimator.MinimumOuterMemoryMegabytes(
+                aggregateMemoryEstimate,
+                fitMemoryEstimate);
             return NumericResult<NumericContext>.Failure(
                 AnalysisErrorCodes.ResourceBudgetExceeded,
-                $"The remaining outer memory reservation cannot express a valid nested T2 budget during {phase}.");
+                $"The remaining outer memory reservation cannot express a valid nested T2 budget during {phase}; configure at least {minimumOuterMemoryMegabytes} MiB for this operation.");
         }
 
         TimeSpan? remainingTime = null;

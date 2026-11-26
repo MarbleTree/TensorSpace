@@ -32,3 +32,9 @@ The differential-only matrix uses ordinary integer and mixed-scale finite data a
 ```powershell
 dotnet run --project TensorSpace\samples\TensorSpace.Smoothing.Benchmarks\TensorSpace.Smoothing.Benchmarks.csproj -c Release -- --differential-only
 ```
+
+The T5.3 trend matrix has a separate `--trends-only` mode. It measures global trends at N=1,000, 10,000 and 100,000, and trailing trends at (N,w)=(1,000,2/5/20/100) and (10,000,5/20/100), for both deterministic ordinary-scale and mixed-scale finite signals. Each case uses three warm-ups and seven measurements and reports median time, observation/window throughput, median per-call managed allocation, logical work and the approved additional-memory estimate. Global and representative first/middle/last rolling-window outputs are cross-checked against the public T2 fit outside the timed region. The benchmark reports measurements only; it has no performance threshold. Run from the repository root with:
+
+```powershell
+dotnet run --project TensorSpace\samples\TensorSpace.Smoothing.Benchmarks\TensorSpace.Smoothing.Benchmarks.csproj -c Release -- --trends-only
+```

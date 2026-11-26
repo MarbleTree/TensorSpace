@@ -14,7 +14,7 @@ internal static class TrendResourceEstimator
     {
         return observationCount <= 0
             ? long.MaxValue
-            : SaturatingAdd(SaturatingMultiply(28, observationCount), 36);
+            : SaturatingAdd(SaturatingMultiply(29, observationCount), 36);
     }
 
     internal static long EstimateTrailingWork(int observationCount, int windowLength)
@@ -102,6 +102,24 @@ internal static class TrendResourceEstimator
         return (int)Math.Min(int.MaxValue, availableFitBytes / Megabyte);
     }
 
+    internal static long MinimumNestedFitMemoryMegabytes(long fitEstimateBytes)
+    {
+        return fitEstimateBytes <= 0 ? long.MaxValue : CeilingDivide(fitEstimateBytes, Megabyte);
+    }
+
+    internal static long MinimumOuterMemoryMegabytes(long aggregateMemoryEstimate, long fitMemoryEstimate)
+    {
+        if (aggregateMemoryEstimate <= 0 || fitMemoryEstimate <= 0 || fitMemoryEstimate > aggregateMemoryEstimate)
+        {
+            return long.MaxValue;
+        }
+
+        long retainedEstimate = aggregateMemoryEstimate - fitMemoryEstimate;
+        long nestedMinimumMegabytes = MinimumNestedFitMemoryMegabytes(fitMemoryEstimate);
+        long nestedReservationBytes = SaturatingMultiply(nestedMinimumMegabytes, Megabyte);
+        return CeilingDivide(SaturatingAdd(retainedEstimate, nestedReservationBytes), Megabyte);
+    }
+
     private static long EstimateUnitLabelBytes(int valueUnitLength, int intervalUnitLength)
     {
         long sampleLabelLength = SaturatingAdd(valueUnitLength, "/sample".Length);
@@ -123,5 +141,10 @@ internal static class TrendResourceEstimator
         }
 
         return left > long.MaxValue / right ? long.MaxValue : left * right;
+    }
+
+    private static long CeilingDivide(long value, long divisor)
+    {
+        return value / divisor + (value % divisor == 0 ? 0 : 1);
     }
 }

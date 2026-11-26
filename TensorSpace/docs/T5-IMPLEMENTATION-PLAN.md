@@ -1,14 +1,14 @@
 # T5 Descriptive Analysis — Implementation Plan
 
-**Status:** T5.0–T5.2 are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` passed independent acceptance review and hosted Windows/Linux run #48; no blocking findings remain. T5.3 is authorized from baseline `d92355ed07af69575a8c0b6812bd344d2e19df0b` and is in progress. T5.4–T5.6 remain unauthorized.
+**Status:** T5.0–T5.2 are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` passed independent acceptance review and hosted Windows/Linux run #48; no blocking findings remain. T5.3 is authorized from baseline `d92355ed07af69575a8c0b6812bd344d2e19df0b`; implementation and F16–F20 refinement validation are in progress. T5.4–T5.6 remain unauthorized.
 
 ## Decision status
 
 - **Accepted existing contracts:** all T0–T4 APIs, numerical behavior, versions and resource formulas remain unchanged; .NET 10 and the existing three-package graph are retained.
 - **Review decisions incorporated:** metric availability/selections, exact statistics and difference arithmetic, slope-only trend results, turning-point value-bit preservation, and spectrum band bounds are fixed as described in the T5.0 numerical/contract documents.
-- **Accepted sequence:** T5.1 through T5.6 remain serial. T5.0 authorized T5.1 only; the user has separately authorized T5.2. T5.2 does not authorize T5.3.
+- **Accepted sequence:** T5.1 through T5.6 remain serial. T5.0 authorized T5.1; separate instructions authorized T5.2 and T5.3. T5.3 does not authorize T5.4.
 - **Alternatives considered:** replacing existing regression, making new assemblies/dependencies, starting all analyses in parallel, and optimizing rolling computations before evidence; prefer existing SignalProcessing APIs and a reviewable gated sequence.
-- **Remaining gates:** No T5.0–T5.2 acceptance gates remain. F3 was resolved before extending the shared fixed-width converter; the helper contracts and eight focused tests are recorded in the numerical specification. F4's additional independently derived literal-bit fixtures are due in T5.6; F11 remains mandatory for T5.5. T5.3 implementation/validation and independent acceptance remain open; do not begin T5.4.
+- **Remaining gates:** No T5.0–T5.2 acceptance gates remain. F3 was resolved before extending the shared fixed-width converter; the helper contracts and eight focused tests are recorded in the numerical specification. F4's additional independently derived literal-bit fixtures are due in T5.6; F11 remains mandatory for T5.5. F16–F20 implementation and local validation are complete, and independent refinement review found no blocking findings; exact-refinement-SHA hosted CI and formal closure remain open. Do not begin T5.4.
 - **Deferred:** package publication, release tags, robust statistics, additional derivative/turning algorithms, forecasting and all explicitly excluded scope remain deferred.
 
 ## Global boundaries
@@ -44,7 +44,9 @@
 
 **Boundary:** endpoint change/slope, global centered OLS with fit intercept/slope/residual RMS/R-squared, and trailing complete-window OLS. No direction classification. Reuse T2 `HarmonicRegressor.Fit` with empty frequencies and trend enabled. Repository source confirms p=2, minimum N=2, centered coordinates and no constant-input rejection in this fit path. T1 `SignalPreprocessor.DetrendLinear` is an independent test reference, not a second solver.
 
-**Acceptance:** independently derived line/ramp/quadratic/constant fixtures; compare T2-backed global trend to T1 detrending output; centered versus endpoint slopes; physical/sample units; exact centered SST and scaled residual SSE; constant R-squared unavailable; negative R-squared retained with explicit warning, never silently clamped; rolling alignment/prefix stability; rank/minimum samples. Aggregate formula includes source validation, each temporary window copy and SampledSeries validation, T2 v2 fit, source/residual metric visits, retained output and immutable copy; peak memory includes both temporary window series, largest T2 workspace, exact-metric scratch and retained/builder records. Use one operation stopwatch and cancellation token, passing remaining time to each fit. No forecasting claim.
+**Acceptance:** independently derived line/ramp/quadratic/constant fixtures; compare T2-backed global trend to T1 detrending output; centered versus endpoint slopes; physical/sample units; exact centered SST and scaled residual SSE; constant R-squared unavailable; negative R-squared retained with explicit warning, never silently clamped; rolling alignment/prefix stability; rank/minimum samples. Global work v1 is `T2WorkV2(N,2)+3N+4=29N+36`, including analyzer validation, T2 fit and separate exact source/residual passes. Trailing work remains `N+O*(T2WorkV2(w,2)+4w+2)=N+O*(30w+34)`. Preserve the approved memory formulas and test the public minimum nested whole-MiB reservation before validation/allocation, including a T2 workspace boundary crossing. Use one operation stopwatch and cancellation token, passing remaining time to each fit; test later-window time expiry, source/residual checkpoints, concurrent calls, atomicity and final publication after the complete typed `NumericResult` and immutable warnings exist. Integrate identity/SMA-2/3/5 offsets; test odd/even windows, w=2 and w=N against standalone T2. No forecasting claim.
+
+**F16–F20 refinement:** correct the global work inventory and formula; explicitly calculate nested and minimum outer MiB budgets with actionable diagnostics and downward rounding; add a deterministic Release benchmark harness and report; add the scientific/execution matrix; and construct each successful public result including immutable warnings before the final checkpoint. The approved aggregate memory estimate and T2 reuse remain unchanged. Formal acceptance follows independent review and exact-SHA hosted Windows/Linux validation.
 
 ### T5.4 — Observed turning points
 **Depends on:** independent approval of exact plateau equality, representative and confirmation policy. No runtime dependency on T5.2/T5.3.
@@ -70,7 +72,7 @@
 ## Review gates and stop conditions
 
 1. T5.0 independent architecture and numerical design approval authorizes T5.1 only.
-2. T5.1 and T5.2 have passed their independent review and hosted validation gates. T5.2 is accepted and closed; T5.3 requires separate authorization. F3 was a precondition and is resolved.
+2. T5.1 and T5.2 have passed their independent review and hosted validation gates. T5.2 is accepted and closed; T5.3 is separately authorized and remains under its refinement/validation/review gate. F3 was a precondition and is resolved.
 3. Any changed T0–T4 behavior, T4 work/memory formula, package dependency, API/unit/coordinate convention, or unresolved numeric policy stops implementation for a revised design approval.
 4. Release gate requires independently derived numerical oracles; the production implementation cannot serve as its own oracle.
 5. F4 requires additional independently derived literal-bit rational and square-root rounding fixtures during T5.6, preserving BigInteger references. F11 remains a mandatory T5.5 acceptance condition: returned binary64 spectrum frequency coordinates may be rounded relative to the exact theoretical Nyquist boundary; consumers must be able to use the returned final-bin frequency as a band boundary without contradictory domain validation.
@@ -82,7 +84,7 @@
 - **F13:** the final execution checkpoint currently precedes `ConvertResult` constructing the public typed result from the internal computation. The remaining construction is bounded. Evaluate moving the checkpoint after typed-result construction during T5.6 execution-contract hardening; no T5.2 production change is required.
 - **F14:** T5.6 will compare the existing correctly rounded mean converter with divisor one for raw differences, exact power-of-two interval conversion, more efficient general rational conversion, and hoisted interval-square calculation. Use matched reproducible benchmarks and independent expected-bit tests; preserve rounding/failure behavior and do not add approximate modes.
 - **F15:** the development-stage numerical/implementation and resource reviews are distinct from the external independent acceptance review. The latter inspected commits `3ef00e54762189adaadf6c2599c430eb4a35d7d0`, `8fe4880544f4173f80341fde1deee432a52a25e5`, and `a360ef7e1dad976308d49bed0d64de0f0fee8019`, including APIs, arithmetic/rounding/failures, immutable results, coordinates/causality, F3 helper contracts, resource estimate v1, and actual run #48 job evidence. It found no blocking numerical or architectural findings. Run #49 has a successful workflow conclusion; its individual job logs were not independently inspected. The resource estimate remains an engineering estimate, not a peak-live bound.
-- F4 additional literal-bit rational/square-root fixtures remain due in T5.6. F11 remains a mandatory T5.5 acceptance condition. No T5.3 implementation is authorized.
+- F4 additional literal-bit rational/square-root fixtures remain due in T5.6. F11 remains a mandatory T5.5 acceptance condition. T5.3 is authorized; T5.4 remains unauthorized until T5.3 closes.
 
 ## Sequence rationale
 
