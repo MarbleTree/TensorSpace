@@ -837,9 +837,16 @@ public sealed class TrendAnalyzer
     {
         return new HarmonicRegressor(phase =>
         {
-            string nestedPhase = $"nested T2 {phase}";
-            _checkpointObserver?.Invoke(nestedPhase);
-            TimeSpan elapsed = ReadElapsed(stopwatch, nestedPhase);
+            string? nestedPhase = null;
+            if (_checkpointObserver is not null || _elapsedTimeProvider is not null)
+            {
+                nestedPhase = $"nested T2 {phase}";
+                _checkpointObserver?.Invoke(nestedPhase);
+            }
+
+            TimeSpan elapsed = nestedPhase is null
+                ? stopwatch.Elapsed
+                : ReadElapsed(stopwatch, nestedPhase);
             TimeSpan fitStart = fitStartProvider();
             return elapsed >= fitStart ? elapsed - fitStart : TimeSpan.Zero;
         });

@@ -150,7 +150,7 @@ public sealed class LocalExtremaDetector
             double value = input[runStart];
             while (runEnd < inputCount - 1)
             {
-                if (((runEnd - runStart) & (CheckpointInterval - 1)) == 0)
+                if (runEnd > runStart && ((runEnd - runStart) & (CheckpointInterval - 1)) == 0)
                 {
                     executionFailure = CheckExecution(context, stopwatch, PlateauScanPhase);
                     if (executionFailure is not null)

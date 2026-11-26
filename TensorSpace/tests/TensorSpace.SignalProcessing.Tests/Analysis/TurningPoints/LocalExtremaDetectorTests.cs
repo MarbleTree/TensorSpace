@@ -32,6 +32,60 @@ public sealed class LocalExtremaDetectorTests
     }
 
     [Fact]
+    public void LongPlateauUsesRunStartCheckpointAndRetainsPeriodicInteriorChecks()
+    {
+        List<string> observedPhases = [];
+        LocalExtremaDetector detector = new(phase => observedPhases.Add(phase));
+        NumericResult<TurningPointResult> result = detector.Detect(
+            CreateSeries(Enumerable.Repeat(3d, 1_025).ToArray()),
+            new NumericContext());
+
+        Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorCode);
+        Assert.Empty(result.Value.TurningPoints);
+        Assert.Equal(2, observedPhases.Count(phase => phase == RunPhase));
+        Assert.Equal(3, observedPhases.Count(phase => phase == PlateauPhase));
+    }
+
+    [Fact]
+    public void MonotoneRunsUseRunStartChecksWithoutDuplicatePlateauChecks()
+    {
+        const int observationCount = 1_025;
+        List<string> observedPhases = [];
+        LocalExtremaDetector detector = new(phase => observedPhases.Add(phase));
+        double[] values = Enumerable.Range(0, observationCount).Select(index => (double)index).ToArray();
+        NumericResult<TurningPointResult> result = detector.Detect(CreateSeries(values), new NumericContext());
+
+        Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorCode);
+        Assert.Empty(result.Value.TurningPoints);
+        Assert.Equal(observationCount + 1, observedPhases.Count(phase => phase == RunPhase));
+        Assert.DoesNotContain(PlateauPhase, observedPhases);
+    }
+
+    [Fact]
+    public void CancellationIsObservedAtPeriodicCheckpointInsideLongPlateau()
+    {
+        using CancellationTokenSource cancellationSource = new();
+        int plateauCheckpointCount = 0;
+        LocalExtremaDetector detector = new(phase =>
+        {
+            if (phase == PlateauPhase && ++plateauCheckpointCount == 2)
+            {
+                cancellationSource.Cancel();
+            }
+        });
+        NumericContext context = new(cancellationToken: cancellationSource.Token);
+
+        NumericResult<TurningPointResult> result = detector.Detect(
+            CreateSeries(Enumerable.Repeat(3d, 1_025).ToArray()),
+            context);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(AnalysisErrorCodes.CancellationRequested, result.ErrorCode);
+        Assert.Equal(2, plateauCheckpointCount);
+        Assert.False(result.TryGetValue(out _));
+    }
+
+    [Fact]
     public void AlternatingSequenceReturnsEveryStrictExtremumInChronologicalOrder()
     {
         TurningPoint[] events = Detect([0d, 1d, 0d, 1d, 0d, 1d, 0d]).Value.TurningPoints.ToArray();
@@ -241,6 +295,73 @@ public sealed class LocalExtremaDetectorTests
     }
 
     [Fact]
+    public void ConfirmedEventsAreInvariantToLaterObservationsAndPlateausWaitForFirstUnequalNeighbor()
+    {
+        TurningPoint first = Detect([0d, 5d, 0d, -100d, 100d, -200d]).Value.TurningPoints.First();
+        TurningPoint changedFuture = Detect([0d, 5d, 0d, 100d, -100d, 200d]).Value.TurningPoints.First();
+        AssertTurningPoint(first, TurningPointKind.Maximum, 1, 1, 1, 5d, 2, 2);
+        AssertTurningPoint(changedFuture, TurningPointKind.Maximum, 1, 1, 1, 5d, 2, 2);
+
+        Assert.Empty(Detect([0d, 4d, 4d]).Value.TurningPoints);
+        TurningPoint extended = Detect([0d, 4d, 4d, 4d, 1d]).Value.TurningPoints.Single();
+        AssertTurningPoint(extended, TurningPointKind.Maximum, 2, 1, 3, 4d, 4, 4);
+    }
+
+    [Fact]
+    public void LongInteriorPlateauExtensionUsesLowerMiddleAndFirstRightNeighborConfirmation()
+    {
+        double[] shorter = new double[602];
+        shorter[0] = 0d;
+        Array.Fill(shorter, 4d, 1, 600);
+        shorter[^1] = 0d;
+        TurningPoint shortEvent = Detect(shorter).Value.TurningPoints.Single();
+        AssertTurningPoint(shortEvent, TurningPointKind.Maximum, 300, 1, 600, 4d, 601, 601);
+
+        double[] longer = new double[802];
+        longer[0] = 0d;
+        Array.Fill(longer, 4d, 1, 800);
+        longer[^1] = 0d;
+        TurningPoint longEvent = Detect(longer).Value.TurningPoints.Single();
+        AssertTurningPoint(longEvent, TurningPointKind.Maximum, 400, 1, 800, 4d, 801, 801);
+    }
+
+    [Fact]
+    public void LiteralSmaMappedCoordinatesRemainDistinctForWidthsTwoThreeAndFive()
+    {
+        double[] values = [0d, 0d, 0d, 0d, 0d, 10d, 0d, 0d, 0d, 0d, 0d];
+        SampledSeries input = CreateSeries(values);
+        (int Width, ISignalSmoother Smoother, int Representative, int Start, int End, int Confirmation, double Value)[] cases =
+        [
+            (1, new IdentitySmoother(), 5, 5, 5, 6, 10d),
+            (2, new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(2)), 5, 5, 6, 7, 5d),
+            (3, new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(3)), 6, 5, 7, 8, 10d / 3d),
+            (5, new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(5)), 7, 5, 9, 10, 2d)
+        ];
+
+        foreach ((int width, ISignalSmoother smoother, int expectedRepresentative, int expectedStart, int expectedEnd, int expectedConfirmation, double expectedValue) in cases)
+        {
+            SampledSeries transformed = smoother.Smooth(input, new NumericContext()).Value.SmoothedSeries;
+            TurningPoint turningPoint = new LocalExtremaDetector().Detect(transformed, new NumericContext()).Value.TurningPoints.Single();
+            int upstreamOffset = width - 1;
+
+            AssertTurningPoint(
+                turningPoint,
+                TurningPointKind.Maximum,
+                expectedRepresentative - upstreamOffset,
+                expectedStart - upstreamOffset,
+                expectedEnd - upstreamOffset,
+                expectedValue,
+                expectedConfirmation - upstreamOffset,
+                expectedConfirmation - upstreamOffset);
+            Assert.Equal(expectedRepresentative, turningPoint.RepresentativeIndex + upstreamOffset);
+            Assert.Equal(expectedStart, turningPoint.PlateauStartIndex + upstreamOffset);
+            Assert.Equal(expectedEnd, turningPoint.PlateauEndIndex + upstreamOffset);
+            Assert.Equal(expectedConfirmation, turningPoint.ConfirmationIndex + upstreamOffset);
+            Assert.Equal(expectedConfirmation, turningPoint.AvailabilityIndex + upstreamOffset);
+        }
+    }
+
+    [Fact]
     public void DeterministicRandomCasesMatchIndependentRepresentativeEnumerationReference()
     {
         double[] alphabet =
@@ -435,20 +556,47 @@ public sealed class LocalExtremaDetectorTests
     {
         LocalExtremaDetector detector = new();
         SampledSeries input = CreateSeries([0d, 3d, 3d, 1d, 1d, 4d, 4d, 4d, 0d]);
-        TurningPoint[] expected = detector.Detect(input, new NumericContext()).Value.TurningPoints.ToArray();
-        TurningPoint[][] concurrent = new TurningPoint[12][];
+        long[] inputBits = input.Values.Select(BitConverter.DoubleToInt64Bits).ToArray();
+        TurningPointResult expected = detector.Detect(input, new NumericContext()).Value;
+        TurningPointResult[] concurrent = new TurningPointResult[12];
 
         Parallel.For(0, concurrent.Length, index =>
         {
             NumericResult<TurningPointResult> result = detector.Detect(input, new NumericContext());
             Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorCode);
-            concurrent[index] = result.Value.TurningPoints.ToArray();
+            concurrent[index] = result.Value;
         });
 
-        foreach (TurningPoint[] events in concurrent)
+        foreach (TurningPointResult result in concurrent)
         {
-            AssertCompleteEventsEqual(expected, events);
+            AssertCompleteEventsEqual(expected.TurningPoints, result.TurningPoints);
+            AssertTurningPointDiagnosticsEqual(expected.Diagnostics, result.Diagnostics);
         }
+
+        Assert.Equal(inputBits, input.Values.Select(BitConverter.DoubleToInt64Bits));
+    }
+
+    private static void AssertTurningPointDiagnosticsEqual(TurningPointDiagnostics expected, TurningPointDiagnostics actual)
+    {
+        Assert.Equal(expected.AlgorithmDescriptor.Id, actual.AlgorithmDescriptor.Id);
+        Assert.Equal(expected.InputObservationCount, actual.InputObservationCount);
+        Assert.Equal(expected.EventCount, actual.EventCount);
+        Assert.Equal(expected.MaximumCount, actual.MaximumCount);
+        Assert.Equal(expected.MinimumCount, actual.MinimumCount);
+        Assert.Equal(expected.StrictExtremumCount, actual.StrictExtremumCount);
+        Assert.Equal(expected.PlateauExtremumCount, actual.PlateauExtremumCount);
+        Assert.Equal(expected.InputValueUnit, actual.InputValueUnit);
+        Assert.Equal(expected.SampleInterval, actual.SampleInterval);
+        Assert.Equal(expected.SampleIntervalUnit, actual.SampleIntervalUnit);
+        Assert.Equal(expected.MissingValuePolicy, actual.MissingValuePolicy);
+        Assert.Equal(expected.InfiniteValuePolicy, actual.InfiniteValuePolicy);
+        Assert.Equal(expected.CoordinateConvention, actual.CoordinateConvention);
+        Assert.Equal(expected.ConfirmationAvailabilityConvention, actual.ConfirmationAvailabilityConvention);
+        Assert.Equal(expected.TurningPointSizeBytes, actual.TurningPointSizeBytes);
+        Assert.Equal(expected.PreflightEstimatedWorkUnits, actual.PreflightEstimatedWorkUnits);
+        Assert.Equal(expected.RealizedEstimatedWorkUnits, actual.RealizedEstimatedWorkUnits);
+        Assert.Equal(expected.EstimatedWorkUnits, actual.EstimatedWorkUnits);
+        Assert.Equal(expected.EstimatedAdditionalMemoryBytes, actual.EstimatedAdditionalMemoryBytes);
     }
 
     [Fact]

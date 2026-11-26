@@ -281,6 +281,13 @@ public sealed class TrendAnalyzerTests
     {
         SampledSeries input = CreateSeries([0d, 1d, 4d, 2d, 8d, 3d, 9d, 5d, 12d, 7d]);
         TrendAnalyzer analyzer = new();
+        TrailingTrendOptions options = new(4);
+        NumericResult<LinearTrendResult> expectedGlobal = analyzer.AnalyzeGlobal(input, new NumericContext());
+        NumericResult<RollingTrendResult> expectedTrailing = analyzer.AnalyzeTrailing(input, options, new NumericContext());
+        AssertSuccess(expectedGlobal);
+        AssertSuccess(expectedTrailing);
+        LinearTrendResult[] concurrentGlobal = new LinearTrendResult[4];
+        RollingTrendResult[] concurrentTrailing = new RollingTrendResult[4];
 
         Parallel.For(0, 8, index =>
         {
@@ -288,18 +295,86 @@ public sealed class TrendAnalyzerTests
             {
                 NumericResult<LinearTrendResult> result = analyzer.AnalyzeGlobal(input, new NumericContext());
                 AssertSuccess(result);
-                Assert.Equal(TrendResourceEstimator.EstimateGlobalWork(input.Count), result.Value.EstimatedWorkUnits);
+                concurrentGlobal[index / 2] = result.Value;
             }
             else
             {
                 NumericResult<RollingTrendResult> result = analyzer.AnalyzeTrailing(
                     input,
-                    new TrailingTrendOptions(4),
+                    options,
                     new NumericContext());
                 AssertSuccess(result);
-                Assert.Equal(input.Count - 3, result.Value.OutputCount);
+                concurrentTrailing[index / 2] = result.Value;
             }
         });
+
+        Assert.All(concurrentGlobal, actual => AssertGlobalTrendEqual(expectedGlobal.Value, actual));
+        Assert.All(concurrentTrailing, actual => AssertRollingTrendEqual(expectedTrailing.Value, actual));
+    }
+
+    private static void AssertGlobalTrendEqual(LinearTrendResult expected, LinearTrendResult actual)
+    {
+        Assert.Equal(expected.ObservationCount, actual.ObservationCount);
+        Assert.Equal(expected.ValueUnit, actual.ValueUnit);
+        Assert.Equal(expected.SampleIntervalUnit, actual.SampleIntervalUnit);
+        Assert.Equal(expected.SampleInterval, actual.SampleInterval);
+        Assert.Equal(expected.FitCenterSampleIndex, actual.FitCenterSampleIndex);
+        Assert.Equal(expected.EarliestAvailabilityIndex, actual.EarliestAvailabilityIndex);
+        Assert.Equal(expected.EndpointNetChange, actual.EndpointNetChange);
+        Assert.Equal(expected.EndpointSlopePerSample, actual.EndpointSlopePerSample, 12);
+        Assert.Equal(expected.EndpointSlopePerInterval, actual.EndpointSlopePerInterval, 12);
+        Assert.Equal(expected.CenteredIntercept, actual.CenteredIntercept, 12);
+        Assert.Equal(expected.RegressionSlopePerSample, actual.RegressionSlopePerSample, 12);
+        Assert.Equal(expected.RegressionSlopePerInterval, actual.RegressionSlopePerInterval, 12);
+        Assert.Equal(expected.ResidualRootMeanSquare, actual.ResidualRootMeanSquare, 12);
+        AssertMetricEqual(expected.CoefficientOfDetermination, actual.CoefficientOfDetermination);
+        Assert.Equal(expected.FitDiagnostics, actual.FitDiagnostics);
+        Assert.Equal(expected.EstimatedWorkUnits, actual.EstimatedWorkUnits);
+        Assert.Equal(expected.EstimatedAdditionalMemoryBytes, actual.EstimatedAdditionalMemoryBytes);
+    }
+
+    private static void AssertRollingTrendEqual(RollingTrendResult expected, RollingTrendResult actual)
+    {
+        Assert.Equal(expected.InputObservationCount, actual.InputObservationCount);
+        Assert.Equal(expected.WindowLength, actual.WindowLength);
+        Assert.Equal(expected.OutputCount, actual.OutputCount);
+        Assert.Equal(expected.WarmupObservationCount, actual.WarmupObservationCount);
+        Assert.Equal(expected.FirstAvailabilityIndex, actual.FirstAvailabilityIndex);
+        Assert.Equal(expected.LastAvailabilityIndex, actual.LastAvailabilityIndex);
+        Assert.Equal(expected.OutputToInputIndexOffset, actual.OutputToInputIndexOffset);
+        Assert.Equal(expected.EvaluationCenterOffset, actual.EvaluationCenterOffset);
+        Assert.Equal(expected.ValueUnit, actual.ValueUnit);
+        Assert.Equal(expected.SampleIntervalUnit, actual.SampleIntervalUnit);
+        Assert.Equal(expected.SampleInterval, actual.SampleInterval);
+        Assert.Equal(expected.EstimatedWorkUnits, actual.EstimatedWorkUnits);
+        Assert.Equal(expected.EstimatedAdditionalMemoryBytes, actual.EstimatedAdditionalMemoryBytes);
+        for (int i = 0; i < expected.Windows.Length; i++)
+        {
+            TrendWindowSummary left = expected.Windows[i];
+            TrendWindowSummary right = actual.Windows[i];
+            Assert.Equal(left.OutputIndex, right.OutputIndex);
+            Assert.Equal(left.InputStartIndex, right.InputStartIndex);
+            Assert.Equal(left.InputEndpointIndex, right.InputEndpointIndex);
+            Assert.Equal(left.EvaluationCenterSampleIndex, right.EvaluationCenterSampleIndex);
+            Assert.Equal(left.EarliestAvailabilityIndex, right.EarliestAvailabilityIndex);
+            Assert.Equal(left.CenteredIntercept, right.CenteredIntercept, 12);
+            Assert.Equal(left.RegressionSlopePerSample, right.RegressionSlopePerSample, 12);
+            Assert.Equal(left.RegressionSlopePerInterval, right.RegressionSlopePerInterval, 12);
+            Assert.Equal(left.ResidualRootMeanSquare, right.ResidualRootMeanSquare, 12);
+            AssertMetricEqual(left.CoefficientOfDetermination, right.CoefficientOfDetermination);
+            Assert.Equal(left.FitDiagnostics, right.FitDiagnostics);
+        }
+    }
+
+    private static void AssertMetricEqual(AnalysisMetric expected, AnalysisMetric actual)
+    {
+        Assert.Equal(expected.State, actual.State);
+        Assert.Equal(expected.ReasonCode, actual.ReasonCode);
+        if (expected.TryGetValue(out double expectedValue))
+        {
+            Assert.True(actual.TryGetValue(out double actualValue));
+            Assert.Equal(expectedValue, actualValue, 12);
+        }
     }
 
     [Fact]
