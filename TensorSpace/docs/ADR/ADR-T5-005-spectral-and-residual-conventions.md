@@ -1,6 +1,6 @@
 # ADR-T5-005: Describe existing spectra and residuals under explicit normalization
 
-- **Status:** T5.0 accepted; T5.5 authorized from `fb3c9ca24f638db48e70cf581aeaf6f29b31f245`; independent review approved F11, exact arithmetic/capacity strategy, and v1 work formulas. Refinement acceptance, final memory approval, and hosted validation remain pending.
+- **Status:** T5.0 accepted; T5.5 authorized from `fb3c9ca24f638db48e70cf581aeaf6f29b31f245`; independent review approved F11, exact arithmetic/capacity strategy, and v1 work formulas. Refinement SHA `79473d3b328c59ef9294208c73ae2dfc918a5b99` passed exact-SHA hosted Windows/Ubuntu run #59 (574/574 tests per platform; zero failures/skips and zero build warnings/errors). Final memory approval and external refinement acceptance remain pending.
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace numerical review
 
@@ -28,7 +28,7 @@ Correctly rounded positive underflow to `+0` is permitted; final overflow of a r
 
 ## Consequences and unresolved questions
 
-T5 preserves T1 normalization/window semantics and makes band limits auditable. No FFT, fitting algorithm, T1 metadata change, or fit R-squared is authorized. F11 is approved; the public T1 fixtures cover exact representable Nyquist, rounded final centers on both sides of Nyquist, predecessor/successor boundaries, odd-length final-center inclusion and empty odd bands, and supported extreme intervals. Exact-zero centroid sign, common nested deadline origin, generated-label preflight and warning-retention inventory are refined under F26–F28. F29 coverage, final memory review, exact-SHA hosted validation and formal acceptance remain open.
+T5 preserves T1 normalization/window semantics and makes band limits auditable. No FFT, fitting algorithm, T1 metadata change, or fit R-squared is authorized. F11 is approved; the public T1 fixtures cover exact representable Nyquist, rounded final centers on both sides of Nyquist, predecessor/successor boundaries, odd-length final-center inclusion and empty odd bands, and supported extreme intervals. Exact-zero centroid sign, common nested deadline origin, generated-label preflight and warning-retention inventory are refined under F26–F28. F29 coverage and exact-SHA hosted validation are complete; final memory review and formal acceptance remain open.
 
 F11 approved policy: a finite upper bound is accepted if it is at/below exact theoretical Nyquist, or exactly equals the validated final T1 returned coordinate. Public evidence includes an even-N returned coordinate above exact Nyquist and its successor rejection, a final coordinate below Nyquist, exactly representable Nyquist and adjacent boundaries, odd-length final-center-only inclusion, an empty valid odd-length band, and an extreme interval. No T1 change or tolerance around the exception is made.
 
