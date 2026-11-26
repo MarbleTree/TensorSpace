@@ -1,6 +1,6 @@
 # TensorSpace — Roadmap
 
-**Milestone status:** T0–T4 are accepted and complete. T4 is accepted for downstream integration and research use by Aetherion. T5.0–T5.3 are accepted and closed. T5.4 implementation is authorized from `933b5d7a3624b0792a2ccf4585161f5c725c2e74` and in development; T5.5–T5.6 remain gated.
+**Milestone status:** T0–T4 are accepted and complete. T4 is accepted for downstream integration and research use by Aetherion. T5.0–T5.4 are accepted and closed. T5.5 is ready for separate authorization, not authorized; T5.6 remains gated. The T5.4 acceptance record and resource-estimate limitations are in `migration-log.md` and `T5-NUMERICAL-SPEC.md`.
 
 ## T0 Foundation (1–2 focused weeks)
 Create .NET 10 solution, Core project, tests, CI, immutable sampled-series types, numeric context, metadata, ADRs. T0 is accepted. **Gate passed:** build/test on Windows and Linux, with validation tests and no finance dependencies.

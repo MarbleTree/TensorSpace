@@ -1,13 +1,13 @@
 # T5 Descriptive Analysis — Scientific Test Plan
 
-**Status:** T5.0–T5.3 are accepted and closed. T5.4 is authorized from baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`; local Release validation is in progress, while final exact-SHA hosted Windows/Ubuntu validation and external independent implementation review remain pending. Preserve 517 existing tests. No T5.5 work is authorized.
+**Status:** T5.0–T5.4 are accepted and closed. T5.4 implementation SHA `239a184b1bccaa60ae2ff209bef4bdefa6b8b5bb` passed external independent review and exact-SHA hosted Windows/Ubuntu run #55: Core 34/34, SignalProcessing 476/476, Serialization.Json 24/24 (534/534 per platform), zero failures/skips and zero build warnings/errors. This preserves the accepted 517-test T5.3 baseline. T5.5 is ready for separate authorization, not authorized.
 
 ## Decision status
 
 - **Accepted existing contracts:** the 405-test T0–T4 regression baseline, 37 new T5.1 SignalProcessing tests, current Core/SignalProcessing/Serialization.Json package references, .NET 10, T1–T4 units/coordinate/failure semantics, and Windows/Linux CI requirements.
 - **Review decisions incorporated:** exact/rational statistics, selection-dependent availability and budgets, correctly rounded underflow, exact difference combinations, slope-only trends, signed-zero plateau values, and odd/even spectrum-band behavior are mandatory test contracts.
 - **Alternatives considered:** production-as-oracle, broad shared tolerances, sleep-based cancellation, cross-platform bitwise guarantees and unmeasured speed thresholds are rejected; use independent analytical/rational expectations and deterministic checkpoints.
-- **Remaining gates:** none for T5.0–T5.3; independent review and exact-SHA hosted validation passed. T5.4 is authorized and has local fixture/reference/execution/resource coverage; independent approval of its v1 memory formula and source inventory, exact-SHA hosted validation, and external independent review remain open. F3 helper-specific contracts/tests are complete. F4, F11, F12–F15, F21 and F22 remain assigned to their previous gates. No T5.5 implementation may begin.
+- **Remaining gates:** none for T5.0–T5.4; external review, approved v1 resource estimates and exact-SHA hosted validation passed. F3 and F16–F20 are resolved. F4, F11, F12–F15, and F21–F24 retain their assigned future gates; F25 is resolved through documentation. T5.5 is ready for separate authorization, not authorized.
 - **Deferred:** validation for quantiles, irregular timestamps, forward/central methods, prominence/adaptive peaks, entropy/autocorrelation and forecast evaluation is outside T5.1–T5.6 unless separately approved.
 
 ## Oracle principles and tolerances
@@ -119,7 +119,7 @@ Use an explicit original sequence, an appended sequence, and a sequence with onl
 - Compose identity/SMA-2/3/5 using immediate transformed observations, add the upstream `m-1` offset independently to all five event coordinates, and verify causal prefix consistency through smoothing/detection. Include ramp/constant/triangular, impulse, step and sampled sinusoid behavior without assuming smoothing improves detection.
 - Verify exact `4*N-4` preflight work, `2*N+2*K` realized work, zero-event preflight, work equality/adjacent rejection, `int.MaxValue` estimator arithmetic without large series allocation, runtime-size memory arithmetic, and representable whole-MiB budget boundaries.
 - Deterministically test pre-cancellation/expiration, cancellation during finite validation, a long plateau, after prior event construction, and final publication; elapsed-time expiration during scan/plateau/publication; and all-or-nothing immutable results plus concurrent output equality. No sleep-based tests.
-- `LocalExtremaDetectorTests` currently contains the literal/reference/prefix/resource/execution/concurrency/smoothing cases; hosted counts and any final coverage changes will be recorded after the full Release suite.
+- `LocalExtremaDetectorTests` contains the accepted literal/reference/prefix/resource/execution/concurrency/smoothing coverage. External review accepted the suite and exact-SHA run #55 passed 534/534 tests per platform. F24 records additional nonblocking causality/coordinate fixtures for T5.6.
 
 ## Regression and delivery gates
 
@@ -136,7 +136,7 @@ Use an explicit original sequence, an appended sequence, and a sequence with onl
 
 ## Accepted review and T5.6 carry-forward
 
-T5.2 and T5.3 are accepted and closed with no blocking numerical, architectural, resource-accounting or execution-contract findings. T5.2 independent acceptance and limitations are recorded above. The T5.3 external reviewer accepted implementation SHA `76646c00fa4ff68ca2d16427d164cea6375b4712` after inspecting exact-SHA Windows/Ubuntu run #52 logs; validation-documentation SHA is `b59d1e91dbd05b4b262eebe5ba88a55442689a64`. Both platforms passed 517/517 tests, package builds and both consumers. Run #53 for the validation-documentation commit completed successfully; the external reviewer verified its workflow conclusion, not the individual job logs. Development-stage reviews remain distinguished from external acceptance. T5.4 is authorized from baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`; the new local test results do not imply hosted validation or external acceptance.
+T5.2 and T5.3 are accepted and closed with no blocking numerical, architectural, resource-accounting or execution-contract findings. T5.2 independent acceptance and limitations are recorded above. The T5.3 external reviewer accepted implementation SHA `76646c00fa4ff68ca2d16427d164cea6375b4712` after inspecting exact-SHA Windows/Ubuntu run #52 logs; validation-documentation SHA is `b59d1e91dbd05b4b262eebe5ba88a55442689a64`. Both platforms passed 517/517 tests, package builds and both consumers. Run #53 for the validation-documentation commit completed successfully; the external reviewer verified its workflow conclusion, not the individual job logs. T5.4 implementation SHA `239a184b1bccaa60ae2ff209bef4bdefa6b8b5bb` has since passed external independent review and exact-SHA run #55; the reviewer inspected both platform logs and accepted all 534 tests, packages and consumers with zero failures/skips or warnings/errors. Validation-documentation SHA `501816284b2d6a9d14ee3c515c6e73a63be3930e` passed run #56; only its successful workflow conclusion was independently verified. Development-stage review remains distinguished from external independent acceptance. T5.4 is accepted and closed; T5.5 is ready for separate authorization, not authorized.
 
 - **F12:** current source computes the squared interval significand per second-divided-difference output. Any T5.6 hoisting must preserve independently verified expected bits; do not assume compiler optimization.
 - **F13:** the current final checkpoint precedes the bounded public typed-result construction. If T5.6 moves it, add deterministic cancellation/time tests proving the post-construction checkpoint and atomic publication behavior.
@@ -145,7 +145,7 @@ T5.2 and T5.3 are accepted and closed with no blocking numerical, architectural,
 - **F21 — Allocation pressure (T5.6, nonblocking):** profile temporary strings in per-observation loops and cumulative allocations from repeated T2 fits using reproducible profiling and matched Release benchmarks; preserve exact arithmetic, T2 semantics, cancellation/time checkpoints and atomic publication. No alternative rolling solver without separate design approval.
 - **F22 — Concurrent numerical-result coverage (T5.6, nonblocking):** compare complete numerical outputs, metric states, coordinates and relevant diagnostics with sequential references under the same runtime; no unsupported cross-platform T2 bitwise guarantee.
 
-F4 additional independent literal-bit rounding fixtures remain due during T5.6. F11 remains a mandatory T5.5 acceptance condition. T5.3 is accepted and closed; F21–F22 are nonblocking T5.6 findings. T5.4 is authorized; independent memory-estimate approval, exact-SHA hosted validation and external independent implementation review remain required before closure. T5.5 remains gated.
+F4 additional independent literal-bit rounding fixtures remain due during T5.6. F11 remains a mandatory T5.5 acceptance condition. T5.3 and T5.4 are accepted and closed; F21–F24 are nonblocking T5.6 findings and F25 is resolved. T5.5 is ready for separate authorization, not authorized.
 
 ## Deferred test domains
 

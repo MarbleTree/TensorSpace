@@ -1,6 +1,6 @@
 # ADR-T5-004: Separate turning-point location from confirmation
 
-- **Status:** Accepted design for T5.4. Implementation separately authorized from baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`; independent implementation review and hosted validation are required before milestone closure. Does not authorize T5.5.
+- **Status:** Accepted design and implementation for T5.4. Implementation SHA `239a184b1bccaa60ae2ff209bef4bdefa6b8b5bb`, authorized from baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`, passed external independent review and exact-SHA hosted run #55 on Windows and Ubuntu. T5.4 is closed; T5.5 remains unauthorized.
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture and numerical review
 
@@ -29,7 +29,11 @@ Only confirmed points are prefix-compared. No prominence, magnitude threshold, m
 
 Confirmation delay is measurable; later observation may confirm an earlier location. Exact equality, lower-middle representative, original value bits and full plateau bounds are fixed. Event coordinates remain integer observation indices even when the geometric plateau center lies between samples; the representative is the lower-middle observed index, not an interpolated or predicted peak.
 
-T5.4 implementation uses a linear forward maximal-run scan and no sorting. Its version-1 work estimate preflights `4*N-4` from `K_max=N-2` and separately reports realized `2*N+2*K`. The source-inventoried memory estimate is `2*(N-2)*sizeof(TurningPoint)+4,096` bytes; independent approval is required before milestone closure. This accepted decision does not authorize T5.5.
+T5.4 implementation uses a linear forward maximal-run scan and no sorting. Its approved version-1 work estimate preflights `W_preflight=4*N-4` from `K_max=N-2` and separately reports `W_realized=2*N+2*K`. The approved memory estimate is `M_preflight=4096+2*(N-2)*Unsafe.SizeOf<TurningPoint>()` bytes; `Unsafe.SizeOf<TurningPoint>()` measured 32 bytes on Windows x64 .NET 10.0.15. The reviewer approved the source-inventoried fixed allowance and bounded two-array overlap. This operation-owned engineering estimate is not a peak-live bound, cumulative allocation ceiling, process memory cap, or universal allocation guarantee. T5.4 is accepted and closed; T5.5 is ready for separate authorization, not authorized.
+
+## Implementation acceptance
+
+External independent review approved the implementation without blocking mathematical, architectural, resource-accounting, or execution-contract findings. Exact-SHA hosted run [#55](https://github.com/MarbleTree/TensorSpace/actions/runs/45860694042) passed Windows job [140050623496](https://github.com/MarbleTree/TensorSpace/actions/runs/45860694042/job/140050623496) and Ubuntu job [140050623898](https://github.com/MarbleTree/TensorSpace/actions/runs/45860694042/job/140050623898): Release build, 534/534 tests per platform, all three production packages, and both consumers. The public contract documentation clarifies that detector-produced `TurningPoint` values are validated events, while caller-default-initialized values are not.
 
 ## Questions for review
 
