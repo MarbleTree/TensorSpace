@@ -154,6 +154,7 @@ using TensorSpace.Serialization.Json;
 using TensorSpace.SignalProcessing.Analysis.Differential;
 using TensorSpace.SignalProcessing.Analysis.Statistics;
 using TensorSpace.SignalProcessing.Analysis.Trends;
+using TensorSpace.SignalProcessing.Analysis.TurningPoints;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
 using TensorSpace.SignalProcessing.Spectral;
@@ -195,6 +196,40 @@ if (globalTrend.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.trends.gl
 	throw new InvalidOperationException("T5.3 trend package contract mismatch.");
 }
 Console.WriteLine($"T5.3 trends: global slope/sample={globalTrend.RegressionSlopePerSample:R}; rolling windows={rollingTrend.OutputCount}; final endpoint={rollingTrend.Windows[^1].InputEndpointIndex}; center={rollingTrend.Windows[^1].EvaluationCenterSampleIndex:R}");
+
+SampledSeries strictExtremumInput = new([0d, 3d, 0d], TimeAxis.CreateUniform(3, 0.5, "seconds"), "V");
+TurningPointResult strictExtrema = Require(new LocalExtremaDetector().Detect(strictExtremumInput, context));
+TurningPoint strictMaximum = strictExtrema.TurningPoints.Single();
+if (strictMaximum.Kind != TurningPointKind.Maximum
+	|| strictMaximum.RepresentativeIndex != 1
+	|| strictMaximum.Value != 3d
+	|| strictMaximum.ConfirmationIndex != 2
+	|| strictMaximum.AvailabilityIndex != 2
+	|| strictExtrema.Diagnostics.InputValueUnit != "V")
+{
+	throw new InvalidOperationException("T5.4 strict-extremum package contract mismatch.");
+}
+
+SampledSeries plateauInput = new([0d, 4d, 4d, 0d], TimeAxis.CreateUniform(4, 0.5, "seconds"), "V");
+TurningPoint plateauMaximum = Require(new LocalExtremaDetector().Detect(plateauInput, context)).TurningPoints.Single();
+if (plateauMaximum.Kind != TurningPointKind.Maximum
+	|| plateauMaximum.RepresentativeIndex != 1
+	|| plateauMaximum.PlateauStartIndex != 1
+	|| plateauMaximum.PlateauEndIndex != 2
+	|| plateauMaximum.ConfirmationIndex != 3
+	|| plateauMaximum.AvailabilityIndex != 3)
+{
+	throw new InvalidOperationException("T5.4 plateau package contract mismatch.");
+}
+
+TurningPointResult noExtrema = Require(new LocalExtremaDetector().Detect(
+	new SampledSeries([0d, 1d, 2d], TimeAxis.CreateUniform(3, 0.5, "seconds"), "V"),
+	context));
+if (!noExtrema.TurningPoints.IsEmpty || noExtrema.Diagnostics.EventCount != 0)
+{
+	throw new InvalidOperationException("T5.4 empty-success package contract mismatch.");
+}
+Console.WriteLine($"T5.4 extrema: strict maximum at {strictMaximum.RepresentativeIndex}, available={strictMaximum.AvailabilityIndex}; plateau=[{plateauMaximum.PlateauStartIndex},{plateauMaximum.PlateauEndIndex}], representative={plateauMaximum.RepresentativeIndex}; monotone result empty-success");
 
 FirstDifferenceResult rawDifference = Require(new BackwardDifferenceAnalyzer().FirstDifference(input, context));
 FirstDividedDifferenceResult dividedDifference = Require(new BackwardDifferenceAnalyzer().FirstDividedDifference(input, context));

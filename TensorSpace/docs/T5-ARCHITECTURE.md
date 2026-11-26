@@ -1,6 +1,6 @@
 # T5 Descriptive Numerical Analysis — Architecture
 
-**Status:** T5.0 design through T5.3 trends are accepted and closed. T5.3 implementation SHA `76646c00fa4ff68ca2d16427d164cea6375b4712`, authorized from baseline `d92355ed07af69575a8c0b6812bd344d2e19df0b`, passed external independent implementation review and exact-SHA hosted Windows/Ubuntu run #52 with 517 tests per platform and all package/consumer checks. F16–F20 are resolved; nonblocking F21–F22 are deferred to T5.6. F3 helper hardening remains commit `3ef00e54762189adaadf6c2599c430eb4a35d7d0`. T5.4 is ready for separate authorization but is not authorized; T5.5–T5.6 remain gated. T0–T4 remain accepted.
+**Status:** T5.0–T5.3 are accepted and closed. T5.4 implementation is authorized from accepted baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`; development validation is in progress, and final memory-estimate approval, exact-SHA hosted CI and external independent implementation review remain pending. The 517-test baseline and T0–T5.3 contracts remain intact. T5.5–T5.6 remain gated; T0–T4 remain accepted. F4, F11, F12–F15, F21 and F22 remain assigned to their previous gates.
 
 ## Review basis and baseline
 
@@ -36,7 +36,7 @@ Keep all proposed production contracts in `TensorSpace.SignalProcessing`:
 - `TensorSpace.SignalProcessing.Analysis.TurningPoints`
 - `TensorSpace.SignalProcessing.Analysis.Spectral`
 
-These Analysis subnamespaces are accepted. T5.1 statistics, T5.2 differences, and T5.3 trends are implemented in the existing SignalProcessing assembly; T5.4–T5.6 remain gated. `TensorSpace.Core` stays focused on data, axes, context, results, and metadata. Although some statistics do not depend on sampling, placing them in SignalProcessing avoids expanding Core with its first numerical-analysis algorithms and a new cross-domain sequence abstraction. The observed reuse surface is sampled signals, residual series, and spectra; no independent non-SignalProcessing consumer demonstrates a shared API need. Reconsider Core placement only with concrete additional consumers and a stable common input contract.
+These Analysis subnamespaces are accepted. T5.1 statistics, T5.2 differences, and T5.3 trends are closed; T5.4 observed local extrema is authorized and implemented in the current worktree. T5.5–T5.6 remain gated. `TensorSpace.Core` stays focused on data, axes, context, results, and metadata. Although some statistics do not depend on sampling, placing them in SignalProcessing avoids expanding Core with its first numerical-analysis algorithms and a new cross-domain sequence abstraction. The observed reuse surface is sampled signals, residual series, and spectra; no independent non-SignalProcessing consumer demonstrates a shared API need. Reconsider Core placement only with concrete additional consumers and a stable common input contract.
 
 The Analysis parent namespace may hold only cross-cutting result/error metadata if needed; avoid a public umbrella API or generic algorithm/pipeline framework. No new package, dependency, finance type, registry, plugin contract, or public Core type is proposed.
 
@@ -74,4 +74,4 @@ Use concrete immutable options, result fields, and `ImmutableArray<T>` collectio
 
 Median, quantiles, median absolute deviation and other robust estimators; irregular-time derivative/trend/spectral analysis; forward/central/higher-order schemes; adaptive/thresholded/prominence peaks and minimum-separation policies; spectrum interpolation/frequency refinement; autocorrelation, spectral entropy and advanced residual diagnostics; generic temporal coordinate provenance; optimization based on unbenchmarked assumptions; forecasting and domain interpretation.
 
-See `T5-ANALYSIS-CONTRACTS.md`, `T5-NUMERICAL-SPEC.md`, `T5-IMPLEMENTATION-PLAN.md`, `T5-TEST-PLAN.md`, and ADR-T5-001 through ADR-T5-006. T5.0–T5.3 are accepted and closed. F21–F22 are nonblocking T5.6 carry-forward findings. T5.4 is ready for separate authorization, not authorized; do not begin it without that authorization.
+See `T5-ANALYSIS-CONTRACTS.md`, `T5-NUMERICAL-SPEC.md`, `T5-IMPLEMENTATION-PLAN.md`, `T5-TEST-PLAN.md`, and ADR-T5-001 through ADR-T5-006. T5.0–T5.3 are accepted and closed. T5.4 is authorized from baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`; independent resource-estimate approval, hosted validation and implementation review remain required for closure. F21–F22 remain nonblocking T5.6 carry-forward findings. No T5.5 work is authorized.

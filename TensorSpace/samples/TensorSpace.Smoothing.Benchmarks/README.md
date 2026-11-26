@@ -38,3 +38,9 @@ The T5.3 trend matrix has a separate `--trends-only` mode. It measures global tr
 ```powershell
 dotnet run --project TensorSpace\samples\TensorSpace.Smoothing.Benchmarks\TensorSpace.Smoothing.Benchmarks.csproj -c Release -- --trends-only
 ```
+
+T5.4 observed local extrema have a separate `--turning-points-only` mode. The deterministic matrix covers N=1,000, 10,000, 100,000, and 1,000,000 with monotone, constant, alternating (maximum event density), repeated-plateau, and mixed-exponent finite signals. Each case uses three warm-ups and seven timed calls and reports median elapsed time, observations/second, cumulative per-call managed allocation, preflight and realized logical work, and the source-estimated additional-memory budget. A candidate-enumeration reference checks complete event sequences outside the timed region. The benchmark's expected/reference allocations are harness-owned and excluded from per-call detector allocation measurements; reported managed allocation is cumulative allocation, not peak-live memory. It reports environment/runtime/configuration and CPU metadata and imposes no performance threshold. Run from the repository root with:
+
+```powershell
+dotnet run --project TensorSpace\samples\TensorSpace.Smoothing.Benchmarks\TensorSpace.Smoothing.Benchmarks.csproj -c Release -- --turning-points-only
+```

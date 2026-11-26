@@ -1,6 +1,6 @@
 # T5 Descriptive Analysis — Contracts and Gated Proposals
 
-**Status:** T5.0 design through T5.3 trends are accepted and closed. T5.3 implementation SHA `76646c00fa4ff68ca2d16427d164cea6375b4712` passed external independent implementation review and exact-SHA hosted Windows/Ubuntu run #52; its approved contracts and evidence are recorded below and in the numerical specification. F16–F20 are resolved; F21–F22 are deferred to T5.6 as nonblocking findings. F3 helper hardening is commit `3ef00e54762189adaadf6c2599c430eb4a35d7d0`. T5.4 is ready for separate authorization but is not authorized; T5.5–T5.6 remain separately gated.
+**Status:** T5.0–T5.3 are accepted and closed. T5.4 implementation is authorized from accepted baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`; development validation is in progress and external independent review/hosted validation remain pending. The 517-test baseline is preserved as the regression gate. T5.5–T5.6 remain gated. F4, F11, F12–F15, F21 and F22 retain their assigned T5.5/T5.6 dispositions.
 
 ## Decision status
 
@@ -8,7 +8,7 @@
 - **Review decisions incorporated:** the additive SignalProcessing boundary, named immutable results, selected metric sets, exact mean/central-moment arithmetic, exact backward stencils, direct rational divided differences, underflow behavior, coordinate contracts, and serial milestone order follow the independent refinement and T5.2 authorization.
 - **T5.1 contract:** the statistics API, mathematics, availability states, errors, units, zero rules, resource estimate, and cancellation checkpoints below are implemented without changing the approved contract.
 - **Alternatives considered:** `T5-ARCHITECTURE.md` and ADR-T5-001–006 record package/namespace, API, numerical, causality and availability alternatives; no new assembly or generic analysis framework is selected.
-- **Remaining gates:** None remain for T5.0–T5.3. T5.3's exact arithmetic, T2 regression reuse, resource estimates, tests, and implementation passed external independent review and exact-SHA hosted Windows/Ubuntu validation. F16–F20 are closed. F4 literal-bit fixtures remain due during T5.6; F11 remains mandatory for T5.5; F21–F22 are nonblocking T5.6 work. T5.4 is ready for separate authorization but remains unauthorized; T5.5–T5.6 remain gated.
+- **Remaining gates:** None remain for T5.0–T5.3. T5.4 is authorized from `933b5d7a3624b0792a2ccf4585161f5c725c2e74`; the accepted turning-point semantics below are implemented in the current worktree, while resource-estimate approval, exact-SHA hosted validation and independent implementation review remain required for closure. No T5.5 work is authorized.
 - **Deferred:** median/quantiles/median absolute deviation and other robust statistics, irregular-time calculus, forward/central/higher-order differences, adaptive/prominence extrema, entropy/autocorrelation, and residual R-squared without source identity are not in the initial contracts.
 
 ## Shared conventions
@@ -202,7 +202,7 @@ The trend analysis remains descriptive only: slopes are never direction classes,
 
 ## Turning points
 
-API proposal in `TensorSpace.SignalProcessing.Analysis.TurningPoints`:
+Accepted T5.4 API in `TensorSpace.SignalProcessing.Analysis.TurningPoints`:
 
 ```csharp
 public sealed class LocalExtremaDetector
@@ -212,7 +212,21 @@ public sealed class LocalExtremaDetector
 }
 ```
 
-Require uniform finite input and at least three observations. Return chronologically ordered immutable extrema with kind, representative input-local index, the original value bit pattern/unit at that index, full plateau start/end, confirmation index and availability index. A strict extremum at `i` uses neighbors `i-1,i,i+1`; location `i`, confirmation/earliest availability `i+1`. An exact-equality plateau `[a,b]` is an extremum only if the two existing outer neighbors make it strictly higher/lower; representative index is lower middle `a + floor((b-a)/2)`, and confirmation/availability is `b+1`. A plateau touching either record endpoint is not reported. Comparisons are exact IEEE numeric comparisons, no tolerance; `-0` and `+0` compare equal. No prediction of a future extremum.
+Require a non-null context and input, a uniform axis with a positive finite sample interval and explicit unit, finite observations regardless of input policies, and at least three observations. Programmer null errors follow existing Core conventions; timestamped axes, nonfinite values, and short records use the stable analysis failures. Resource preflight precedes finite-value scanning and detection.
+
+Partition the record into maximal runs of numerically equal finite observations. A run `[a,b]` is eligible only when `a>0` and `b<N-1`; it is a maximum exactly when `x[a-1] < x[a] && x[a] > x[b+1]`, and a minimum exactly when `x[a-1] > x[a] && x[a] < x[b+1]`. Use direct exact IEEE comparisons, not differences, products, tolerance, or bitwise equality. Thus `-0` and `+0` share a plateau while the original representative sample's binary64 value bits are retained.
+
+Return chronologically ordered immutable extrema with kind, representative input-local index, original value (unit is `Diagnostics.InputValueUnit`), full plateau bounds, confirmation and availability indices. For `[a,b]`, the representative is `a+(b-a)/2` using integer division, and confirmation/earliest availability is `b+1`. Strict extrema have `a=b=i`, so confirmation/availability is `i+1`. Endpoint-touching runs, including flat records, are excluded. The representative is a historical sample location, not the availability coordinate; a complete batch result does not imply incremental publication. Prefix comparisons include only events whose confirmation is no later than the prefix endpoint.
+
+When composing a result from a transformed series with explicit input-local offset `q`, the consumer adds `q` to the representative, both plateau bounds, confirmation and availability. For trailing SMA width `m`, `q=m-1`; its phase delay remains separate and is not subtracted from confirmation. This does not claim that a smoothed extremum is also an extremum of the raw input. Core receives no implicit origin tracking.
+
+The immutable public `TurningPoint` is a compact readonly value type; `TurningPointResult.TurningPoints` is an `ImmutableArray<TurningPoint>` built only after complete detection. Diagnostics report input/event/max/min/strict/plateau counts, units/policies, sample interval, coordinate and confirmation conventions, and versioned preflight/realized work and memory estimates. No public mutable buffer or setter is exposed.
+
+Version-1 work is `W_actual=2*N+2*K` for validated/detection visits and event construction/publication; this is a logical inventory, not CPU instruction count. With maximum `K_max=N-2`, preflight uses `W_preflight=2*N+2*(N-2)=4*N-4` and authorization is checked only against that conservative value. Diagnostics distinguish `PreflightEstimatedWorkUnits` from `RealizedEstimatedWorkUnits`/`EstimatedWorkUnits`.
+
+The version-1 memory proposal is `M_preflight=2*(N-2)*sizeof(TurningPoint)+4,096` bytes. `sizeof` is the supported runtime's `Unsafe.SizeOf<TurningPoint>()`, including its managed-array element alignment/padding. The 4,096-byte fixed allowance covers result/diagnostic objects, immutable wrappers, bounded phase labels/metadata, execution state and array/object headers. The dynamically grown builder never exceeds `N-2`; `Array.Resize` temporarily overlaps old/new buffers, and the final exact-sized array is transferred to immutable ownership without another publication copy. At either growth or publication peak, event-array overlap is bounded by the two maximum-sized buffers in the formula. Empty and sparse results allocate no worst-case buffer. Input storage is caller-owned and excluded. This remains an operation-owned engineering estimate, not a process memory cap or measured peak-live guarantee; the formula/source inventory is submitted for independent review and is not yet approved for milestone closure.
+
+Use one operation stopwatch and execution context. Deterministic checkpoints cover entry/preflight, finite validation, the outer maximal-run scan, bounded intervals within long plateaus, each event construction, immutable publication, and a final checkpoint after the complete successful `NumericResult` exists. Cancellation/time/budget failure publishes no partial extrema. No per-observation phase strings, nested operation or temporary per-sample collection is used.
 
 Initial scope has no prominence/magnitude threshold or minimum-separation filter. A future absolute magnitude threshold could be expressed in `ValueUnit` and require both adjacent side excursions (or plateau-to-outer-neighbor drops) to meet it; a relative threshold would need an explicit positive finite value-unit scale supplied by the caller, not an implicit whole-record range. Neither definition is included now. Classic prominence can require searching farther for bases and may be retrospective. A future minimum separation would be integer samples; to preserve causality it could suppress a later candidate against an already confirmed earlier event, never replace/re-rank the earlier event using future observations. All require a separate design. Strict/plateau extrema ordering and prefix consistency apply to the confirmed set only.
 
@@ -302,4 +316,4 @@ Each result reports algorithm descriptor/version, input/output counts, units, sa
 13. **F21 — Allocation pressure (T5.6, nonblocking):** profile temporary execution-phase strings in per-observation loops and cumulative allocation pressure from repeated T2 fits using reproducible profiling and matched Release benchmarks. Preserve exact arithmetic, T2 regression semantics, cancellation/time checkpoints, and atomic publication. No alternative rolling regression solver without separate design approval.
 14. **F22 — Concurrent numerical-result coverage (T5.6, nonblocking):** compare complete numerical outputs, metric states, coordinates, and relevant diagnostics from concurrent calls against sequential references under the same runtime. Do not assert unsupported cross-platform bitwise guarantees for T2 regression.
 
-T5.0–T5.3 are accepted and closed. T5.4 is ready for separate authorization but remains unauthorized. F21–F22 are deferred nonblocking T5.6 findings; F4, F11, and F12–F15 retain their existing future gates.
+T5.0–T5.3 are accepted and closed. T5.4 is authorized from baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`; its local implementation is subject to independent memory-estimate approval, exact-SHA hosted validation and external independent implementation review before closure. T5.5 remains gated. F21–F22 are deferred nonblocking T5.6 findings; F4, F11, and F12–F15 retain their existing future gates.

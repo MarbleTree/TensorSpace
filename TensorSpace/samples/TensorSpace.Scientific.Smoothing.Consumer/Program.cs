@@ -3,6 +3,7 @@ using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
 using TensorSpace.SignalProcessing.Analysis.Differential;
+using TensorSpace.SignalProcessing.Analysis.TurningPoints;
 using TensorSpace.Serialization.Json;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
@@ -62,6 +63,18 @@ foreach ((int windowSize, ISignalSmoother smoother) in configurations)
     int offset = smoothed.Diagnostics.OutputToInputIndexOffset;
     int outputCount = smoothed.SmoothedSeries.Count;
     double delay = smoothed.Diagnostics.TheoreticalGroupDelaySamples ?? 0;
+    NumericResult<TurningPointResult> extremaResult = new LocalExtremaDetector().Detect(smoothed.SmoothedSeries, context);
+    if (!extremaResult.IsSuccess)
+    {
+        Console.Error.WriteLine($"Turning-point analysis failed for window {windowSize}: {extremaResult.ErrorCode}: {extremaResult.ErrorMessage}");
+        return 1;
+    }
+
+    foreach (TurningPoint turningPoint in extremaResult.Value.TurningPoints.Take(3))
+    {
+        Console.WriteLine($"Observed smoothed-signal {turningPoint.Kind}: local representative={turningPoint.RepresentativeIndex}, plateau=[{turningPoint.PlateauStartIndex},{turningPoint.PlateauEndIndex}], confirmation/availability={turningPoint.AvailabilityIndex}; original coordinates add offset {offset}, including confirmation. This is not a prediction or a claim about raw-input extrema.");
+    }
+
     BackwardDifferenceAnalyzer differenceAnalyzer = new();
     NumericResult<FirstDifferenceResult> rawDifferenceResult = differenceAnalyzer.FirstDifference(smoothed.SmoothedSeries, context);
     if (!rawDifferenceResult.IsSuccess)
