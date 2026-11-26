@@ -941,6 +941,7 @@ public sealed class SpectrumAndResidualDescriberTests
         SpectrumDescriptionOptions spectrumOptions = new(
             SpectrumMetricSelection.All,
             [new FrequencyBand(0, spectrum.Bins[^1].Frequency), new FrequencyBand(0.25, 0.75)]);
+        SpectrumBin[] originalSpectrumBins = spectrum.Bins.ToArray();
         SpectrumDescriber spectrumDescriber = new();
         NumericResult<SpectrumDescription>[] spectrumResults = await Task.WhenAll(Enumerable.Range(0, 4)
             .Select(_ => Task.Run(() => spectrumDescriber.Describe(spectrum, "unit", spectrumOptions, Context))));
@@ -952,6 +953,7 @@ public sealed class SpectrumAndResidualDescriberTests
         }
 
         SampledSeries residuals = SeriesFactory.CreateUniformSeries([3, -4, 5, -6, 7]);
+        long[] originalResidualBits = residuals.Values.Select(BitConverter.DoubleToInt64Bits).ToArray();
         ResidualDescriptionOptions residualOptions = new(
             new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.All),
             includeEnergy: true);
@@ -964,6 +966,9 @@ public sealed class SpectrumAndResidualDescriberTests
             AssertResidualDescriptionsEqual(residualResults[0].Value, residualResults[index].Value);
             Assert.Equal(residualResults[0].Warnings, residualResults[index].Warnings);
         }
+
+        Assert.Equal(originalSpectrumBins, spectrum.Bins);
+        Assert.Equal(originalResidualBits, residuals.Values.Select(BitConverter.DoubleToInt64Bits));
     }
 
     [Fact]
@@ -1226,7 +1231,9 @@ public sealed class SpectrumAndResidualDescriberTests
         Assert.Equal(expected.FrequencyUnit, actual.FrequencyUnit);
         Assert.Equal(expected.PowerSpectralDensityUnit, actual.PowerSpectralDensityUnit);
         Assert.Equal(expected.MeanSquareUnit, actual.MeanSquareUnit);
+        Assert.Equal(expected.RelativePowerUnit, actual.RelativePowerUnit);
         Assert.Equal(expected.PeriodUnit, actual.PeriodUnit);
+        Assert.Equal(expected.AlgorithmDescriptor, actual.AlgorithmDescriptor);
         Assert.Equal(expected.DominantBinIndex, actual.DominantBinIndex);
         AssertMetricEqual(expected.TotalWindowEnergyNormalizedMeanSquare, actual.TotalWindowEnergyNormalizedMeanSquare);
         AssertMetricEqual(expected.DominantFrequency, actual.DominantFrequency);
@@ -1240,7 +1247,18 @@ public sealed class SpectrumAndResidualDescriberTests
             AssertMetricEqual(expected.Bands[index].RelativeBandPower, actual.Bands[index].RelativeBandPower);
         }
 
+        Assert.Equal(expected.Diagnostics.AlgorithmDescriptor, actual.Diagnostics.AlgorithmDescriptor);
+        Assert.Equal(expected.Diagnostics.SampleCount, actual.Diagnostics.SampleCount);
+        Assert.Equal(expected.Diagnostics.BinCount, actual.Diagnostics.BinCount);
+        Assert.Equal(expected.Diagnostics.BandCount, actual.Diagnostics.BandCount);
+        Assert.Equal(expected.Diagnostics.SampleInterval, actual.Diagnostics.SampleInterval);
+        Assert.Equal(expected.Diagnostics.SampleIntervalUnit, actual.Diagnostics.SampleIntervalUnit);
+        Assert.Equal(expected.Diagnostics.FrequencyResolution, actual.Diagnostics.FrequencyResolution);
+        Assert.Equal(expected.Diagnostics.Metrics, actual.Diagnostics.Metrics);
+        Assert.Equal(expected.Diagnostics.IsZeroSpectrum, actual.Diagnostics.IsZeroSpectrum);
+        Assert.Equal(expected.Diagnostics.WorkEstimateVersion, actual.Diagnostics.WorkEstimateVersion);
         Assert.Equal(expected.Diagnostics.EstimatedWorkUnits, actual.Diagnostics.EstimatedWorkUnits);
+        Assert.Equal(expected.Diagnostics.MemoryEstimateVersion, actual.Diagnostics.MemoryEstimateVersion);
         Assert.Equal(expected.Diagnostics.EstimatedAdditionalMemoryBytes, actual.Diagnostics.EstimatedAdditionalMemoryBytes);
     }
 
@@ -1248,6 +1266,14 @@ public sealed class SpectrumAndResidualDescriberTests
     {
         Assert.Equal(expected.Options.Statistics.Metrics, actual.Options.Statistics.Metrics);
         Assert.Equal(expected.Options.IncludeEnergy, actual.Options.IncludeEnergy);
+        Assert.Equal(expected.Statistics.ObservationCount, actual.Statistics.ObservationCount);
+        Assert.Equal(expected.Statistics.InputAxisKind, actual.Statistics.InputAxisKind);
+        Assert.Equal(expected.Statistics.ValueUnit, actual.Statistics.ValueUnit);
+        Assert.Equal(expected.Statistics.AlgorithmDescriptor, actual.Statistics.AlgorithmDescriptor);
+        Assert.Equal(expected.Statistics.WorkEstimateVersion, actual.Statistics.WorkEstimateVersion);
+        Assert.Equal(expected.Statistics.EstimatedWorkUnits, actual.Statistics.EstimatedWorkUnits);
+        Assert.Equal(expected.Statistics.MemoryEstimateVersion, actual.Statistics.MemoryEstimateVersion);
+        Assert.Equal(expected.Statistics.EstimatedAdditionalMemoryBytes, actual.Statistics.EstimatedAdditionalMemoryBytes);
         AssertMetricEqual(expected.Energy, actual.Energy);
         AssertMetricEqual(expected.Statistics.Minimum, actual.Statistics.Minimum);
         AssertMetricEqual(expected.Statistics.Maximum, actual.Statistics.Maximum);
@@ -1260,8 +1286,18 @@ public sealed class SpectrumAndResidualDescriberTests
         AssertMetricEqual(expected.Statistics.RootMeanSquare, actual.Statistics.RootMeanSquare);
         AssertMetricEqual(expected.Statistics.MeanAbsoluteDeviation, actual.Statistics.MeanAbsoluteDeviation);
         AssertMetricEqual(expected.Statistics.NetChange, actual.Statistics.NetChange);
+        Assert.Equal(expected.Diagnostics.AlgorithmDescriptor, actual.Diagnostics.AlgorithmDescriptor);
+        Assert.Equal(expected.Diagnostics.ObservationCount, actual.Diagnostics.ObservationCount);
+        Assert.Equal(expected.Diagnostics.InputAxisKind, actual.Diagnostics.InputAxisKind);
+        Assert.Equal(expected.Diagnostics.ValueUnit, actual.Diagnostics.ValueUnit);
+        Assert.Equal(expected.Diagnostics.EnergyUnit, actual.Diagnostics.EnergyUnit);
+        Assert.Equal(expected.Diagnostics.IncludesEnergy, actual.Diagnostics.IncludesEnergy);
         Assert.Equal(expected.Diagnostics.IsFromHarmonicFit, actual.Diagnostics.IsFromHarmonicFit);
+        Assert.Equal(expected.Diagnostics.FitDiagnostics, actual.Diagnostics.FitDiagnostics);
+        Assert.Equal(expected.Diagnostics.StatisticsWorkUnits, actual.Diagnostics.StatisticsWorkUnits);
+        Assert.Equal(expected.Diagnostics.WorkEstimateVersion, actual.Diagnostics.WorkEstimateVersion);
         Assert.Equal(expected.Diagnostics.EstimatedWorkUnits, actual.Diagnostics.EstimatedWorkUnits);
+        Assert.Equal(expected.Diagnostics.MemoryEstimateVersion, actual.Diagnostics.MemoryEstimateVersion);
         Assert.Equal(expected.Diagnostics.EstimatedAdditionalMemoryBytes, actual.Diagnostics.EstimatedAdditionalMemoryBytes);
     }
 }

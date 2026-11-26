@@ -319,19 +319,36 @@ Console.WriteLine($"T5.4 extrema: strict maximum at {strictMaximum.Representativ
 
 FirstDifferenceResult rawDifference = Require(new BackwardDifferenceAnalyzer().FirstDifference(input, context));
 FirstDividedDifferenceResult dividedDifference = Require(new BackwardDifferenceAnalyzer().FirstDividedDifference(input, context));
+SecondDifferenceResult secondDifference = Require(new BackwardDifferenceAnalyzer().SecondDifference(input, context));
+SecondDividedDifferenceResult secondDividedDifference = Require(new BackwardDifferenceAnalyzer().SecondDividedDifference(input, context));
 if (rawDifference.Series.Count != count - 1
 	|| dividedDifference.Series.Count != count - 1
+	|| secondDifference.Series.Count != count - 2
+	|| secondDividedDifference.Series.Count != count - 2
 	|| rawDifference.Diagnostics.OutputToInputIndexOffset != 1
 	|| rawDifference.Diagnostics.EvaluationCoordinateOffset != 0.5
 	|| rawDifference.Diagnostics.AvailabilityCoordinateOffset != 1
+	|| dividedDifference.Diagnostics.OutputToInputIndexOffset != 1
+	|| dividedDifference.Diagnostics.EvaluationCoordinateOffset != 0.5
+	|| dividedDifference.Diagnostics.AvailabilityCoordinateOffset != 1
+	|| secondDifference.Diagnostics.OutputToInputIndexOffset != 2
+	|| secondDifference.Diagnostics.EvaluationCoordinateOffset != 1
+	|| secondDifference.Diagnostics.AvailabilityCoordinateOffset != 2
+	|| secondDividedDifference.Diagnostics.OutputToInputIndexOffset != 2
+	|| secondDividedDifference.Diagnostics.EvaluationCoordinateOffset != 1
+	|| secondDividedDifference.Diagnostics.AvailabilityCoordinateOffset != 2
 	|| rawDifference.Diagnostics.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.differential.backward-first-difference"
 	|| dividedDifference.Diagnostics.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.differential.backward-first-divided-difference"
+	|| secondDifference.Diagnostics.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.differential.backward-second-difference"
+	|| secondDividedDifference.Diagnostics.AlgorithmDescriptor.Id != "tensorspace.signal.analysis.differential.backward-second-divided-difference"
 	|| rawDifference.Series.ValueUnit != "V"
-	|| dividedDifference.Series.ValueUnit != "V/seconds")
+	|| dividedDifference.Series.ValueUnit != "V/seconds"
+	|| secondDifference.Series.ValueUnit != "V"
+	|| secondDividedDifference.Series.ValueUnit != "V/(seconds)^2")
 {
 	throw new InvalidOperationException("T5.2 differential package contract mismatch.");
 }
-Console.WriteLine($"T5.2 differences: raw={rawDifference.Series.Count} {rawDifference.Series.ValueUnit}; divided={dividedDifference.Series.Count} {dividedDifference.Series.ValueUnit}; endpoint=j+{rawDifference.Diagnostics.OutputToInputIndexOffset}; evaluation=j+{rawDifference.Diagnostics.EvaluationCoordinateOffset:R}; available=j+{rawDifference.Diagnostics.AvailabilityCoordinateOffset:R}");
+Console.WriteLine($"T5.2 differences: first raw/divided={rawDifference.Series.Count}/{dividedDifference.Series.Count}; second raw/divided={secondDifference.Series.Count}/{secondDividedDifference.Series.Count}; units first raw={rawDifference.Series.ValueUnit}, first divided={dividedDifference.Series.ValueUnit}, second raw={secondDifference.Series.ValueUnit}, second divided={secondDividedDifference.Series.ValueUnit}; first endpoint=j+{rawDifference.Diagnostics.OutputToInputIndexOffset}, evaluation=j+{rawDifference.Diagnostics.EvaluationCoordinateOffset:R}, available=j+{rawDifference.Diagnostics.AvailabilityCoordinateOffset:R}; second endpoint=j+{secondDifference.Diagnostics.OutputToInputIndexOffset}, evaluation=j+{secondDifference.Diagnostics.EvaluationCoordinateOffset:R}, available=j+{secondDifference.Diagnostics.AvailabilityCoordinateOffset:R}");
 
 SmoothingResult identity = Require(new IdentitySmoother().Smooth(input, context));
 if (identity.SmoothedSeries.Count != count || identity.Diagnostics.OutputToInputIndexOffset != 0)

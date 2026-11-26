@@ -557,13 +557,17 @@ public sealed class LocalExtremaDetectorTests
         LocalExtremaDetector detector = new();
         SampledSeries input = CreateSeries([0d, 3d, 3d, 1d, 1d, 4d, 4d, 4d, 0d]);
         long[] inputBits = input.Values.Select(BitConverter.DoubleToInt64Bits).ToArray();
-        TurningPointResult expected = detector.Detect(input, new NumericContext()).Value;
+        NumericResult<TurningPointResult> expectedResult = detector.Detect(input, new NumericContext());
+        Assert.True(expectedResult.IsSuccess, expectedResult.IsSuccess ? string.Empty : expectedResult.ErrorCode);
+        Assert.Empty(expectedResult.Warnings);
+        TurningPointResult expected = expectedResult.Value;
         TurningPointResult[] concurrent = new TurningPointResult[12];
 
         Parallel.For(0, concurrent.Length, index =>
         {
             NumericResult<TurningPointResult> result = detector.Detect(input, new NumericContext());
             Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorCode);
+            Assert.Empty(result.Warnings);
             concurrent[index] = result.Value;
         });
 

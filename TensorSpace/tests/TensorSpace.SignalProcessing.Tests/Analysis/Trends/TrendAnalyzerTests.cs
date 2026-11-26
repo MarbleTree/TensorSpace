@@ -280,6 +280,7 @@ public sealed class TrendAnalyzerTests
     public void AnalyzeGlobalAndTrailing_IndependentConcurrentCallsAreDeterministic()
     {
         SampledSeries input = CreateSeries([0d, 1d, 4d, 2d, 8d, 3d, 9d, 5d, 12d, 7d]);
+        long[] inputBits = input.Values.Select(BitConverter.DoubleToInt64Bits).ToArray();
         TrendAnalyzer analyzer = new();
         TrailingTrendOptions options = new(4);
         NumericResult<LinearTrendResult> expectedGlobal = analyzer.AnalyzeGlobal(input, new NumericContext());
@@ -287,7 +288,9 @@ public sealed class TrendAnalyzerTests
         AssertSuccess(expectedGlobal);
         AssertSuccess(expectedTrailing);
         LinearTrendResult[] concurrentGlobal = new LinearTrendResult[4];
+        NumericWarning[][] concurrentGlobalWarnings = new NumericWarning[4][];
         RollingTrendResult[] concurrentTrailing = new RollingTrendResult[4];
+        NumericWarning[][] concurrentTrailingWarnings = new NumericWarning[4][];
 
         Parallel.For(0, 8, index =>
         {
@@ -296,6 +299,7 @@ public sealed class TrendAnalyzerTests
                 NumericResult<LinearTrendResult> result = analyzer.AnalyzeGlobal(input, new NumericContext());
                 AssertSuccess(result);
                 concurrentGlobal[index / 2] = result.Value;
+                concurrentGlobalWarnings[index / 2] = result.Warnings.ToArray();
             }
             else
             {
@@ -305,21 +309,42 @@ public sealed class TrendAnalyzerTests
                     new NumericContext());
                 AssertSuccess(result);
                 concurrentTrailing[index / 2] = result.Value;
+                concurrentTrailingWarnings[index / 2] = result.Warnings.ToArray();
             }
         });
 
-        Assert.All(concurrentGlobal, actual => AssertGlobalTrendEqual(expectedGlobal.Value, actual));
-        Assert.All(concurrentTrailing, actual => AssertRollingTrendEqual(expectedTrailing.Value, actual));
+        for (int index = 0; index < concurrentGlobal.Length; index++)
+        {
+            AssertGlobalTrendEqual(expectedGlobal.Value, concurrentGlobal[index]);
+            Assert.Equal(expectedGlobal.Warnings.Select(warning => (warning.Code, warning.Message)),
+                concurrentGlobalWarnings[index].Select(warning => (warning.Code, warning.Message)));
+        }
+
+        for (int index = 0; index < concurrentTrailing.Length; index++)
+        {
+            AssertRollingTrendEqual(expectedTrailing.Value, concurrentTrailing[index]);
+            Assert.Equal(expectedTrailing.Warnings.Select(warning => (warning.Code, warning.Message)),
+                concurrentTrailingWarnings[index].Select(warning => (warning.Code, warning.Message)));
+        }
+
+        Assert.Equal(inputBits, input.Values.Select(BitConverter.DoubleToInt64Bits));
     }
 
     private static void AssertGlobalTrendEqual(LinearTrendResult expected, LinearTrendResult actual)
     {
+        Assert.Equal(expected.AlgorithmDescriptor, actual.AlgorithmDescriptor);
+        Assert.Equal(expected.FitAlgorithmDescriptor, actual.FitAlgorithmDescriptor);
         Assert.Equal(expected.ObservationCount, actual.ObservationCount);
+        Assert.Equal(expected.OutputCount, actual.OutputCount);
+        Assert.Equal(expected.InputAxisKind, actual.InputAxisKind);
         Assert.Equal(expected.ValueUnit, actual.ValueUnit);
         Assert.Equal(expected.SampleIntervalUnit, actual.SampleIntervalUnit);
+        Assert.Equal(expected.SlopePerSampleUnit, actual.SlopePerSampleUnit);
+        Assert.Equal(expected.SlopePerIntervalUnit, actual.SlopePerIntervalUnit);
         Assert.Equal(expected.SampleInterval, actual.SampleInterval);
         Assert.Equal(expected.FitCenterSampleIndex, actual.FitCenterSampleIndex);
         Assert.Equal(expected.EarliestAvailabilityIndex, actual.EarliestAvailabilityIndex);
+        Assert.Equal(expected.RequiresWholeRecord, actual.RequiresWholeRecord);
         Assert.Equal(expected.EndpointNetChange, actual.EndpointNetChange);
         Assert.Equal(expected.EndpointSlopePerSample, actual.EndpointSlopePerSample, 12);
         Assert.Equal(expected.EndpointSlopePerInterval, actual.EndpointSlopePerInterval, 12);
@@ -329,12 +354,16 @@ public sealed class TrendAnalyzerTests
         Assert.Equal(expected.ResidualRootMeanSquare, actual.ResidualRootMeanSquare, 12);
         AssertMetricEqual(expected.CoefficientOfDetermination, actual.CoefficientOfDetermination);
         Assert.Equal(expected.FitDiagnostics, actual.FitDiagnostics);
+        Assert.Equal(expected.WorkEstimateVersion, actual.WorkEstimateVersion);
         Assert.Equal(expected.EstimatedWorkUnits, actual.EstimatedWorkUnits);
+        Assert.Equal(expected.MemoryEstimateVersion, actual.MemoryEstimateVersion);
         Assert.Equal(expected.EstimatedAdditionalMemoryBytes, actual.EstimatedAdditionalMemoryBytes);
     }
 
     private static void AssertRollingTrendEqual(RollingTrendResult expected, RollingTrendResult actual)
     {
+        Assert.Equal(expected.AlgorithmDescriptor, actual.AlgorithmDescriptor);
+        Assert.Equal(expected.FitAlgorithmDescriptor, actual.FitAlgorithmDescriptor);
         Assert.Equal(expected.InputObservationCount, actual.InputObservationCount);
         Assert.Equal(expected.WindowLength, actual.WindowLength);
         Assert.Equal(expected.OutputCount, actual.OutputCount);
@@ -345,8 +374,13 @@ public sealed class TrendAnalyzerTests
         Assert.Equal(expected.EvaluationCenterOffset, actual.EvaluationCenterOffset);
         Assert.Equal(expected.ValueUnit, actual.ValueUnit);
         Assert.Equal(expected.SampleIntervalUnit, actual.SampleIntervalUnit);
+        Assert.Equal(expected.SlopePerSampleUnit, actual.SlopePerSampleUnit);
+        Assert.Equal(expected.SlopePerIntervalUnit, actual.SlopePerIntervalUnit);
         Assert.Equal(expected.SampleInterval, actual.SampleInterval);
+        Assert.Equal(expected.IsCausalAtRightEndpoint, actual.IsCausalAtRightEndpoint);
+        Assert.Equal(expected.WorkEstimateVersion, actual.WorkEstimateVersion);
         Assert.Equal(expected.EstimatedWorkUnits, actual.EstimatedWorkUnits);
+        Assert.Equal(expected.MemoryEstimateVersion, actual.MemoryEstimateVersion);
         Assert.Equal(expected.EstimatedAdditionalMemoryBytes, actual.EstimatedAdditionalMemoryBytes);
         for (int i = 0; i < expected.Windows.Length; i++)
         {
