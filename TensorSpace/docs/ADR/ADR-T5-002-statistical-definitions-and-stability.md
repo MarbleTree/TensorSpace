@@ -1,6 +1,6 @@
 # ADR-T5-002: Define descriptive statistics and stability per metric
 
-- **Status:** T5.0 and T5.1 accepted by independent review; approved memory estimate v1; hosted Windows/Linux CI passed; no blocking findings; later milestones remain gated
+- **Status:** T5.0 and T5.1 accepted by independent review; approved memory estimate v1 and hosted Windows/Linux CI passed. T5.2 is also accepted and closed; this ADR's T5.1 statistical definitions are unchanged. No blocking findings remain; later milestones remain gated.
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace numerical review
 
@@ -31,7 +31,7 @@ Never use raw-moment floating subtraction, naive unscaled sums/squares, arbitrar
 
 ## Consequences and unresolved questions
 
-Metric definitions/units, exact method, minimum counts, per-metric selection/availability, underflow, and all-or-nothing overflow behavior are specified and accepted. Independent review approved T5.1 memory estimate v1 as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal. Cumulative-allocation measurements and their limitations are documented in `T5-NUMERICAL-SPEC.md`; the estimate is not a process-wide cap or proven universal upper bound. The T5.1 implementation passed local Release build/tests (442 total) and package/consumer validation; exact implementation SHA `722603ec1e3bc02292d2186f0315fe8a255eb3ee` passed hosted run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114). The independent implementation review found no blocking findings. T5.2 is separately authorized; its implementation and acceptance gates are documented in the differential-analysis ADR and T5.2 implementation record.
+Metric definitions/units, exact method, minimum counts, per-metric selection/availability, underflow, and all-or-nothing overflow behavior are specified and accepted. Independent review approved T5.1 memory estimate v1 as `1368+8*L(mask)`, replacing the unfinalized `512+8*L(mask)` proposal. Cumulative-allocation measurements and their limitations are documented in `T5-NUMERICAL-SPEC.md`; the estimate is not a process-wide cap or proven universal upper bound. The T5.1 implementation passed local Release build/tests (442 total) and package/consumer validation; exact implementation SHA `722603ec1e3bc02292d2186f0315fe8a255eb3ee` passed hosted run [#45](https://github.com/MarbleTree/TensorSpace/actions/runs/45704930114). The independent implementation review found no blocking findings. T5.2 is now accepted and closed; its differential-analysis decision and closure evidence are recorded in ADR-T5-003 and the T5.2 acceptance record. This does not revise the statistics contract.
 
 ## Implementation review status
 

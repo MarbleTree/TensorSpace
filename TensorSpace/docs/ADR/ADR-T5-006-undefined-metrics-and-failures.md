@@ -1,6 +1,6 @@
 # ADR-T5-006: Distinguish undefined metrics from numerical failure
 
-- **Status:** T5.0 and T5.1 accepted by independent review; shared AnalysisMetric and statistics availability behavior are implemented with approved memory estimate v1; hosted Windows/Linux CI passed; no blocking findings; later families remain gated
+- **Status:** T5.0 and T5.1 accepted by independent review; shared AnalysisMetric and statistics availability behavior are implemented with approved memory estimate v1 and hosted Windows/Linux CI passed. T5.2 is also accepted and closed without changing these shared failure conventions. No blocking findings remain; later families remain gated.
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture and numerical review
 

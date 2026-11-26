@@ -1,6 +1,6 @@
 # T5 Descriptive Analysis — Implementation Plan
 
-**Status:** T5.0–T5.1 are accepted and T5.2 is separately authorized from baseline `391441ca92a83e8cd069ddfd3d76c2fcc4b75c18`, with local Release build/test, package, and consumer validation passed. Independent numerical/implementation review identified a zero-spill `TryShiftLeft` boundary edge that was fixed and independently rechecked; no remaining issue was reported. Exact-SHA hosted Windows/Linux validation remains pending. T5.3 is not authorized.
+**Status:** T5.0–T5.2 are accepted and closed. T5.2 implementation SHA `8fe4880544f4173f80341fde1deee432a52a25e5` passed independent acceptance review and hosted Windows/Linux run #48; no blocking findings remain. T5.3 is not authorized.
 
 ## Decision status
 
@@ -8,7 +8,7 @@
 - **Review decisions incorporated:** metric availability/selections, exact statistics and difference arithmetic, slope-only trend results, turning-point value-bit preservation, and spectrum band bounds are fixed as described in the T5.0 numerical/contract documents.
 - **Accepted sequence:** T5.1 through T5.6 remain serial. T5.0 authorized T5.1 only; the user has separately authorized T5.2. T5.2 does not authorize T5.3.
 - **Alternatives considered:** replacing existing regression, making new assemblies/dependencies, starting all analyses in parallel, and optimizing rolling computations before evidence; prefer existing SignalProcessing APIs and a reviewable gated sequence.
-- **Remaining gates:** T5.1 is closed. F3 was resolved before extending the shared fixed-width converter; the helper contracts and eight focused tests are recorded in the numerical specification. T5.2 has passed local full regression/package validation and independent numerical/implementation review; the only reported edge was fixed and rechecked. Exact-SHA hosted Windows/Linux validation remains. F4's additional independently derived literal-bit fixtures are due in T5.6; F11 remains mandatory for T5.5. T5.3 and later remain unauthorized.
+- **Remaining gates:** No T5.0–T5.2 acceptance gates remain. F3 was resolved before extending the shared fixed-width converter; the helper contracts and eight focused tests are recorded in the numerical specification. F4's additional independently derived literal-bit fixtures are due in T5.6; F11 remains mandatory for T5.5. T5.3 and later remain unauthorized.
 - **Deferred:** package publication, release tags, robust statistics, additional derivative/turning algorithms, forecasting and all explicitly excluded scope remain deferred.
 
 ## Global boundaries
@@ -37,7 +37,7 @@
 
 **Acceptance:** ramp and quadratic analytical cases; exact finite-difference sinusoid gain/phase; mandatory `[2^1023, 2^-1074, -2^1023] -> -2^-1073` bit fixture; exact raw stencils and direct quotient conversion without raw-numerator representability; signed correctly-rounded underflow; units/locations/counts; mapping composition after SMA; causal prefix invariance; T4 unchanged; resource/cancellation and regression gates.
 
-**Implementation and local validation record:** four public operations now return separate immutable results with distinct descriptors. Raw stencil terms are accumulated exactly; divided methods use normalized exact binary64 interval significands and direct correctly rounded rational conversion. F3's helper contracts and targeted tests preceded the shared converter extension. Independent review found a zero-spill `TryShiftLeft` boundary issue; the fix and regression fixture were independently rechecked. The focused differential test class passed 22/22. A Release benchmark covered both deterministic signal classes, all four operations, N=1,000/10,000/100,000/1,000,000 and power/non-power-of-two intervals; environment, medians, throughput, cumulative allocation, estimated memory and limitations are in `T5-NUMERICAL-SPEC.md`. The memory estimate is `4,096+16*K` bytes plus divided unit-label storage; independent source review confirmed plausibility but not a peak-live guarantee. Full local Release regression and package/consumer validation passed; exact-SHA hosted Windows/Linux acceptance remains.
+**Implementation and validation record:** four public operations return separate immutable results with distinct descriptors. Raw stencil terms are accumulated exactly; divided methods use normalized exact binary64 interval significands and direct correctly rounded rational conversion. F3's helper contracts and targeted tests preceded the shared converter extension. Development-stage numerical review found a zero-spill `TryShiftLeft` boundary issue; the fix and regression fixture were rechecked. The focused differential test class passed 22/22. A Release benchmark covered both deterministic signal classes, all four operations, N=1,000/10,000/100,000/1,000,000 and power/non-power-of-two intervals; environment, medians, throughput, cumulative allocation, estimated memory and limitations are in `T5-NUMERICAL-SPEC.md`. The approved memory estimates are `4,096+16*K` bytes for raw results and `4,096+16*K+24+2*L` for divided results; they are source-inventoried engineering estimates, not peak-live guarantees. Full local Release regression/package/consumer validation and exact-SHA hosted Windows/Linux validation passed. Independent acceptance found no blocking numerical or architectural findings. See the acceptance and finding record in `T5-NUMERICAL-SPEC.md` and `migration-log.md`.
 
 ### T5.3 — Trend analysis
 **Depends on:** T5.1 summary metrics and the existing T2 centered regression contract; independent acceptance of rolling reuse and R-squared behavior.
@@ -70,11 +70,19 @@
 ## Review gates and stop conditions
 
 1. T5.0 independent architecture and numerical design approval authorizes T5.1 only.
-2. T5.1 has passed independent numerical and implementation review. T5.2 is authorized and must pass its own independent numerical/implementation review and hosted Windows/Linux validation before closure; T5.3 requires separate authorization. F3 was a precondition and is resolved.
+2. T5.1 and T5.2 have passed their independent review and hosted validation gates. T5.2 is accepted and closed; T5.3 requires separate authorization. F3 was a precondition and is resolved.
 3. Any changed T0–T4 behavior, T4 work/memory formula, package dependency, API/unit/coordinate convention, or unresolved numeric policy stops implementation for a revised design approval.
 4. Release gate requires independently derived numerical oracles; the production implementation cannot serve as its own oracle.
 5. F4 requires additional independently derived literal-bit rational and square-root rounding fixtures during T5.6, preserving BigInteger references. F11 remains a mandatory T5.5 acceptance condition: returned binary64 spectrum frequency coordinates may be rounded relative to the exact theoretical Nyquist boundary; consumers must be able to use the returned final-bin frequency as a band boundary without contradictory domain validation.
 6. No release tag, package publication, or Aetherion behavior change is included.
+
+## T5.2 accepted review findings and T5.6 carry-forward
+
+- **F12:** the second divided-difference squared interval significand is currently computed inside the output loop. The numerical specification describes this source behavior. Hoisting it is deferred to T5.6; do not assume compiler optimization.
+- **F13:** the final execution checkpoint currently precedes `ConvertResult` constructing the public typed result from the internal computation. The remaining construction is bounded. Evaluate moving the checkpoint after typed-result construction during T5.6 execution-contract hardening; no T5.2 production change is required.
+- **F14:** T5.6 will compare the existing correctly rounded mean converter with divisor one for raw differences, exact power-of-two interval conversion, more efficient general rational conversion, and hoisted interval-square calculation. Use matched reproducible benchmarks and independent expected-bit tests; preserve rounding/failure behavior and do not add approximate modes.
+- **F15:** the development-stage numerical/implementation and resource reviews are distinct from the external independent acceptance review. The latter inspected commits `3ef00e54762189adaadf6c2599c430eb4a35d7d0`, `8fe4880544f4173f80341fde1deee432a52a25e5`, and `a360ef7e1dad976308d49bed0d64de0f0fee8019`, including APIs, arithmetic/rounding/failures, immutable results, coordinates/causality, F3 helper contracts, resource estimate v1, and actual run #48 job evidence. It found no blocking numerical or architectural findings. Run #49 has a successful workflow conclusion; its individual job logs were not independently inspected. The resource estimate remains an engineering estimate, not a peak-live bound.
+- F4 additional literal-bit rational/square-root fixtures remain due in T5.6. F11 remains a mandatory T5.5 acceptance condition. No T5.3 implementation is authorized.
 
 ## Sequence rationale
 

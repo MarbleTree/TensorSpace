@@ -1,6 +1,6 @@
 # ADR-T5-001: Keep descriptive analysis in SignalProcessing
 
-- **Status:** T5.0 and T5.1 accepted. T5.2 implementation is separately authorized from baseline `391441ca92a83e8cd069ddfd3d76c2fcc4b75c18`; it remains within SignalProcessing with no new assembly/dependency. T5.3+ remain gated.
+- **Status:** T5.0, T5.1, and T5.2 accepted and closed. T5.2 remains within SignalProcessing with no new assembly, production dependency, or JSON schema change. T5.3+ remain gated.
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture review
 
