@@ -6,6 +6,7 @@ internal static class FixedBinary64Math
 {
     internal const int MomentLimbCount = 67;
     internal const int SumLimbCount = ExactBinary64Accumulator.LimbCount;
+    internal const int MaximumRationalUnitScaleDown = 3_016;
 
     private const ulong SignificandMask = (1UL << 52) - 1;
     private const ulong HiddenBit = 1UL << 52;
@@ -37,6 +38,9 @@ internal static class FixedBinary64Math
         if (total.Length != SumLimbCount
             || term.Length != SumLimbCount
             || exactSum.Length != SumLimbCount
+            || total.Overlaps(term)
+            || term.Overlaps(exactSum)
+            || total.Overlaps(exactSum)
             || count <= 0
             || !double.IsFinite(value)
             || exactSumSign is < -1 or > 1)
@@ -101,16 +105,24 @@ internal static class FixedBinary64Math
         ReadOnlySpan<ulong> right,
         Span<ulong> product)
     {
-        if (product.Length == 0 || left.Length == 0 || right.Length == 0)
+        if (product.Length == 0 || left.Length == 0 || right.Length == 0
+            || left.Overlaps(product) || right.Overlaps(product))
         {
             return false;
         }
 
+        int leftLength = GetEffectiveLength(left);
+        int rightLength = GetEffectiveLength(right);
         product.Clear();
-        for (int i = 0; i < left.Length; i++)
+        if (leftLength == 0 || rightLength == 0)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < leftLength; i++)
         {
             UInt128 carry = 0;
-            for (int j = 0; j < right.Length; j++)
+            for (int j = 0; j < rightLength; j++)
             {
                 int index = i + j;
                 if (index >= product.Length)
@@ -123,7 +135,7 @@ internal static class FixedBinary64Math
                 carry = current >> 64;
             }
 
-            int carryIndex = i + right.Length;
+            int carryIndex = i + rightLength;
             while (carry != 0)
             {
                 if (carryIndex >= product.Length)
@@ -146,14 +158,25 @@ internal static class FixedBinary64Math
         ulong multiplier,
         Span<ulong> product)
     {
-        if (value.Length == 0 || product.Length < value.Length)
+        if (value.Length == 0 || product.Length == 0 || value.Overlaps(product))
+        {
+            return false;
+        }
+
+        int valueLength = GetEffectiveLength(value);
+        if (multiplier != 0 && valueLength > product.Length)
         {
             return false;
         }
 
         product.Clear();
+        if (multiplier == 0 || valueLength == 0)
+        {
+            return true;
+        }
+
         UInt128 carry = 0;
-        for (int i = 0; i < value.Length; i++)
+        for (int i = 0; i < valueLength; i++)
         {
             UInt128 current = (UInt128)value[i] * multiplier + carry;
             product[i] = (ulong)current;
@@ -162,12 +185,12 @@ internal static class FixedBinary64Math
 
         if (carry != 0)
         {
-            if (value.Length >= product.Length)
+            if (valueLength >= product.Length)
             {
                 return false;
             }
 
-            product[value.Length] = (ulong)carry;
+            product[valueLength] = (ulong)carry;
         }
 
         return true;
@@ -179,6 +202,8 @@ internal static class FixedBinary64Math
         Span<ulong> difference)
     {
         if (minuend.Length != subtrahend.Length || difference.Length < minuend.Length
+            || HasPartialOverlap(minuend, difference)
+            || HasPartialOverlap(subtrahend, difference)
             || CompareMagnitude(minuend, subtrahend) < 0)
         {
             return false;
@@ -236,7 +261,12 @@ internal static class FixedBinary64Math
         out double result)
     {
         result = 0;
-        if (denominator == 0 || unitScaleDown < 0 || numerator.Length > MomentLimbCount || workspace.Length < MomentLimbCount)
+        if (denominator == 0
+            || unitScaleDown < 0
+            || unitScaleDown > MaximumRationalUnitScaleDown
+            || numerator.Length > MomentLimbCount
+            || workspace.Length < MomentLimbCount
+            || numerator.Overlaps(workspace))
         {
             return false;
         }
@@ -273,7 +303,10 @@ internal static class FixedBinary64Math
         out double result)
     {
         result = 0;
-        if (denominator == 0 || numerator.Length > MomentLimbCount || workspace.Length < MomentLimbCount)
+        if (denominator == 0
+            || numerator.Length > MomentLimbCount
+            || workspace.Length < MomentLimbCount
+            || numerator.Overlaps(workspace))
         {
             return false;
         }
@@ -758,6 +791,22 @@ internal static class FixedBinary64Math
         }
 
         return 0;
+    }
+
+    private static int GetEffectiveLength(ReadOnlySpan<ulong> value)
+    {
+        int length = value.Length;
+        while (length > 0 && value[length - 1] == 0)
+        {
+            length--;
+        }
+
+        return length;
+    }
+
+    private static bool HasPartialOverlap(ReadOnlySpan<ulong> source, Span<ulong> destination)
+    {
+        return source.Overlaps(destination, out int offset) && offset != 0;
     }
 
 }
