@@ -1,6 +1,6 @@
 # ADR-T5-004: Separate turning-point location from confirmation
 
-- **Status:** Accepted design and implementation for T5.4. Implementation SHA `239a184b1bccaa60ae2ff209bef4bdefa6b8b5bb`, authorized from baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`, passed external independent review and exact-SHA hosted run #55 on Windows and Ubuntu. T5.4 is closed; T5.5 remains unauthorized.
+- **Status:** Accepted design and implementation for T5.4. Implementation SHA `239a184b1bccaa60ae2ff209bef4bdefa6b8b5bb`, authorized from baseline `933b5d7a3624b0792a2ccf4585161f5c725c2e74`, passed external independent review and exact-SHA hosted run #55 on Windows and Ubuntu. T5.4 is closed. T5.5 was subsequently authorized from baseline `fb3c9ca24f638db48e70cf581aeaf6f29b31f245`; its implementation/design review is tracked separately.
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture and numerical review
 
@@ -29,7 +29,7 @@ Only confirmed points are prefix-compared. No prominence, magnitude threshold, m
 
 Confirmation delay is measurable; later observation may confirm an earlier location. Exact equality, lower-middle representative, original value bits and full plateau bounds are fixed. Event coordinates remain integer observation indices even when the geometric plateau center lies between samples; the representative is the lower-middle observed index, not an interpolated or predicted peak.
 
-T5.4 implementation uses a linear forward maximal-run scan and no sorting. Its approved version-1 work estimate preflights `W_preflight=4*N-4` from `K_max=N-2` and separately reports `W_realized=2*N+2*K`. The approved memory estimate is `M_preflight=4096+2*(N-2)*Unsafe.SizeOf<TurningPoint>()` bytes; `Unsafe.SizeOf<TurningPoint>()` measured 32 bytes on Windows x64 .NET 10.0.15. The reviewer approved the source-inventoried fixed allowance and bounded two-array overlap. This operation-owned engineering estimate is not a peak-live bound, cumulative allocation ceiling, process memory cap, or universal allocation guarantee. T5.4 is accepted and closed; T5.5 is ready for separate authorization, not authorized.
+T5.4 implementation uses a linear forward maximal-run scan and no sorting. Its approved version-1 work estimate preflights `W_preflight=4*N-4` from `K_max=N-2` and separately reports `W_realized=2*N+2*K`. The approved memory estimate is `M_preflight=4096+2*(N-2)*Unsafe.SizeOf<TurningPoint>()` bytes; `Unsafe.SizeOf<TurningPoint>()` measured 32 bytes on Windows x64 .NET 10.0.15. The reviewer approved the source-inventoried fixed allowance and bounded two-array overlap. This operation-owned engineering estimate is not a peak-live bound, cumulative allocation ceiling, process memory cap, or universal allocation guarantee. T5.4 is accepted and closed; T5.5 is separately authorized and in implementation, with independent review pending.
 
 ## Implementation acceptance
 

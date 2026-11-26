@@ -28,6 +28,39 @@ internal static class FixedBinary64Math
         return AddShiftedWords(sumSquares, words, shift * 2);
     }
 
+    internal static bool TryAddProduct(Span<ulong> sum, double left, double right)
+    {
+        if (sum.Length != MomentLimbCount
+            || !double.IsFinite(left)
+            || !double.IsFinite(right)
+            || left < 0
+            || right < 0)
+        {
+            return false;
+        }
+
+        GetComponents(left, out ulong leftSignificand, out int leftShift, out _);
+        GetComponents(right, out ulong rightSignificand, out int rightShift, out _);
+        UInt128 product = (UInt128)leftSignificand * rightSignificand;
+        Span<ulong> words = stackalloc ulong[2];
+        words[0] = (ulong)product;
+        words[1] = (ulong)(product >> 64);
+        return AddShiftedWords(sum, words, leftShift + rightShift);
+    }
+
+    internal static bool TrySetBinary64Units(Span<ulong> destination, double value)
+    {
+        if (destination.Length != SumLimbCount || !double.IsFinite(value) || value < 0)
+        {
+            return false;
+        }
+
+        GetComponents(value, out ulong significand, out int shift, out _);
+        Span<ulong> words = stackalloc ulong[1];
+        words[0] = significand;
+        return SetShiftedWords(destination, words, shift);
+    }
+
     internal static bool TryAddCenteredAbsoluteDeviation(
         Span<ulong> total,
         Span<ulong> term,
