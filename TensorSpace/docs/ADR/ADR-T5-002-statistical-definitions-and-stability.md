@@ -1,6 +1,6 @@
 # ADR-T5-002: Define descriptive statistics and stability per metric
 
-- **Status:** T5.0 and T5.1 accepted by independent review; approved memory estimate v1 and hosted Windows/Linux CI passed. T5.2 is also accepted and closed; this ADR's T5.1 statistical definitions are unchanged. No blocking findings remain; later milestones remain gated.
+- **Status:** T5.0–T5.6 independently accepted and closed; this ADR's T5.1 statistical definitions and approved memory estimate v1 are unchanged. T0–T5 development is complete. No blocking findings remain; future changes require demonstrated requirements and separate review.
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace numerical review
 

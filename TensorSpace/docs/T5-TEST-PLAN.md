@@ -1,8 +1,8 @@
 # T5 Descriptive Analysis — Scientific Test Plan
 
-**Current authorization/status:** T5.6 is authorized from baseline `6fe61ca5b1129cc3b4242dc061cf1d8dccaac622` and in progress; no independent T5.6 acceptance is claimed. Preserve the 574-test accepted baseline and add tests without inferring individual-test retention from aggregate counts. Historical “ready for authorization” statements below are superseded.
+**Current status:** T5.0–T5.6 are independently accepted and closed; T0–T5 development is complete. F4, F13, F22, F24, scientific-integration, F32–F35 evidence, F36, and F37 dispositions are documented in the final validation record. Preserve historical aggregate-count caveats; do not infer individual-test retention from counts. Historical gate descriptions below remain stage records.
 
-## T5.6 validation gates
+## Historical T5.6 validation gates
 
 - **a:** literal independently derived converter bits; retain BigInteger references; all four final-publication cancellation/deadline/success/atomic-failure paths; exact differential fixtures and randomized references.
 - **b:** standalone feature tests and public consumers; optional composition fixtures with explicit original/local/evaluation/confirmation/availability coordinates; complete concurrent-result comparisons excluding elapsed-time values; independent F24 prefix/future/plateau fixtures.
@@ -16,7 +16,7 @@
 - **Accepted existing contracts:** the 405-test T0–T4 regression baseline, 37 new T5.1 SignalProcessing tests, current Core/SignalProcessing/Serialization.Json package references, .NET 10, T1–T4 units/coordinate/failure semantics, and Windows/Linux CI requirements.
 - **Review decisions incorporated:** exact/rational statistics, selection-dependent availability and budgets, correctly rounded underflow, exact difference combinations, slope-only trends, signed-zero plateau values, and odd/even spectrum-band behavior are mandatory test contracts.
 - **Alternatives considered:** production-as-oracle, broad shared tolerances, sleep-based cancellation, cross-platform bitwise guarantees and unmeasured speed thresholds are rejected; use independent analytical/rational expectations and deterministic checkpoints.
-- **T5.5 closure gates:** none remained for T5.0–T5.5; their independent review and exact-SHA hosted gates passed. F3 and F16–F20 are resolved. T5.5 F11/F26–F29 and v1 work/memory estimates are accepted. At that point T5.6 awaited authorization and the listed findings were future gates; the current T5.6 gates are above and F25 remains resolved through documentation.
+- **T5.5 closure gates:** none remained for T5.0–T5.5; their independent review and exact-SHA hosted gates passed. F3 and F16–F20 are resolved. T5.5 F11/F26–F29 and v1 work/memory estimates are accepted. At that point T5.6 awaited authorization; its findings were subsequently resolved and accepted as summarized in the current status and validation report. F25 remains resolved through documentation.
 - **Deferred:** validation for quantiles, irregular timestamps, forward/central methods, prominence/adaptive peaks, entropy/autocorrelation and forecast evaluation is outside T5.1–T5.6 unless separately approved.
 
 ## Oracle principles and tolerances
@@ -128,7 +128,7 @@ Use an explicit original sequence, an appended sequence, and a sequence with onl
 - Compose identity/SMA-2/3/5 using immediate transformed observations, add the upstream `m-1` offset independently to all five event coordinates, and verify causal prefix consistency through smoothing/detection. Include ramp/constant/triangular, impulse, step and sampled sinusoid behavior without assuming smoothing improves detection.
 - Verify exact `4*N-4` preflight work, `2*N+2*K` realized work, zero-event preflight, work equality/adjacent rejection, `int.MaxValue` estimator arithmetic without large series allocation, runtime-size memory arithmetic, and representable whole-MiB budget boundaries.
 - Deterministically test pre-cancellation/expiration, cancellation during finite validation, a long plateau, after prior event construction, and final publication; elapsed-time expiration during scan/plateau/publication; and all-or-nothing immutable results plus concurrent output equality. No sleep-based tests.
-- `LocalExtremaDetectorTests` contains the accepted literal/reference/prefix/resource/execution/concurrency/smoothing coverage. External review accepted the suite and exact-SHA run #55 passed 534/534 tests per platform. F24 records additional nonblocking causality/coordinate fixtures for T5.6.
+- `LocalExtremaDetectorTests` contains the accepted literal/reference/prefix/resource/execution/concurrency/smoothing coverage. `PrefixResultsContainExactlyThePreviouslyConfirmedCompleteEvents` specifically asserts no event for `[0d, 3d, 3d, 4d]`, where the equal plateau is followed by a higher right neighbor. `ConfirmedEventsAreInvariantToLaterObservationsAndPlateausWaitForFirstUnequalNeighbor` separately covers future modification, an unconfirmed terminal plateau, and confirmation after extension. External review accepted the suite; these are existing F24 fixtures, not a newly added test.
 
 ## T5.5 spectral and residual tests
 
@@ -187,10 +187,10 @@ T5.2 and T5.3 are accepted and closed with no blocking numerical, architectural,
 - **F30 — Spectral benchmark timing variability (T5.6, nonblocking):** investigate the observed relative-only B8 (931.886 ms) versus All metrics B8 (298.991 ms) ordinary-scale difference at K=500,001 using matched Release settings, varied case order, sufficient warmup and reproducible repetitions. Record runtime/environment, medians, allocations and independent correctness. No cause is established; do not speculate or weaken exact arithmetic/cancellation semantics.
 - **F31 — Documentation and validation traceability (T5.6, nonblocking):** preserve the test-removal/fixture-reachability explanation above and accurate review attribution; avoid claiming all individual tests were retained from aggregate counts; treat old F11 staging and pending-approval text as historical. Extend the benchmark to approximately one million one-sided returned bins where practical, distinguish observation count N from returned-bin count K, and record any practical limit.
 
-F4, F12–F15, F21–F24, F30 and F31 were carried forward to T5.6; F25 remains resolved. T5.5 is accepted and closed, with F11/F26–F29 and final resource formulas approved. At that point T5.6 awaited separate authorization; it is authorized and in progress as stated at the top of this document.
+F4, F12–F15, F21–F24, F30 and F31 were historical T5.6 carry-forwards; they are resolved and independently accepted. F25 remains resolved. T5.0–T5.6 are accepted and closed, with F11/F26–F29 and final resource formulas preserved.
 
 ## Deferred test domains
 
 Robust quantile estimators, irregular timestamp calculus, central/future-looking stencils, adaptive/prominence turning points, entropy/autocorrelation, advanced residual independence/whiteness claims and forecast evaluation are outside T5.1–T5.6 unless separately designed and approved.
 
-F3 is resolved in commit `3ef00e54762189adaadf6c2599c430eb4a35d7d0`; its focused helper tests and documented supported layouts precede the T5.2 converter extension. F4: add independent literal-bit rational and square-root rounding fixtures during T5.6 while preserving BigInteger references. F11's exact final-returned-center exception is accepted, and actual public T1 fixtures cover rounded above/below coordinates and exact boundary inclusion. T5.5 is accepted and closed; no production changes are requested by this closure. T5.6 remains unstarted and requires separate authorization.
+F3 is resolved in commit `3ef00e54762189adaadf6c2599c430eb4a35d7d0`; its focused helper tests and documented supported layouts precede the T5.2 converter extension. F4 literal-bit rational and square-root fixtures are complete with BigInteger references retained. F11's exact final-returned-center exception is accepted, and actual public T1 fixtures cover rounded above/below coordinates and exact boundary inclusion. T5.0–T5.6 are independently accepted and closed; no production changes are requested by this closure.

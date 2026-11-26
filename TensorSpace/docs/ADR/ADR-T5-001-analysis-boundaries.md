@@ -1,6 +1,6 @@
 # ADR-T5-001: Keep descriptive analysis in SignalProcessing
 
-- **Status:** T5.0–T5.4 accepted and closed. The accepted architecture keeps T5 analysis in SignalProcessing without a new assembly, production dependency, or JSON schema change. T5.5+ remain gated; this ADR does not authorize later milestone work.
+- **Status:** T5.0–T5.6 independently accepted and closed. The accepted architecture keeps T5 analysis in SignalProcessing without a new assembly, production dependency, or JSON schema change. T0–T5 development is complete; future work requires demonstrated mathematical or application requirements and separate authorization.
 - **Date:** 2026-11-25
 - **Decision owner:** TensorSpace architecture review
 
@@ -27,4 +27,4 @@ No package dependency direction or package count changes; T0–T4 public contrac
 
 1. Verify the approved namespaces add no dependency or production assembly.
 2. Keep any future Core extraction dependent on concrete independent consumers and a stable common input contract.
-3. This ADR's acceptance originally authorized T5.1 only. The user has separately authorized T5.2; this does not authorize T5.3 or later.
+3. Historical authorization was stage-gated; all T5 stages are now complete and independently accepted. This ADR does not authorize a new milestone.
