@@ -117,6 +117,33 @@ public sealed class BackwardDifferenceAnalyzerTests
         Assert.Equal(0L, BitConverter.DoubleToInt64Bits(secondConstant.Series![0]));
     }
 
+    [Fact]
+    public void RawDifferencesMatchIndependentLiteralTiesAndBoundaryBits()
+    {
+        (double[] Values, long ExpectedBits)[] firstDifferenceFixtures =
+        [
+            ([0d, double.Epsilon], 0x0000_0000_0000_0001L),
+            ([Math.ScaleB(1d, -54), 1d], 0x3ff0_0000_0000_0000L),
+            ([1d, Math.ScaleB(1d, -54)], unchecked((long)0xbff0_0000_0000_0000UL)),
+            ([0d, double.MaxValue], 0x7fef_ffff_ffff_ffffL),
+            ([double.MaxValue, double.MaxValue], 0x0000_0000_0000_0000L)
+        ];
+
+        foreach ((double[] values, long expectedBits) in firstDifferenceFixtures)
+        {
+            OperationOutcome outcome = Run(CreateSeries(values), DifferenceOperation.First);
+            Assert.True(outcome.IsSuccess, outcome.ErrorCode ?? string.Empty);
+            Assert.Equal(expectedBits, BitConverter.DoubleToInt64Bits(outcome.Series![0]));
+        }
+
+        NumericResult<SecondDifferenceResult> secondDifference = new BackwardDifferenceAnalyzer()
+            .SecondDifference(
+                CreateSeries([0d, Math.ScaleB(1d, -55), 1d]),
+                new NumericContext());
+        Assert.True(secondDifference.IsSuccess, secondDifference.IsSuccess ? string.Empty : secondDifference.ErrorCode);
+        Assert.Equal(0x3ff0_0000_0000_0000L, BitConverter.DoubleToInt64Bits(secondDifference.Value.Series[0]));
+    }
+
     [Theory]
     [InlineData(-537, -1_074, 1d)]
     [InlineData(512, 1_023, 0.5d)]
@@ -135,6 +162,18 @@ public sealed class BackwardDifferenceAnalyzerTests
 
         Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorCode + ": " + result.ErrorMessage);
         Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(result.Value.Series[0]));
+    }
+
+    [Fact]
+    public void SecondDividedDifference_HoistedIntervalSquarePreservesLiteralRoundedBits()
+    {
+        SampledSeries input = CreateSeries([0d, 0d, 3d], interval: 1.5d);
+
+        NumericResult<SecondDividedDifferenceResult> result = new BackwardDifferenceAnalyzer()
+            .SecondDividedDifference(input, new NumericContext());
+
+        Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorCode + ": " + result.ErrorMessage);
+        Assert.Equal(0x3ff5_5555_5555_5555L, BitConverter.DoubleToInt64Bits(result.Value.Series[0]));
     }
 
     [Fact]
@@ -541,19 +580,107 @@ public sealed class BackwardDifferenceAnalyzerTests
     }
 
     [Fact]
+    public void FinalPublicationBoundaryIsAtomicForAllOperations()
+    {
+        SampledSeries input = CreateSeries([0d, 1d, 4d, 9d]);
+        foreach (DifferenceOperation operation in Enum.GetValues<DifferenceOperation>())
+        {
+            using CancellationTokenSource cancellation = new();
+            BackwardDifferenceAnalyzer cancelAtPublication = new(phase =>
+            {
+                if (phase == "final result publication")
+                {
+                    cancellation.Cancel();
+                }
+            });
+            OperationOutcome cancelled = Run(
+                input,
+                operation,
+                new NumericContext(cancellationToken: cancellation.Token),
+                cancelAtPublication);
+            Assert.False(cancelled.IsSuccess);
+            Assert.Equal(AnalysisErrorCodes.CancellationRequested, cancelled.ErrorCode);
+            Assert.Null(cancelled.Series);
+
+            BackwardDifferenceAnalyzer deadlineAtPublication = new(
+                checkpointObserver: null,
+                elapsedTimeProvider: phase => phase == "final result publication"
+                    ? TimeSpan.FromMilliseconds(10)
+                    : TimeSpan.Zero);
+            OperationOutcome expired = Run(
+                input,
+                operation,
+                new NumericContext(budget: new NumericBudget(1_000, 1, TimeSpan.FromMilliseconds(10))),
+                deadlineAtPublication);
+            Assert.False(expired.IsSuccess);
+            Assert.Equal(AnalysisErrorCodes.TimeBudgetExceeded, expired.ErrorCode);
+            Assert.Null(expired.Series);
+
+            BackwardDifferenceAnalyzer beforeDeadline = new(
+                checkpointObserver: null,
+                elapsedTimeProvider: _ => TimeSpan.Zero);
+            OperationOutcome successful = Run(
+                input,
+                operation,
+                new NumericContext(budget: new NumericBudget(1_000, 1, TimeSpan.FromMilliseconds(10))),
+                beforeDeadline);
+            Assert.True(successful.IsSuccess, successful.ErrorCode ?? string.Empty);
+            Assert.NotNull(successful.Series);
+        }
+    }
+
+    [Fact]
     public void ConcurrentCallsOnOneAnalyzerAreIndependentAndDeterministic()
     {
         BackwardDifferenceAnalyzer analyzer = new();
-        SampledSeries input = CreateSeries([1d, -2d, 3d, -4d, 5d, -6d]);
-        long[][] outputs = new long[8][];
-        Parallel.For(0, outputs.Length, i =>
+        double[] inputValues = [1d, -2d, 3d, -4d, 5d, -6d];
+        SampledSeries input = CreateSeries(inputValues);
+        long[] inputBits = input.Values.Select(BitConverter.DoubleToInt64Bits).ToArray();
+        foreach (DifferenceOperation operation in Enum.GetValues<DifferenceOperation>())
         {
-            NumericResult<FirstDividedDifferenceResult> result = analyzer.FirstDividedDifference(input, new NumericContext());
-            Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.ErrorCode);
-            outputs[i] = result.Value.Series.Values.Select(BitConverter.DoubleToInt64Bits).ToArray();
-        });
+            OperationOutcome expected = Run(input, operation, analyzer: analyzer);
+            OperationOutcome[] concurrent = new OperationOutcome[8];
+            Parallel.For(0, concurrent.Length, i => concurrent[i] = Run(input, operation, analyzer: analyzer));
 
-        Assert.All(outputs, output => Assert.Equal(outputs[0], output));
+            Assert.All(concurrent, outcome => AssertCompleteOutcomeEqual(expected, outcome));
+            Assert.Equal(inputBits, input.Values.Select(BitConverter.DoubleToInt64Bits));
+        }
+    }
+
+    private static void AssertCompleteOutcomeEqual(OperationOutcome expected, OperationOutcome actual)
+    {
+        Assert.True(expected.IsSuccess, expected.ErrorCode ?? string.Empty);
+        Assert.True(actual.IsSuccess, actual.ErrorCode ?? string.Empty);
+        Assert.NotNull(expected.Series);
+        Assert.NotNull(actual.Series);
+        Assert.Equal(expected.Series.Count, actual.Series.Count);
+        Assert.Equal(expected.Series.ValueUnit, actual.Series.ValueUnit);
+        Assert.Equal(expected.Series.Axis.Kind, actual.Series.Axis.Kind);
+        Assert.Equal(expected.Series.Axis.SampleInterval, actual.Series.Axis.SampleInterval);
+        Assert.Equal(expected.Series.Axis.SampleIntervalUnit, actual.Series.Axis.SampleIntervalUnit);
+        Assert.Equal(
+            expected.Series.Values.Select(BitConverter.DoubleToInt64Bits),
+            actual.Series.Values.Select(BitConverter.DoubleToInt64Bits));
+
+        DifferentialDiagnostics expectedDiagnostics = Assert.IsType<DifferentialDiagnostics>(expected.Diagnostics);
+        DifferentialDiagnostics actualDiagnostics = Assert.IsType<DifferentialDiagnostics>(actual.Diagnostics);
+        Assert.Equal(expectedDiagnostics.AlgorithmDescriptor.Id, actualDiagnostics.AlgorithmDescriptor.Id);
+        Assert.Equal(expectedDiagnostics.InputSampleCount, actualDiagnostics.InputSampleCount);
+        Assert.Equal(expectedDiagnostics.OutputSampleCount, actualDiagnostics.OutputSampleCount);
+        Assert.Equal(expectedDiagnostics.Order, actualDiagnostics.Order);
+        Assert.Equal(expectedDiagnostics.OutputToInputIndexOffset, actualDiagnostics.OutputToInputIndexOffset);
+        Assert.Equal(expectedDiagnostics.EvaluationCoordinateOffset, actualDiagnostics.EvaluationCoordinateOffset);
+        Assert.Equal(expectedDiagnostics.AvailabilityCoordinateOffset, actualDiagnostics.AvailabilityCoordinateOffset);
+        Assert.Equal(expectedDiagnostics.SampleInterval, actualDiagnostics.SampleInterval);
+        Assert.Equal(expectedDiagnostics.SampleIntervalUnit, actualDiagnostics.SampleIntervalUnit);
+        Assert.Equal(expectedDiagnostics.InputValueUnit, actualDiagnostics.InputValueUnit);
+        Assert.Equal(expectedDiagnostics.OutputValueUnit, actualDiagnostics.OutputValueUnit);
+        Assert.Equal(expectedDiagnostics.NonzeroUnderflowCount, actualDiagnostics.NonzeroUnderflowCount);
+        Assert.Equal(expectedDiagnostics.FirstNonzeroUnderflowOutputIndex, actualDiagnostics.FirstNonzeroUnderflowOutputIndex);
+        Assert.Equal(expectedDiagnostics.EstimatedWorkUnits, actualDiagnostics.EstimatedWorkUnits);
+        Assert.Equal(expectedDiagnostics.EstimatedAdditionalMemoryBytes, actualDiagnostics.EstimatedAdditionalMemoryBytes);
+        Assert.Equal(expected.Warnings.Select(warning => (warning.Code, warning.Message)),
+            actual.Warnings.Select(warning => (warning.Code, warning.Message)));
     }
 
     private static SampledSeries CreateSeries(
@@ -573,9 +700,10 @@ public sealed class BackwardDifferenceAnalyzerTests
     private static OperationOutcome Run(
         SampledSeries input,
         DifferenceOperation operation,
-        NumericContext? context = null)
+        NumericContext? context = null,
+        BackwardDifferenceAnalyzer? analyzer = null)
     {
-        BackwardDifferenceAnalyzer analyzer = new();
+        analyzer ??= new BackwardDifferenceAnalyzer();
         NumericContext execution = context ?? new NumericContext();
         return operation switch
         {

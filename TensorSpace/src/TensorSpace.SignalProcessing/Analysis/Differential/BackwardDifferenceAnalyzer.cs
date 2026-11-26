@@ -238,11 +238,10 @@ public sealed class BackwardDifferenceAnalyzer
             double outputValue;
             if (!divided)
             {
-                converted = FixedBinary64Math.TryRoundRationalToDouble(
+                converted = CorrectlyRoundedMeanConverter.TryConvert(
                     accumulator.Magnitude,
-                    (UInt128)1,
-                    unitScaleDown: 0,
-                    conversionWorkspace,
+                    accumulator.Sign,
+                    divisor: 1,
                     out outputValue);
             }
             else if (order == 1)
@@ -335,7 +334,7 @@ public sealed class BackwardDifferenceAnalyzer
             firstNonzeroUnderflowOutputIndex,
             estimatedWorkUnits,
             estimatedAdditionalMemoryBytes);
-        Computation computation = new(outputSeries, diagnostics);
+        Computation computation = new(outputSeries, diagnostics, context, stopwatch);
 
         NumericResult<bool>? constructionCompletion = CheckExecution(context, stopwatch, "output construction and validation completion");
         if (constructionCompletion is not null)
@@ -348,12 +347,6 @@ public sealed class BackwardDifferenceAnalyzer
             : [new NumericWarning(
                 AnalysisWarningCodes.NonzeroUnderflow,
                 $"{nonzeroUnderflowCount} nonzero output(s) rounded to signed zero; first affected output index is {firstNonzeroUnderflowOutputIndex}.")];
-        NumericResult<bool>? publicationCheck = CheckExecution(context, stopwatch, "final result publication");
-        if (publicationCheck is not null)
-        {
-            return Fail(publicationCheck);
-        }
-
         return NumericResult<Computation>.Success(computation, warnings);
     }
 
@@ -441,7 +434,7 @@ public sealed class BackwardDifferenceAnalyzer
         return left > long.MaxValue / right ? long.MaxValue : left * right;
     }
 
-    private static NumericResult<TResult> ConvertResult<TResult>(
+    private NumericResult<TResult> ConvertResult<TResult>(
         NumericResult<Computation> result,
         Func<Computation, TResult> createResult)
     {
@@ -450,7 +443,14 @@ public sealed class BackwardDifferenceAnalyzer
             return NumericResult<TResult>.Failure(result.ErrorCode, result.ErrorMessage, result.Warnings);
         }
 
-        return NumericResult<TResult>.Success(createResult(result.Value), result.Warnings);
+        NumericResult<TResult> success = NumericResult<TResult>.Success(createResult(result.Value), result.Warnings);
+        NumericResult<bool>? publicationCheck = CheckExecution(
+            result.Value.Context,
+            result.Value.Stopwatch,
+            "final result publication");
+        return publicationCheck is null
+            ? success
+            : NumericResult<TResult>.Failure(publicationCheck.ErrorCode, publicationCheck.ErrorMessage, publicationCheck.Warnings);
     }
 
     private static NumericResult<Computation> NumericalFailure(string message)
@@ -463,7 +463,11 @@ public sealed class BackwardDifferenceAnalyzer
         return NumericResult<Computation>.Failure(failure.ErrorCode, failure.ErrorMessage, failure.Warnings);
     }
 
-    private sealed record Computation(SampledSeries Series, DifferentialDiagnostics Diagnostics);
+    private sealed record Computation(
+        SampledSeries Series,
+        DifferentialDiagnostics Diagnostics,
+        NumericContext Context,
+        Stopwatch Stopwatch);
 
     private readonly record struct BinaryInterval(ulong Significand, int Shift);
 }

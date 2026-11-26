@@ -158,6 +158,39 @@ public class ExactBinary64AccumulatorTests
         Assert.Equal(expectedBits, BitConverter.DoubleToInt64Bits(actual));
     }
 
+    [Fact]
+    public void MeanConverter_MatchesIndependentLiteralBitsAcrossBinary64Boundaries()
+    {
+        (double[] Values, long ExpectedBits)[] fixtures =
+        [
+            ([-0d, +0d], 0x0000_0000_0000_0000L),
+            ([double.Epsilon, 0d], 0x0000_0000_0000_0000L),
+            ([0d, -double.Epsilon], long.MinValue),
+            ([double.Epsilon, double.Epsilon], 0x0000_0000_0000_0001L),
+            ([double.Epsilon, 2d * double.Epsilon], 0x0000_0000_0000_0002L),
+            ([2d * double.Epsilon, 3d * double.Epsilon], 0x0000_0000_0000_0002L),
+            ([3d * double.Epsilon, 4d * double.Epsilon], 0x0000_0000_0000_0004L),
+            ([Math.BitDecrement(2d), 2d], 0x4000_0000_0000_0000L),
+            ([double.MaxValue, double.MaxValue], 0x7fef_ffff_ffff_ffffL)
+        ];
+
+        foreach ((double[] values, long expectedBits) in fixtures)
+        {
+            ExactBinary64Accumulator accumulator = new();
+            foreach (double value in values)
+            {
+                Assert.True(accumulator.TryAdd(value));
+            }
+
+            Assert.True(CorrectlyRoundedMeanConverter.TryConvert(
+                accumulator.Magnitude,
+                accumulator.Sign,
+                values.Length,
+                out double actual));
+            Assert.Equal(expectedBits, BitConverter.DoubleToInt64Bits(actual));
+        }
+    }
+
     private static double CreateRandomFiniteDouble(Random random)
     {
         Span<byte> bytes = stackalloc byte[sizeof(long)];
