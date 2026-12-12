@@ -1,39 +1,41 @@
 # ADR-T6-001: General-purpose Fourier API as an independent capability
 
-- **Status:** T6.0 design only — **proposed, not accepted**. Independent architectural and numerical review of the T6.0 design set is required before T6.1 implementation is authorized. T0–T5 remain accepted and closed and are not reopened.
-- **Date:** 2026-11-28
+- **Status:** T6.0-R1 design refinement — **still proposed, not accepted.** Independent review of the refined design set is required before T6.1 implementation is authorized. T0–T5 remain accepted and closed and are not reopened.
+- **Date:** 2026-11-28 (T6.0); refined 2026-12-02 (T6.0-R1)
 - **Decision owner:** TensorSpace numerical review
-- **Baseline:** `499e2dff34637386bdea82663d0871fe08fe6392`
+- **Baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f` (refining the T6.0 baseline `499e2dff34637386bdea82663d0871fe08fe6392`)
 
 ## Context
 
 T1 exposes a domain-shaped spectral estimator: `SampledSeries` plus a `WindowDefinition` in, a one-sided `N/2 + 1` bin array out, unnormalized forward DFT only, with amplitude and power spectral density derived under window-energy normalization. That contract is accepted and closed. It is not a general Fourier engine: it cannot produce a full complex transform, cannot invert, cannot select a normalization, and forces a sampling axis and a window even for callers who only want arithmetic on a sequence.
 
-A general-purpose Fourier capability is needed by downstream consumers (Aetherion FD5 is a motivating use case, not a dependency). Before designing it, the actual backend was inspected rather than assumed. Verified facts from the `MathNet.Numerics` 5.0.0 sources shipped as the existing dependency:
+A general-purpose Fourier capability is needed by downstream consumers (Aetherion FD5 is a motivating use case, not a dependency). Before designing it, the actual backend was inspected rather than assumed. Verified facts from the `MathNet.Numerics` 5.0.0 sources shipped as the existing dependency, pinned at upstream tag `v5.0.0` (C# sources under `src/Numerics/IntegralTransforms/`; the earlier claim that these were Dart/transpiled sources was inaccurate and is removed — F11):
 
-1. `FourierTransformControl` holds a **process-global, lazily initialized** provider; `UseDefault()` reads the `MathNetNumericsFFTProvider` environment variable and otherwise calls `UseBest()`, which probes for a native MKL Fourier provider before falling back to `UseManaged()`. Provider identity is therefore not pinned by anything in the current code.
-2. `FourierOptions` is a `[Flags]` enum (`InverseExponent = 0x01`, `AsymmetricScaling = 0x02`, `NoScaling = 0x04`, `Default = 0`). There is **no** `DivideByN` or `DivideBySqrtN` member, and **no option combination yields a negative-exponent forward transform scaled by `1/N`**.
-3. `Fourier.Forward(a)` with no options argument applies `SymmetricScaling` (`1/√N`), not identity.
-4. The managed radix-2 butterfly uses twiddle exponent `-1` for `Forward` and `+1` for `Inverse`, matching the accepted T1 negative-exponent convention.
-5. Length dispatch: power-of-two → radix-2 (serial below 1024, `CommonParallel.For` at or above 1024); non-power-of-two → **Bluestein** convolution with internal length `m = CeilingToPowerOfTwo(2N − 1)`, three length-`m` transforms, temporaries of size `N + 2m`, and an internal rescale by `1/m`. `BluesteinSequenceLengthThreshold = 46341` guards `k²` overflow.
-6. The vendor path has **no cancellation, deadline, or progress hook anywhere**, and uses a process-global parallel context for the internally parallel cases.
-7. The vendor mutates its input array in place. `ForwardReal` requires an `n+2` even (or `n+1` odd) padded layout and throws `NotSupportedException` for `InverseExponent`.
+1. `FourierTransformControl` holds a **process-global, lazily initialized** provider; `UseDefault()` reads the `MathNetNumericsFFTProvider` environment variable and otherwise calls `UseBest()`, which probes for a native MKL Fourier provider before falling back to `UseManaged()`. `UseManaged()`, `UseNativeMKL()` and `TryUse()` are public mutators of that global. Provider identity is therefore not pinned by anything in the current code.
+2. **`ManagedFourierTransformProvider` is a public type and is publicly constructible** (`public sealed partial class … : IFourierTransformProvider`, with a public static `Instance` accessor initialized by `new ManagedFourierTransformProvider()`), and its `Forward(Complex[] samples, FourierTransformScaling scaling)` / `Backward(…)` methods are public. `FourierTransformScaling` is a public nameable enum `{ NoScaling, SymmetricScaling, ForwardScaling, BackwardScaling }`. `IsAvailable()` is `true`, `InitializeVerify()` and `FreeResources()` are empty. A compile probe against the installed 5.0.0 package reported **0 errors / 0 warnings** for `new ManagedFourierTransformProvider()`, `Forward(a, FourierTransformScaling.NoScaling)`, `Backward(a, FourierTransformScaling.BackwardScaling)` and a read of `FourierTransformControl.Provider`. **Isolated provider invocation is therefore available (F01 resolved); no blocker.**
+3. `FourierOptions` is a `[Flags]` enum (`InverseExponent = 0x01`, `AsymmetricScaling = 0x02`, `NoScaling = 0x04`, `Default = 0`, `Matlab = AsymmetricScaling`, `NumericalRecipes = InverseExponent | NoScaling`). There is **no** `DivideByN` or `DivideBySqrtN` member, and **no option combination yields a negative-exponent forward transform scaled by `1/N`**.
+4. `Fourier.Forward(a)` with no options argument applies `SymmetricScaling` (`1/√N`), not identity. T6 does not use these static entry points at all (F01).
+5. The managed radix-2 butterfly uses twiddle exponent `-1` for `Forward` and `+1` for `Inverse`, matching the accepted T1 negative-exponent convention.
+6. Length dispatch: power-of-two → radix-2 (serial below 1024, `CommonParallel.For` chunk 64 at or above 1024); non-power-of-two → **Bluestein** convolution with internal length `m = CeilingToPowerOfTwo(2N − 1)`, three length-`m` transforms, temporaries of size `N + 2m`, and an internal rescale by `1/m`. `BluesteinSequenceLengthThreshold = 46341` guards `k²` overflow.
+7. The vendor path has **no cancellation, deadline, or progress hook anywhere**, and uses a process-global parallel context (`MathNet.Numerics.Threading.CommonParallel`) for the internally parallel cases — the only residual process-global dependency once the Fourier provider global is no longer read.
+8. The vendor mutates its input array in place. `ForwardReal` requires an `n+2` even (or `n+1` odd) padded layout and throws `NotSupportedException` for `InverseExponent`.
 
 ## Decision
 
 Add an independent Fourier capability inside the existing `TensorSpace.SignalProcessing` assembly, in a new sibling namespace `TensorSpace.SignalProcessing.Fourier`, with:
 
-- **Full-length complex forward and inverse transforms** — output length always equals input length; no half-spectrum, no padding, no truncation.
-- **A new `FourierNormalization` enum** `{ Backward, Forward, Orthonormal, None }`, default `Backward`, validated with the accepted `Enum.IsDefined` pattern. `DftScalingConvention` in `…Spectral` is **not** widened.
-- **Explicit scaling applied by TensorSpace.** The backend is always called with `FourierOptions.NoScaling`; the normalization factor is applied in a separate, checkpointed pass and reported as `ScaleFactor` in the result.
-- **Real-input convenience** (`ForwardReal`) producing full complex output, implemented by expanding to `Complex[]` in TensorSpace rather than by using the vendor's real-input overloads.
-- **Real reconstruction as a separate operation** with explicit conjugate-symmetry validation and a reported maximum residual, not as an option on the general inverse.
-- **Pure frequency-bin utilities** — signed bin coordinate, DC and Nyquist identification, conjugate partner index — with no units and no allocation.
-- **A frequency-axis utility that requires explicit sampling interval and unit**, reusing the accepted `SpectralFrequencyResolution.Calculate` so T6 and T1 agree numerically.
-- **`Shift` and `InverseShift`** as production utilities with `AlgorithmCapability.Utility`, defined as `h = ⌈N/2⌉` and `g = ⌊N/2⌋` rotations.
-- **Backend path and internal transform length reported in the result**, with a `fourier.non_power_of_two_backend` warning whenever Bluestein is used.
-- **New `fourier.*` error and warning codes**, following the accepted dotted-prefix pattern.
-- **No new FFT implementation.** The existing vendor backend is reused.
+- **Full-length complex forward and inverse transforms** — output length always equals input length; no half-spectrum, no padding, no truncation. Inputs are `ReadOnlySpan<Complex>` / `ReadOnlySpan<double>` so an `ImmutableArray<Complex>` is consumed directly with no caller-side allocation; results are `ImmutableArray<Complex>`.
+- **A new `FourierNormalization` enum** `{ Backward, Forward, Orthonormal, None }`, validated with the accepted `Enum.IsDefined` pattern, **required at the call site** (no default). `DftScalingConvention` in `…Spectral` is **not** widened.
+- **Explicit scaling applied by TensorSpace, through a private provider instance.** The backend is always invoked as `provider.Forward/Backward(work, FourierTransformScaling.NoScaling)` on a **private `ManagedFourierTransformProvider` instance**; the normalization factor is applied in a separate, checkpointed pass and reported as `ScaleFactor` — the binary64 factor actually computed and applied (F05). `NumericContext` is required.
+- **No process-global Fourier provider mutation in any form (F01).** No call to `FourierTransformControl.UseManaged()`/`UseBest()`/`UseDefault()`/`UseNativeMKL()`, no read of `FourierTransformControl.Provider`, no call to `Fourier.Forward`/`Fourier.Backward`. Failure to obtain the private instance fails with `fourier.backend_unavailable`; there is no silent fallback.
+- **Real-input convenience** (`ForwardReal`) producing full complex output, implemented by expanding to complex storage in TensorSpace rather than by using the vendor's real-input overloads.
+- **Real reconstruction as a separate operation** with the explicit conjugate-symmetry contract of F06 (pairwise comparisons with a four-component scale, overflow-safe comparison, inclusive boundary, reported input symmetry residual and output imaginary residual, no repair, no silent discard).
+- **Pure frequency-bin utilities** — signed bin coordinate, DC and Nyquist identification, conjugate partner index — with no units and no allocation, using the **negative-Nyquist** convention `s(k) = k` for `k ≤ ⌊(N − 1)/2⌋`, else `k − N` (F04), so `CyclesPerSample ∈ [−0.5, 0.5)`.
+- **A frequency-axis utility that requires explicit sampling interval and unit**, reusing the accepted `SpectralFrequencyResolution.Calculate` (the single approved cross-namespace reuse, F14), with `FrequencyResolution = 1 / (N · ΔT)`, `Frequency[k] = s(k) · FrequencyResolution`, and **no `FourierNormalization` parameter or field** (F03).
+- **`Shift` and `InverseShift`** as production utilities with `AlgorithmCapability.Utility`, defined as `output[j] = input[(j + h) mod N]` with `h = ⌈N/2⌉` and `InverseShift` its exact inverse permutation (F04); shift changes positions, not the signed coordinate of a coefficient.
+- **Backend path, internal transform length, direction metadata and canonical `FourierBackendProvenance` reported in the result** (F12, F13), with **distinct descriptors** `fourier.forward` / `fourier.inverse` (and `fourier.shift` / `fourier.inverse-shift`). **No Bluestein warning** (approved R1 decision): dispatch is normal result metadata.
+- **New `fourier.*` error codes** including `fourier.unsupported_length` (F07) and `fourier.invalid_sampling_interval`, and **one** warning code `fourier.normalization_underflow` (F05), following the accepted dotted-prefix pattern.
+- **No new FFT implementation.** The existing vendor backend is reused through the isolated instance.
 
 Frequency-component selection, harmonic ranking, financial interpretation, windowing, padding, smoothing, detrending, and any pipeline or registry framework remain outside the engine.
 
@@ -49,6 +51,13 @@ Frequency-component selection, harmonic ranking, financial interpretation, windo
 - **Make round-trip validation a production operation:** reject. It would imply an analysis methodology the engine must not prescribe; it stays test-only.
 - **Expose chirp/window/padding construction:** reject for T6. Each is a separate capability with its own numerical contract, and none is required by the transform itself.
 - **Claim bounded cancellation latency:** reject on evidence. No hook exists inside the vendor transform; the limitation is stated instead.
+- **Pin the Fourier provider globally through `FourierTransformControl.UseManaged()`:** reject (F01). It mutates process-global vendor state, is order-dependent with other consumers, and would change T1's behaviour. The isolated private instance is reachable in the installed dependency and verified by probe.
+- **Warn on every Bluestein dispatch:** reject (approved R1 decision and F12). Dispatch is normal result metadata; a routine warning would make every non-power-of-two call look degraded.
+- **Use positive Nyquist (`+N/2`) for the full complex frequency coordinates:** reject (F04). It duplicates a bin, makes `CyclesPerSample` non-injective over the full transform, and breaks the half-open interval `[-0.5, 0.5)`. T1's positive one-sided Nyquist bin is preserved separately.
+- **Carry `FourierNormalization` in the frequency-axis operation or result:** reject (F03). The axis is a property of the bin index and sampling interval, not of the scaling applied to coefficients.
+- **Publish a MathNet-specific numerical error bound, or claim Bluestein error is always at least radix-2 error:** reject (F02, F11). Neither is established; the model is TensorSpace-derived with an unknown backend constant, and no ordering law exists.
+- **Reject transforms whose unscaled intermediates might overflow (magnitude preflight):** reject (F05, Q-14). It would refuse representable normalized results and add a non-contractual numerical gate.
+- **Introduce a shared cross-operation budget framework:** reject (F07). Existing contracts have no cumulative elapsed accounting across independent operations, and none is authorized.
 
 ## Consequences
 
@@ -56,23 +65,54 @@ Frequency-component selection, harmonic ranking, financial interpretation, windo
 
 **Accepted costs and limitations:**
 
-- Non-power-of-two lengths carry Bluestein temporaries (`N + 2m` complex) and extra rounding; the path and `m` are reported and warned.
+- Non-power-of-two lengths carry Bluestein temporaries (`N + 2m` complex) and extra rounding; the path and `m` are reported as metadata, not warned.
 - Cancellation latency remains bounded only by the whole transform. This is stated, not obscured.
-- The vendor's global parallel context and provider global are shared state; T6 pins the provider but the accepted T1 path is not retrofitted by this decision.
+- The vendor's global **parallel context** is shared state. The Fourier **provider** global is no longer shared: T6 never reads or writes it (I-17), and the accepted T1 path's dependence on it is recorded as a **pre-existing T1 limitation** that this decision does not change (F15).
 - Estimates remain operation-owned engineering estimates, not peak-live memory or cumulative-allocation ceilings; the vendor's per-thread structures are not inventoried.
-- No correctly rounded FFT, no proven error constant, no cross-platform bitwise equality.
+- No correctly rounded FFT, no proven error constant, no cross-platform bitwise equality, no ordering law between radix-2 and Bluestein error, no transcendental correct-rounding claim.
+- Unscaled backend intermediates can overflow even when the normalized result would be representable; such transforms fail with `fourier.non_finite_output`.
+- Lengths above `MaxSupportedTransformLength = 2^29 + 1` are rejected with `fourier.unsupported_length` because the Bluestein internal length would exceed a safe `int` array length.
 
-## Unresolved questions for independent review
+## Decision register (Q-1 … Q-14)
 
-Recorded in `T6-ARCHITECTURE.md` as Q-1…Q-14. The material ones:
+All fourteen are recorded and resolved in `T6-ARCHITECTURE.md` §8; the material resolutions after R1:
 
-- **Q-1:** may the vendor provider be pinned, and may the accepted T1 path be touched to share that pinning?
-- **Q-3:** is real reconstruction correctly a separate operation?
-- **Q-6:** is Bluestein-via-MathNet acceptable, or is a mixed-radix path required?
-- **Q-8:** are `Shift`/`InverseShift` production utilities or test-only helpers?
-- **Q-12:** is the Nyquist sign convention (`+N/2` unshifted, `−N/2` shifted) acceptable as stated?
-- **Q-13:** is scaling underflow to zero correctly accepted rather than rejected, given T1's precedent of rejecting windowing underflow?
+- **Q-1:** global pinning **rejected**; T6 uses a private isolated instance (F01), and T1's residual exposure is documented, not changed.
+- **Q-3, Q-4, Q-5, Q-8, Q-9:** adopted as proposed (separate reconstruction operation, new enum, no mandatory `SampledSeries`, production shift utilities, test-only round-trip validation).
+- **Q-6:** Bluestein accepted; the routine warning is dropped and replaced by result metadata.
+- **Q-7:** Bluestein formula accepted, with `MaxSupportedTransformLength` and `fourier.unsupported_length` above it.
+- **Q-10:** `NumericContext` is required, no default argument.
+- **Q-11:** sampling-independent descriptors use the literal `"none"`; existing descriptor id and schema-version conventions followed.
+- **Q-12:** Nyquist signed coordinate is **`−N/2`** for the full complex transform (F04); T1's `+0.5` one-sided bin is preserved through `|s(N/2)| / N = 0.5`.
+- **Q-13:** normalization underflow to zero is **accepted** with the warning `fourier.normalization_underflow` and a diagnostic element count (F05).
+- **Q-14:** the `Math.ILogB` magnitude preflight is **rejected outright** (F05); no magnitude-based preflight rejection is authorized.
 
 ## Refinement findings and validation status
 
-No findings are recorded yet; T6.0 produces no implementation, no hosted run, and no test. This ADR is **proposed** and becomes accepted only through independent architectural and numerical review of the full T6.0 design set.
+T6.0-R1 records findings **F01–F15** with full traceability in `T6.0-REVIEW-REFINEMENT.md`. Summary of how each is addressed in this design set:
+
+| Finding | Resolution in this design set |
+|---|---|
+| F01 backend isolation | Private `ManagedFourierTransformProvider` instance; global mutation rejected; availability verified by pinned source and a 0-error compile probe |
+| F02 numerical error model | `‖F‖₂ = √N` correction, normalization-dependent scaling, round-trip/Parseval/symmetry tolerances re-derived, Bluestein ordering claim removed, reference error made explicit |
+| F03 physical frequency coordinates | `FrequencyResolution = 1 / (N · ΔT)` reusing `SpectralFrequencyResolution.Calculate`; normalization removed from the axis; literal fixtures added |
+| F04 signed frequency convention | Negative Nyquist, `s(k)` definition, `CyclesPerSample ∈ [−0.5, 0.5)`, shift moves positions only, T1 mapping stated |
+| F05 normalization accuracy | `ScaleFactor` defined as the applied binary64 factor; exactness claims corrected; underflow warning added; no magnitude preflight |
+| F06 real reconstruction contract | Pairwise comparisons, four-component scale, overflow-safe comparison, inclusive boundary, reported residuals, no repair, no silent discard |
+| F07 execution and resources | Work/memory re-derived per operation from inventory, preflight ordering, checkpoints on every linear pass, checked arithmetic, length limits, `elapsed >= deadline`, no shared-budget framework |
+| F08 test methodology | Predeclared constants `C₁ = C₂ = 64`, `C₃ = 256`; observation seams by distinct failure codes and metadata; ownership test corrected |
+| F09 decision register | Q-1 … Q-14 completed with resolutions |
+| F10 determinism | Contradictory cross-platform bitwise-determinism claim removed; determinism scoped to same runtime/provider instance/input/options |
+| F11 source language | Dart/transpiled statement removed; pinned `v5.0.0` C# source references provided |
+| F12 provenance | Single canonical `FourierBackendProvenance` type used identically in architecture, contracts, diagnostics and plan |
+| F13 direction metadata | Distinct `fourier.forward` / `fourier.inverse` descriptors plus `FourierDirection` result metadata |
+| F14 boundary test | Restated as an allow-list naming only the approved `SpectralFrequencyResolution` reuse |
+| F15 historical records | T1 power-of-two-only test coverage and T1's Bluestein-unmodelled work/memory gap confirmed as **pre-existing T1 limitations**; hosted-run reconciliation recorded below |
+
+**Unresolved blockers (explicit):**
+
+1. **Hosted-run reconciliation for the T6.0 commits could not be completed in this session.** The repository is private; the GitHub Actions MCP tool fails with a header-mismatch error (`missing Mcp-Param-owner header`) and `web_fetch` of the repository's Actions pages returns 404. The local record is: T6.0 commit `2a77642…` corresponds to hosted workflow run **48831788997** (workflow #68, recorded in `migration-log.md`), and commit `689c9a1257f8d29a86c92a114a55e34e71fc938f` corresponds to run **#69**, which could not be independently retrieved. The R1 commit's hosted run must be read from the Actions tab by the reviewer.
+2. **No production Fourier code exists**, so every numerical statement in this design set is a definition, a derivation, or a verified backend statement — none is measured production behavior. Measured probe data is labelled informational.
+3. **T1 is not modified.** Its provider-global dependence and its Bluestein-unmodelled estimates remain pre-existing limitations, recorded for the reviewer.
+
+This ADR remains **proposed**. T6.1 implementation is authorized only after independent review of the refined design set.

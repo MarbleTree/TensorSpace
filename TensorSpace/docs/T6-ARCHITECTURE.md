@@ -1,8 +1,8 @@
 # T6 General-Purpose Fourier API — Architecture
 
-**Current status:** T6.0 design only. **No production Fourier API is implemented, and none is claimed.** T6.0 authorizes design documentation only; T6.1 implementation is separately authorized only after independent architectural and numerical review of this design set.
+**Current status:** T6.0-R1 design refinement. **No production Fourier API is implemented, and none is claimed.** T6.0 authorizes design documentation only; T6.1 implementation is separately authorized only after independent architectural and numerical review of this refined design set.
 
-**Accepted baseline for T6.0:** `499e2dff34637386bdea82663d0871fe08fe6392`. T0–T5 are independently accepted and closed and are not reopened by this design. The baseline carries 588 passing Release regression tests on Windows and Ubuntu, three production packages at version `1.0.0` / `net10.0`, an unchanged dependency graph, and validated scientific and isolated package-only external consumers.
+**Accepted baseline for T6.0-R1:** `689c9a1257f8d29a86c92a114a55e34e71fc938f`. T0–T5 are independently accepted and closed and are not reopened by this design. The baseline carries 588 passing Release regression tests on Windows and Ubuntu, three production packages at version `1.0.0` / `net10.0`, an unchanged dependency graph, and validated scientific and isolated package-only external consumers. The original T6.0 baseline was `499e2dff34637386bdea82663d0871fe08fe6392`.
 
 ---
 
@@ -48,7 +48,7 @@ All T6 production contracts live inside the existing `TensorSpace.SignalProcessi
 | Execution, tolerances, budget, cancellation | Core `NumericContext`, `NumericBudget` | Reused unchanged; tolerances drive symmetry/round-trip validation, budget drives preflight |
 | Algorithm identity/metadata | Core `AlgorithmDescriptor` | One stable descriptor per T6 operation |
 | Capability classification | Core `AlgorithmCapability` | `Transform` for transforms; `Utility` for frequency-bin utilities. No enum change needed |
-| FFT backend | `MathNet.Numerics.IntegralTransforms.Fourier` | Reused; see §4 backend findings. No new FFT implementation is proposed |
+| FFT backend | `MathNet.Numerics` managed Fourier transforms | Reused **through a private provider instance**, never through the process-global selection or the `Fourier.*` static entry points; see §4.2. No new FFT implementation is proposed |
 | Complex element type | `System.Numerics.Complex` | Used directly; already imported by `SpectralEstimator` |
 | Immutable collections | `ImmutableArray<T>` / builders / `MoveToImmutable` | Established publication pattern |
 | Uniform-axis + unit conventions | Core `SampledSeries`/`TimeAxis` (`TryGetUniformSampleInterval`) | Only the frequency-axis utility borrows the *concept* of an explicit interval + unit; it does not require `SampledSeries` |
@@ -67,19 +67,29 @@ Fourier.Forward(transform, FourierOptions.NoScaling);
 
 with `transform` a freshly allocated `Complex[sampleCount]` whose imaginary parts are zero. `NoScaling` means the vendor returns the **raw, unnormalized** transform. Combined with the vendor's forward sign convention (see 4.3), this is exactly the T1 documented convention `X[k] = Σ x[n] exp(-i 2π k n / N)`. T1's work estimate is `N * (⌈log₂ N⌉ + 3)` and its memory estimate is `16·N + 64·binCount + 512` bytes.
 
-### 4.2 Provider selection is process-global and unpinned
+### 4.2 Provider selection is process-global — and T6 must not touch it (F01)
 
-`MathNet.Numerics.Providers.FourierTransformControl` holds a **static, lazily initialized** provider under a static lock. `UseDefault()` reads the process environment variable `MathNetNumericsFFTProvider`; absent that variable it calls `UseBest()`, which attempts a native MKL provider probe and falls back to `UseManaged()`. `UseManaged()` and `UseNativeMKL()` are public setters of that same global.
+`MathNet.Numerics.Providers.FourierTransformControl` holds a **static, lazily initialized** provider under a static lock. `UseDefault()` reads the process environment variable `MathNetNumericsFFTProvider`; absent that variable it calls `UseBest()`, which attempts a native MKL provider probe and falls back to `UseManaged()`. `UseManaged()`, `UseNativeMKL()` and `TryUse()` are public mutators of that same global.
+
+**Rejected (F01):** the first draft's decision D-1 — "the package initialization path calls `FourierTransformControl.UseManaged()` exactly once". That mutates process-global state owned by the host application, changes the backend of any other library in the process (including the accepted T1 path), and makes T6's behavior order-dependent. It is not adopted in any form.
+
+**Adopted instead (D-1, revised):** T6 holds its **own** `ManagedFourierTransformProvider` instance and calls its instance methods directly. Verified against the installed dependency and the upstream source pinned at tag `v5.0.0`:
+
+- `ManagedFourierTransformProvider` is a **public** `sealed partial class` implementing `IFourierTransformProvider`, and the class exposes `public static ManagedFourierTransformProvider Instance { get; } = new ManagedFourierTransformProvider();` — so the type is publicly constructible: `new ManagedFourierTransformProvider()` compiles against the installed 5.0.0 package (compile probe, 0 errors / 0 warnings).
+- `Forward(Complex[] samples, FourierTransformScaling scaling)` and `Backward(Complex[] samples, FourierTransformScaling scaling)` are **public** instance methods; `FourierTransformScaling` is a public nameable enum with `NoScaling`, `SymmetricScaling`, `ForwardScaling`, `BackwardScaling`, so **explicit no-scaling semantics** are reachable without the `FourierOptions` flag layer.
+- `IsAvailable()` returns `true` unconditionally; `InitializeVerify()` and `FreeResources()` are empty, so the instance has **no initialization requirement and no lifetime resource** — it is a stateless dispatcher object.
 
 Consequences that must be documented, not hidden:
 
-1. **Backend identity is not pinned by the current code.** On a host where an MKL Fourier provider is present and enabled, T1 (and T6) would silently use it. This is a reproducibility risk for the accepted baseline, not only a T6 risk.
-2. **Design decision D-1:** T6.1 pins the provider deterministically. The operation records the provider identity it used in the result's backend metadata, and the package initialization path calls `FourierTransformControl.UseManaged()` exactly once, guarded and idempotent. Rationale: bitwise-stable, cross-platform, dependency-version-stable results are a stated acceptance criterion; an unpinned global cannot provide them.
-3. **Open question Q-1 (see §8):** pinning inside T6 does not pin T1. Either T1 is retrofitted to the same pinned initialization (a behavior-preserving change that must be justified against the accepted T1 contract) or the difference is documented as an accepted limitation. This is an unresolved decision for review.
+1. **Backend identity is not pinned by the current code, and cannot be pinned without touching global state.** On a host where an MKL Fourier provider is present and enabled, the accepted T1 path would silently use it. That is a reproducibility risk for the accepted baseline, not only a T6 risk, and it is recorded as a pre-existing T1 limitation (F15) — T1 is not modified.
+2. **Design decision D-1 (revised):** T6 is isolated from the global by construction. Each operation acquires a private instance (a fresh object, or a per-operation immutable field); it never reads `FourierTransformControl.Provider` and never calls any `FourierTransformControl` mutator. The realized backend is reported in result metadata through the single canonical `FourierBackendProvenance` type (F12). If the instance reports unavailable, the operation fails with `fourier.backend_unavailable` — there is **no silent fallback** to the global.
+3. **Residual global dependency (documented, not eliminated):** the managed radix-2 parallel path (`N ≥ 1024`) and the Bluestein path run through `MathNet.Numerics.Threading.CommonParallel`, which uses a process-global parallel context. That affects scheduling and timing, not values; the probe measured identical results for a private instance and the global managed provider for every tested length. It is stated as a limitation, not as a guarantee of isolation from thread-pool contention.
 
-### 4.3 Sign and scaling semantics
+### 4.3 Sign and scaling semantics (MathNet.Numerics 5.0.0, C# source pinned at tag `v5.0.0` — F11)
 
-`FourierOptions` is a `[Flags]` enum: `InverseExponent = 0x01`, `AsymmetricScaling = 0x02`, `NoScaling = 0x04`, `Default = 0`, `Matlab = AsymmetricScaling`, `NumericalRecipes = InverseExponent | NoScaling`. There is **no** `DivideByN` or `DivideBySqrtN` member.
+The Fourier sources in the shipped dependency are **C#**, under `src/Numerics/IntegralTransforms/` in the `mathnet/mathnet-numerics` tree at tag `v5.0.0` (there is no `src/main` layout at that tag). The first draft's statement that these sources were Dart/transpiled was inaccurate and is removed; exact pinned URLs are listed in `T6-IMPLEMENTATION-PLAN.md` §9.
+
+`FourierOptions` is a `[Flags]` enum: `InverseExponent = 0x01`, `AsymmetricScaling = 0x02`, `NoScaling = 0x04`, `Default = 0`, `Matlab = AsymmetricScaling`, `NumericalRecipes = InverseExponent | NoScaling`. There is **no** `DivideByN` or `DivideBySqrtN` member. The provider-level enum is `FourierTransformScaling { NoScaling, SymmetricScaling, ForwardScaling, BackwardScaling }`, and T6 uses that level directly (F01) rather than the `FourierOptions` layer.
 
 The managed provider's radix-2 butterfly uses twiddle exponent `exponentSign · k · π / levelSize` with `exponentSign = -1` for `Forward` and `+1` for `Inverse`. Therefore:
 
@@ -101,7 +111,7 @@ Scaling matrix actually reachable through the vendor flags (verified against the
 
 **Critical trap 2:** no option combination yields a **negative-exponent forward transform scaled by 1/N**. The requested "Forward" normalization (forward 1/N, inverse 1) is **not expressible** through vendor flags.
 
-**Design decision D-2:** T6 always requests `FourierOptions.NoScaling` from the backend and applies the normalization factor **explicitly in TensorSpace**, in a separate, checkpointed pass. Rationale: (a) it is the only way to express all four normalizations; (b) it gives one scaling code path for every mode; (c) the applied factor becomes observable in the result, so Parseval identities can be asserted independently; (d) it removes dependence on the vendor's scaling-flag semantics, which are asymmetric and easy to misuse.
+**Design decision D-2 (revised):** T6 always requests **`FourierTransformScaling.NoScaling`** from the private provider instance and applies the normalization factor **explicitly in TensorSpace**, in a separate, checkpointed pass. Rationale: (a) it is the only way to express all four normalizations; (b) it gives one scaling code path for every mode; (c) the applied factor becomes observable in the result, so Parseval identities can be asserted independently; (d) it removes dependence on the vendor's scaling-flag semantics, which are asymmetric and easy to misuse.
 
 ### 4.4 Length dispatch and arbitrary N
 
@@ -115,7 +125,7 @@ Consequences:
 1. **Arbitrary lengths are supported** — odd, prime, and non-power-of-two composite — but through Bluestein, not a mixed-radix Cooley–Tukey. `N = 1` is a power of two and takes the radix-2 path with zero butterfly stages, i.e. the identity transform.
 2. **Non-power-of-two transforms allocate `N + 2m` complex values** (16 bytes each) and perform **three** length-`m` transforms. The existing T1 memory estimate does not account for this; it under-reserves for non-power-of-two `N`. This is a documented compatibility risk, not a T6 change to T1.
 3. **Bluestein rescales by `1/m` internally** and multiplies by a chirp conjugate, adding rounding error beyond the radix-2 bound. Accuracy for non-power-of-two `N` must be described as backend behavior, never as exact.
-4. **Design decision D-3:** T6 reports the realized backend path (`Radix2` or `Bluestein`) and the internal transform length `m` in the result, and emits a warning when Bluestein is used. Callers can then request a padded length if they need radix-2-only behavior; T6 itself never pads.
+4. **Design decision D-3 (revised, F12/F13):** T6 reports the realized backend path (`Radix2` or `Bluestein`), the internal transform length `m`, and the canonical `FourierBackendProvenance` in the result, and carries direction metadata (`FourierDirection`) with distinct descriptors for forward and inverse. **No Bluestein warning is emitted** (approved R1 decision): dispatch is normal result metadata, and a per-result warning would be noise. T6 itself never pads.
 
 ### 4.5 The backend is not interruptible and is internally parallel
 
@@ -162,28 +172,33 @@ Explicitly **out of scope** for the Fourier engine: frequency-component selectio
 - Result types are `sealed class` with get-only properties, matching `SpectrumResult`; small value types are `readonly record struct`, matching `SpectrumBin`.
 - Options are concrete value types (`FourierNormalization` enum), never bit flags or free-form masks.
 
-## 7. Thread safety and determinism promise
+## 7. Thread safety and determinism promise (F10)
 
-- Operations are stateless and safe for concurrent invocation given immutable caller-owned inputs.
-- Determinism is promised for a **fixed runtime, pinned provider, input, and options**: identical ordering, identical failure classification, bitwise-identical output on the same platform and provider.
-- **No cross-platform bitwise equality is promised** where floating-point libraries participate; the accepted T1/T2 wording is preserved.
-- Global vendor state (provider global, parallel context) is documented in §4.2/§4.5 and is the reason the pinned-provider decision exists.
+- Operations are stateless and safe for concurrent invocation given caller-owned inputs; the engine snapshots its input before arithmetic.
+- Determinism is promised only for a **fixed runtime, the same pinned provider implementation, identical input, and identical options**: identical ordering, identical failure classification, and bitwise-identical output **on that platform and runtime**.
+- **No cross-platform, cross-runtime, cross-compiler, or cross-provider bitwise equality is promised anywhere in this design set.** The earlier claim that bitwise stability held "cross-platform" is removed; it contradicted this section and §10 of `T6-NUMERICAL-SPEC.md`.
+- Global vendor state is now only the parallel context (§4.5): the Fourier provider global is never read or written (I-17 in `T6-FOURIER-CONTRACTS.md`).
 
-## 8. Unresolved decisions for independent review
+## 8. Decision register Q-1 … Q-14 (F09: complete, with R1 resolutions)
 
-These are the decisions this design asks reviewers to confirm or amend before T6.1 implementation. Each is genuinely open; none is a formality.
+These are the decisions this design set records. The "R1 resolution" column is the decision as adopted by T6.0-R1 after independent review; the "Why it matters" column is unchanged from T6.0.
 
-| ID | Question | Proposed answer | Why it matters |
-|---|---|---|---|
-| **Q-1** | Should the vendor Fourier provider be pinned globally at package initialization, and may that pinning touch the accepted T1 path? | Pin for T6 via an idempotent initialization; leave T1 unchanged and document the residual risk | Unpinned provider selection makes accepted T1 results host-dependent where a native MKL Fourier provider exists |
-| **Q-2** | Is `System.Numerics.Complex` acceptable as the public element type, or should T6 expose a `double` real/imaginary pair record? | `System.Numerics.Complex` | It is already the accepted element type in the T1 FFT path; a pair record adds a second representation with no benefit |
-| **Q-3** | Should the real-reconstruction convenience be a separate operation or an option on inverse? | Separate operation with its own error code | The conjugate-symmetry precondition is a distinct mathematical contract; an option would hide a failure mode inside a general operation |
-| **Q-4** | Should `FourierNormalization` be a new enum, or should `DftScalingConvention` be widened? | New enum in `Fourier`; `DftScalingConvention` stays single-valued | Widening an accepted T1 enum changes an accepted contract and its JSON/metadata surface |
-| **Q-5** | Should T6 expose `SampledSeries` overloads at all? | No in T6.1; the frequency-axis utility takes explicit `sampleInterval` + `unit` only | A general transform is unit-free; forcing `SampledSeries` would make the math API unusable for pure sequences and duplicate T1 |
-| **Q-6** | Is Bluestein-via-MathNet acceptable, or is a mixed-radix implementation required for non-power-of-two `N`? | Accept Bluestein, report the path and `m`, warn on it | A new implementation is a new numerical surface with no evidence it is needed; Bluestein already gives correct arbitrary `N` |
-| **Q-7** | Should the memory estimate for non-power-of-two `N` be the Bluestein formula, or should T6 reject non-power-of-two `N`? | Bluestein formula, accept the length | Rejecting non-power-of-two lengths would make the API less general than the stated requirement |
-| **Q-8** | Should `Shift`/`InverseShift` be production operations or test-only helpers? | Production operations, `Utility` capability | They are exact, unit-free, and required by any consumer plotting a centered frequency axis; they introduce no interpretation |
-| **Q-9** | Should round-trip validation be a production operation or test-only? | Test-only | A production round-trip check would imply a methodology the engine must not prescribe |
+| ID | Question | Proposed answer (T6.0) | Why it matters | R1 resolution |
+|---|---|---|---|---|
+| **Q-1** | Should the vendor Fourier provider be pinned globally at package initialization, and may that pinning touch the accepted T1 path? | Pin for T6 via an idempotent initialization; leave T1 unchanged and document the residual risk | Unpinned provider selection makes accepted T1 results host-dependent where a native MKL Fourier provider exists | **Rejected global pinning.** T6 uses a private `ManagedFourierTransformProvider` instance (F01); T1 is untouched and its residual exposure is recorded as a pre-existing T1 limitation (F15) |
+| **Q-2** | Is `System.Numerics.Complex` acceptable as the public element type, or should T6 expose a `double` real/imaginary pair record? | `System.Numerics.Complex` | It is already the accepted element type in the T1 FFT path; a pair record adds a second representation with no benefit | **Adopted as proposed** (approved R1 decision) |
+| **Q-3** | Should the real-reconstruction convenience be a separate operation or an option on inverse? | Separate operation with its own error code | The conjugate-symmetry precondition is a distinct mathematical contract; an option would hide a failure mode inside a general operation | **Adopted as proposed**, with the F06 residual contract |
+| **Q-4** | Should `FourierNormalization` be a new enum, or should `DftScalingConvention` be widened? | New enum in `Fourier`; `DftScalingConvention` stays single-valued | Widening an accepted T1 enum changes an accepted contract and its JSON/metadata surface | **Adopted as proposed** (approved R1 decision) |
+| **Q-5** | Should T6 expose `SampledSeries` overloads at all? | No in T6.1; the frequency-axis utility takes explicit `sampleInterval` + `unit` only | A general transform is unit-free; forcing `SampledSeries` would make the math API unusable for pure sequences and duplicate T1 | **Adopted as proposed** (approved R1 decision: no mandatory `SampledSeries`) |
+| **Q-6** | Is Bluestein-via-MathNet acceptable, or is a mixed-radix implementation required for non-power-of-two `N`? | Accept Bluestein, report the path and `m`, warn on it | A new implementation is a new numerical surface with no evidence it is needed; Bluestein already gives correct arbitrary `N` | **Adopted, warning dropped**: path and `m` are result metadata, not a routine warning (approved R1 decision) |
+| **Q-7** | Should the memory estimate for non-power-of-two `N` be the Bluestein formula, or should T6 reject non-power-of-two `N`? | Bluestein formula, accept the length | Rejecting non-power-of-two lengths would make the API less general than the stated requirement | **Adopted**, with `MaxSupportedTransformLength = 2^29 + 1` and `fourier.unsupported_length` above it (F07) |
+| **Q-8** | Should `Shift`/`InverseShift` be production operations or test-only helpers? | Production operations, `Utility` capability | They are exact, unit-free, and required by any consumer plotting a centered frequency axis; they introduce no interpretation | **Adopted as proposed** (approved R1 decision) |
+| **Q-9** | Should round-trip validation be a production operation or test-only? | Test-only | A production round-trip check would imply a methodology the engine must not prescribe | **Adopted as proposed** (approved R1 decision) |
+| **Q-10** | Is `NumericContext` a required parameter or defaulted? | Required | Resource-controlled operations must state their budget at the call site; T1 requires it explicitly | **Required** (approved R1 decision); no default argument |
+| **Q-11** | May sampling-independent descriptors use the literal `"none"` for `requiredSamplingAssumption`? | Yes, as a literal | `AlgorithmDescriptor` requires a non-blank string | **Adopted** (approved R1 decision); existing descriptor id and schema-version conventions followed |
+| **Q-12** | Is the Nyquist signed coordinate `+N/2` or `−N/2` for the full complex transform? | `+N/2` matching T1's one-sided bin | T1's final one-sided bin is `+0.5` cycles/sample | **`−N/2`** (F04): `CyclesPerSample ∈ [−0.5, 0.5)`; T1 preserved through the mapping `\|s(N/2)\| / N = 0.5` |
+| **Q-13** | Should normalization underflow to zero be rejected (as T1 rejects window underflow) or accepted? | Accepted and documented | It is a property of the requested normalization, not of a data window | **Accepted with a warning** `fourier.normalization_underflow` and a diagnostic element count (F05) |
+| **Q-14** | Should an `Math.ILogB` magnitude preflight reject extreme inputs? | Proposed, not adopted | It duplicates the post-check's protection | **Rejected outright** (F05): it would reject valid requests whose normalized results are representable; no magnitude-based preflight is authorized |
 
 ## 9. Compatibility assessment
 
@@ -191,30 +206,32 @@ These are the decisions this design asks reviewers to confirm or amend before T6
 
 **Risks identified:**
 
-1. **Non-power-of-two lengths are currently untested and undocumented** in T1. T6 will be the first capability to define them; the Bluestein facts in §4.4 must be reflected in `T6-NUMERICAL-SPEC.md` and must not be back-ported into T1 claims.
-2. **Provider global mutation** (§4.2) is shared state that T1 already depends on.
+1. **Non-power-of-two lengths are currently untested in T1 (confirmed, F15).** The accepted T1 spectral tests exercise only power-of-two `sampleCount` values (`2, 16, 32, 64, 128, 256`, plus `sampleCount = 8` and `2`/`32` in the parameterized cases). T6 will be the first capability to define non-power-of-two behavior; the Bluestein facts in §4.4 must be reflected in `T6-NUMERICAL-SPEC.md` and must not be back-ported into T1 claims. Recorded as a **pre-existing T1 limitation**; T1 is not modified.
+2. **Provider global mutation** (§4.2) is shared state that T1 already depends on. T6 no longer mutates or reads it (I-17); the residual T1 exposure stays as recorded in item 1 of §4.2.
 3. **Vendor in-place mutation** (§4.6) is a trap for any future caller that reuses an input array.
-4. **Vendor default scaling** (§4.3 trap 1) is a trap for any future caller omitting options.
+4. **Vendor default scaling** (§4.3 trap 1) is a trap for any future caller omitting options; T6 avoids the static entry points entirely (F01).
 5. **`ForwardReal` padding quirk** (§4.7) is avoided by decision D-4.
-6. **Memory under-reservation for Bluestein in T1** (§4.4 item 2) is a pre-existing gap; T6 documents it and does not silently fix T1.
+6. **Memory under-reservation for Bluestein in T1 (confirmed, F15).** T1's estimate `16·N + 64·binCount + 512` and its work formula `N · (⌈log₂ N⌉ + 3)` do not model `m = CeilingToPowerOfTwo(2N − 1)` temporaries or the three length-`m` transforms. Pre-existing gap; T6 documents it and does not silently fix T1.
 
 ## 10. Staging plan (design only; authorization is separate)
 
 | Stage | Scope | Gate |
 |---|---|---|
 | **T6.0** | This design set, roadmap and migration-log records | Independent architectural and numerical review of the design |
+| **T6.0-R1** | Refinement of this design set against findings F01–F15 (this document set) | Independent review of the refinement before T6.1 is authorized |
 | **T6.1** | Complex forward and inverse transforms, `FourierNormalization`, result types, backend metadata, budgets, checkpoints | Independent review + hosted Windows/Ubuntu validation |
 | **T6.2** | Frequency-bin utilities, frequency-axis utility, `Shift`/`InverseShift` | Independent review + hosted validation |
 | **T6.3** | Real-input forward convenience and real reconstruction with symmetry validation | Independent review + hosted validation |
 | **T6.4** | Validation, hardening, benchmark record, closure | Independent acceptance |
 
-No stage implicitly authorizes the next. No package publication, release tag, or Aetherion change is authorized by T6.0.
+No stage implicitly authorizes the next. No package publication, release tag, or Aetherion change is authorized by T6.0 or T6.0-R1.
 
 ## 11. Documents in this design set
 
-- `T6-ARCHITECTURE.md` (this file) — boundaries, reuse, backend findings, staging, unresolved decisions.
+- `T6-ARCHITECTURE.md` (this file) — boundaries, reuse, backend findings, staging, decision register.
 - `T6-FOURIER-CONTRACTS.md` — proposed public signatures, types, enums, error and warning codes, invariants.
 - `T6-NUMERICAL-SPEC.md` — mathematical conventions, derivations, error model, tolerances, Parseval identities, symmetry, ordering, overflow/underflow, backend behavior.
-- `T6-IMPLEMENTATION-PLAN.md` — ordered implementation steps, resource formulas, checkpoint placement, file layout.
+- `T6-IMPLEMENTATION-PLAN.md` — ordered implementation steps, resource formulas, checkpoint placement, file layout, backend provenance.
 - `T6-TEST-PLAN.md` — independent reference strategy and fixture catalogue.
+- `T6.0-REVIEW-REFINEMENT.md` — F01–F15 traceability table, resolutions, evidence, remaining limitations.
 - `docs/ADR/ADR-T6-001-general-purpose-fourier-api.md` — decision record.
