@@ -1,8 +1,8 @@
-# T6 Fourier Test Plan (design only)
+# T6 Fourier Test Plan
 
-**Status:** T6.0-R2 design refinement. No test is written or claimed. This plan fixes the independent reference strategy and the fixture catalogue **before** any production Fourier result exists, so that tolerances cannot be tuned to production output.
+**Status:** T6.0-R2 design refinement; the T6.1 subset (complex forward/inverse transforms, normalization, round trips, Parseval, symmetry diagnostics, execution/resource contracts) is implemented in `TensorSpace/tests/TensorSpace.SignalProcessing.Tests/Fourier/`. The §3.5 frequency-bin, §3.6 shift and §3.7 real-reconstruction sections remain design-only (T6.2 and T6.3) and no test for them is written.
 
-**Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`). The 588 accepted Release tests (Core 34, SignalProcessing 530, Serialization.Json 24) must remain green and unchanged.
+**Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`); T6.1 implementation baseline `e193613999024015c088989c3e7e089c84dead68`. The 588 accepted Release tests (Core 34, SignalProcessing 530, Serialization.Json 24) must remain green and unchanged.
 
 ---
 
@@ -19,7 +19,7 @@ Rules:
 
 - **O(N²) direct sums only**, for `N ≤ 64`. Production is compared against this reference for those lengths; larger lengths are covered by structural identities (round trip, Parseval, symmetry, shift) rather than by a second implementation.
 - The reference is written inside the test project, in a test-only helper, and never in production code.
-- Twiddles in the reference are computed as `exp(±iθ)` with `θ` reduced modulo `2π` before the exponential, so the reference and production do not share the vendor's twiddle construction. **Angle reduction is mandatory**: unreduced `θ` up to `2πN` carries up to `2π · N · u` of argument error (`≈ 7e-13` at `N = 1024`), which would dominate the comparison.
+- Twiddles in the reference are computed from an **integer phase index reduced modulo `N` before the floating-point angle is formed** (F29): `phase = ((long)k * n) % N`, then `theta = 2π · (phase / N)` folded into `[-0.5, 0.5)` so `|theta| <= π`. Unreduced `theta` up to `2πN` carries up to `2π · N · u` of argument error (`≈ 7e-13` at `N = 1024`), which would dominate the comparison; the reduced form bounds argument error by `O(u)` per twiddle. The reference and production therefore do not share the vendor's twiddle construction.
 - The reference uses **compensated (Neumaier) summation**. Its own error is **not negligible**: measured `7.8e-15 ≈ 1.1 · u · N` for `N ≤ 64`, `M = 1`. The acceptance thresholds of §2 are sized to cover reference error plus production error; the reference error is a stated component of the threshold, never an after-the-fact adjustment.
 - **Analytical fixtures** (below) supply exact expected values for named inputs, so a whole class of tests does not depend on the reference at all.
 - Where a fixture has an exact expected value (a monomial, a permutation, an integer), the assertion is exact and no tolerance is used. **A mathematically exact analytical result does not by itself justify bitwise equality**: exactness is asserted only where the contract establishes exact floating-point behavior — permutations and index arithmetic, integer signed coordinates, `N = 1` identity, and scale factors that are exactly representable (power-of-two `N` for `1/N`; `N = 2^p` with even `p` for `1/√N`).
@@ -29,17 +29,17 @@ Rules:
 The constants are **predeclared numbers**, justified from the corrected theoretical model in `T6-NUMERICAL-SPEC.md` §5 (F16) and from an independent reference implementation. They are **not** derived from any production-versus-reference margin, because no production Fourier code exists:
 
 ```
-C₁ = 64      C₂ = 64      C₃ = 256
+C₁ = 64      C₂ = 128     C₃ = 256
 ```
 
-Justification (recorded verbatim in the test source): `L(N) ≤ 31` for every supported length (`N ≤ 2²⁹` radix-2, `m ≤ 2³⁰` Bluestein, `T6-IMPLEMENTATION-PLAN.md` §4.3); the constants are powers of two so they are exact binary64 values and cannot round inside the tolerance computation; `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes, sums `N` terms, and compares two independently computed transforms; the independent compensated reference's own error (`7.8e-15 ≈ 1.1 · u · N` at `N ≤ 64`, `M = 1`) is a **stated component** of the threshold against `E_abs = 64 · u · 7 · 64 ≈ 2.9e-12` at `N = 64`; and, as corroboration only, measured ratios against the corrected model `u · L(N) · N · M` are at most `0.13` (radix-2) and `17.2` (Bluestein), so `C₁ = 64` keeps a margin of at least `3.7×` at the worst measured length.
+Justification (recorded verbatim in the test source): `L(N) ≤ 31` for every supported length (`N ≤ 2²⁹` radix-2, `m ≤ 2³⁰` Bluestein, `T6-IMPLEMENTATION-PLAN.md` §4.3); the constants are powers of two so they are exact binary64 values and cannot round inside the tolerance computation; `C₂ = 2 · C₁` because a round trip composes two transforms and **no assumption is made that either single-transform constant falls below `C₁ / 2`** (F26); `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes, sums `N` terms, and compares two independently computed transforms; the independent compensated reference's own error (`7.8e-15 ≈ 1.1 · u · N` at `N ≤ 64`, `M = 1`) is a **stated component** of the threshold against `E_abs = 64 · u · 7 · 64 ≈ 3.2e-12` at `N = 64` (F29: the earlier `2.9e-12` example used `u = 2⁻⁵³` rounded to `6.5e-17` per factor and is corrected here); and, as corroboration only, measured ratios against the corrected model `u · L(N) · N · M` are at most `0.13` (radix-2) and `17.2` (Bluestein), so `C₁ = 64` keeps a margin of at least `3.7×` at the worst measured length.
 
 With `u = 2⁻⁵³`, `M = max|x[n]|`, `‖x‖₂` the input 2-norm, `m = CeilingToPowerOfTwo(2N − 1)`, and the path-applicable stage-count model `L(N) = ⌈log₂(N + 1)⌉` (radix-2) or `⌈log₂(m + 1)⌉ + 1` (Bluestein):
 
 | Comparison | Tolerance |
 |---|---|
 | Per-element transform vs reference | `C₁ · u · L(N) · |α| · N · M` |
-| Round trip (per element) | `C₂ · u · L(N) · |α_f · α_i| · N · M` |
+| Round trip (per element) | `C₂ · u · L(N) · |β| · √N · M`, with `β = α_f · α_i · N` formed from the **reported binary64 `ScaleFactor` values** of the two operations (F26) |
 | Parseval sums (relative) | `C₃ · u · L(N)` |
 | Conjugate-symmetry residual | `2 · C₁ · u · L(N) · |α| · N · M` (two independent computations) |
 | 2-norm comparison, only where used | derived as `√N · E_abs` — **no separate constant is claimed** (F16) |
@@ -96,7 +96,7 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 - Forward output equals `α_f` times the unscaled reference, within tolerance.
 - Inverse output equals `α_i` times the unscaled inverse reference, within tolerance.
 - Parseval identity for that mode, relative tolerance `C₃ · u · log₂(N+1)`.
-- `Inverse(Forward(x, mode), mode)` round trip for the three round-trip-safe modes; `Inverse(Forward(x, None), None) == N·x` pinned separately (exact only for power-of-two `N`, tolerance otherwise).
+- `Inverse(Forward(x, mode), mode)` round trip for the three round-trip-safe modes; `Inverse(Forward(x, None), None) == N·x` pinned separately. **Every general round-trip comparison uses the tolerance policy above, including power-of-two lengths (F27)**: the previously proposed requirement that a power-of-two round trip be exact is removed, because the two transforms still contribute error even where `α = 1/N` is exactly representable. Only the `N = 1` identity is asserted exact.
 - Cross-check: `Forward(x, Backward)` and `Forward(x, None)` are bitwise identical (same code path, same `α = 1`). The comparison against the transform inside `SpectralEstimator` is a **tolerance** comparison, not bitwise: T1 dispatches through the process-global provider while T6 dispatches through a private instance. The measured agreement of the two paths is recorded as evidence, not as an assertion (F01, F10).
 
 ### 3.4 Round trips and identities
@@ -146,7 +146,7 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 ### 3.8 Invalid and extreme inputs
 
 - Empty input → `fourier.empty_input`, for all four normalizations and both directions.
-- `NaN`, `+Inf`, `-Inf` in any position → `fourier.non_finite_input`. **Backend invocation observation (F08, F21):** failure codes and backend metadata do **not** prove whether the backend was called. The seam is the internal deterministic backend adapter of `T6-IMPLEMENTATION-PLAN.md` §9.1 (no public test-only API, no mutable global production counter), which supports an actual invocation count. Asserted: count `0` after empty-input rejection, after `fourier.non_finite_input`, after `fourier.unsupported_length`, and after either preflight failure; count `1` for a successful transform; count `1` with publication suppressed for final-publication cancellation and deadline expiry; simulated cancellation and simulated deadline expiry **during** backend execution are honored at the next checkpoint. "Absence of a warning is not evidence that the backend was never called" — the count, not the warning list, is the observation. Real-backend integration tests remain in addition to these controlled execution tests.
+- `NaN`, `+Inf`, `-Inf` in any position → `fourier.non_finite_input`. **Backend invocation observation (F08, F21):** failure codes and backend metadata do **not** prove whether the backend was called. The seam is the internal deterministic backend adapter of `T6-IMPLEMENTATION-PLAN.md` §9.1 (no public test-only API, no mutable global production counter), which supports an actual invocation count. Asserted: count `0` after empty-input rejection, after `fourier.non_finite_input`, after `fourier.unsupported_length`, and after either preflight failure; count `1` for a successful transform; count `1` with publication suppressed for final-publication cancellation and deadline expiry; simulated cancellation and simulated deadline expiry **during** backend execution are honored at the next checkpoint. **Approved completion-checkpoint test pattern (F29):** the simulated backend mutates the cancellation or elapsed-time state and then **returns normally**, so the operation's completion checkpoint — not a simulated backend exception — is what the test exercises. "Absence of a warning is not evidence that the backend was never called" — the count, not the warning list, is the observation. Real-backend integration tests remain in addition to these controlled execution tests.
 - `N < 1` argument rejection; `N > MaxSupportedTransformLength` → `fourier.unsupported_length`; unsupported enum value → `ArgumentOutOfRangeException` via the accepted `ValidateEnum` pattern.
 - Extreme scale: inputs near `DBL_MAX` with large `N` producing vendor `Inf`/`NaN` → `fourier.non_finite_output`, with no partial result published.
 - Tiny scale: subnormal inputs and `1/N` scaling underflow to zero — asserted as an accepted, documented outcome with the warning `fourier.normalization_underflow` and the reported element count (F05, Q-13).
@@ -159,7 +159,7 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 - Checked arithmetic asserted: `2N − 1`, `m = CeilingToPowerOfTwo(2N − 1)`, byte sizes, and work estimates are computed with checked arithmetic; asserted at `N = 2²⁹` (accepted) and `N = 2²⁹ + 1` (rejected) **as pure arithmetic tests with no array allocation** (F18). The vendor's own `CeilingToPowerOfTwo` guard at `2³⁰` is asserted by a direct call in the arithmetic test, so the limit is derived rather than asserted as a magic number.
 - Cancellation requested before start, during input copy, during output validation, and during normalization → `fourier.cancellation_requested`, no result published. **Checkpoint coverage asserted (F07):** every linear pass (validation, copy/expansion, output validation, normalization, result collection) has a checkpoint.
 - Deadline exceeded at each checkpoint → `fourier.time_budget_exceeded`, no result published, using `elapsed >= deadline` semantics consistent with the accepted T1–T5 contracts.
-- Cancellation requested **during** the backend call is asserted only as "honored at the next checkpoint", with no latency claim (the backend is uninterruptible).
+- Cancellation requested **during** the backend call is asserted only as "honored at the next checkpoint", with no latency claim (the backend is uninterruptible). The test uses the completion-checkpoint pattern above: state changes inside the simulated backend, the backend returns normally, and the operation reports `fourier.cancellation_requested` at the backend-completion checkpoint with the invocation count already at `1` and no result published.
 - The complete `NumericResult` success object is constructed **before** the final publication checkpoint; a cancellation at that checkpoint publishes no result (F07, I-15).
 - **No shared-budget-across-operations test is proposed (F07):** the first draft's cumulative wall-clock assertion across a sequence of transforms is removed, since no shared execution contract exists across independent operations and no new shared-budget framework is authorized.
 

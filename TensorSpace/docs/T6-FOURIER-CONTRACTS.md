@@ -1,25 +1,27 @@
-# T6 Fourier Contracts — Proposed Public API (design only)
+# T6 Fourier Contracts — Public API
 
-**Status:** T6.0-R2 design refinement. Nothing below is implemented, and no signature below is a published API. Signatures are proposals for independent review; they are written in the repository's established C# style so that review can be judged against the accepted Core contracts.
+**Status:** T6.0-R2 design refinement; the **T6.1 subset is implemented** (`FourierNormalization`, complex `Forward`/`Inverse`, `FourierTransformResult`, direction/backend-path enums, provenance, descriptors, error and warning codes, resource preflight, checkpoints, internal backend adapter). `ForwardReal`, `FourierRealReconstructor`, `FourierBinCoordinate`, `FourierFrequencyUtility`, `FourierFrequencyAxis`, `Shift`/`InverseShift` remain **proposals** for T6.2/T6.3 and are not implemented.
 
-**Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`; R1 baseline `689c9a1257f8d29a86c92a114a55e34e71fc938f`).
+**Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`; R1 baseline `689c9a1257f8d29a86c92a114a55e34e71fc938f`). **T6.1 implementation baseline:** `e193613999024015c088989c3e7e089c84dead68`.
 
 ---
 
 ## 1. Namespace
 
 ```
-TensorSpace.SignalProcessing.Fourier
+TensorSpace.SignalProcessing.FourierTransforms
 ```
 
 A sibling namespace of the existing `TensorSpace.SignalProcessing.Spectral`, `…Windows`, `…Preprocessing`, `…Analysis.*` and `…Harmonic*` namespaces, inside the **existing** `TensorSpace.SignalProcessing` assembly. No new project, package, or dependency.
+
+**Namespace rename (F30, found during T6.1 implementation).** The T6.0-R2 design specified `TensorSpace.SignalProcessing.Fourier`. That name is rejected: inside `TensorSpace.SignalProcessing.Spectral`, an enclosing scope already declares a namespace member called `Fourier`, so the T1 call site `SpectralEstimator.cs` line 162 `Fourier.Forward(transform, FourierOptions.NoScaling)` resolves to the T6 namespace instead of MathNet's `Fourier` class (`error CS0234: 'Forward' does not exist on 'TensorSpace.SignalProcessing.Fourier'`). T1 must not be modified, so the T6 namespace is renamed `FourierTransforms`, which resolves the collision without touching T1. Verified: with the original name the Release build fails; with the renamed namespace the build is clean at zero warnings and zero errors. Every occurrence of the namespace in this design set is updated here.
 
 `System.Numerics.Complex` is the element type (already used by `SpectralEstimator`).
 
 ## 2. Normalization enum
 
 ```csharp
-namespace TensorSpace.SignalProcessing.Fourier;
+namespace TensorSpace.SignalProcessing.FourierTransforms;
 
 public enum FourierNormalization
 {
@@ -40,7 +42,7 @@ Rules, mirroring the accepted style in `SampledSeries`, `NumericContext` and `Al
 ## 3. Transform service
 
 ```csharp
-namespace TensorSpace.SignalProcessing.Fourier;
+namespace TensorSpace.SignalProcessing.FourierTransforms;
 
 public sealed class FourierTransform
 {
@@ -66,6 +68,7 @@ public sealed class FourierTransform
 
 Notes for review:
 
+- **Implemented T6.1 surface.** `Forward` and `Inverse` are implemented exactly as above, plus `public const int MaxSupportedTransformLength = 1 << 29` (an implicitly static public constant) and a `public FourierTransform()` construction. `ForwardReal` is **not** implemented in T6.1 (T6.3 scope) and is not present in the assembly.
 - **Input representation (approved R1 decision).** `ReadOnlySpan<Complex>` / `ReadOnlySpan<double>` are the parameter types. `ImmutableArray<Complex>` and `Complex[]` both convert implicitly, so a caller holding an `ImmutableArray<Complex>` result passes it directly with **no caller-side array allocation** — the earlier `Complex[]` signature forced such callers to copy. Results remain `ImmutableArray<Complex>` (owned by the result, never a view).
 - **Caller ownership and concurrent mutation (approved R1 decision).** A span is a view, so the engine cannot make the caller's buffer immutable. The contract is: the engine snapshots the input into a private buffer before any arithmetic, never retains the span, and never writes through it. Concurrent mutation of the caller's buffer during a call is therefore **outside** the contract and unspecified, exactly as it is for the accepted T1 `double[]` inputs; the guarantee the contract does make is that the **result** is unaffected by later mutation of the caller's buffer (test obligation I-2).
 - **`NumericContext` is required (Q-10 resolved).** No default argument, matching the accepted T1/T2/T5 call sites. `NumericContext.Default` is passed explicitly by callers who want defaults.
@@ -268,7 +271,7 @@ Properties that become test obligations:
 ## 7. Transform result type
 
 ```csharp
-namespace TensorSpace.SignalProcessing.Fourier;
+namespace TensorSpace.SignalProcessing.FourierTransforms;
 
 public sealed class FourierTransformResult
 {

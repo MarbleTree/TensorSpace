@@ -1,8 +1,8 @@
 # T6 General-Purpose Fourier API — Architecture
 
-**Current status:** T6.0-R2 design refinement. **No production Fourier API is implemented, and none is claimed.** T6.0 authorizes design documentation only; T6.1 implementation is separately authorized only after independent architectural and numerical review of this refined design set.
+**Current status:** T6.0-R2 design refinement; **T6.1 has implemented the complex forward/inverse subset** (see `T6.1-VALIDATION.md`). T6.2 (frequency-bin and shift utilities) and T6.3 (real-input convenience and reconstruction) remain design proposals and are not implemented.
 
-**Accepted baseline for T6.0-R2:** `d4d84a195bc415e8ec0d87155f36f368efe69632`. T0–T5 are independently accepted and closed and are not reopened by this design. The baseline carries 588 passing Release regression tests on Windows and Ubuntu, three production packages at version `1.0.0` / `net10.0`, an unchanged dependency graph, and validated scientific and isolated package-only external consumers. Earlier baselines in this design set: T6.0 `499e2dff34637386bdea82663d0871fe08fe6392`, T6.0-R1 `689c9a1257f8d29a86c92a114a55e34e71fc938f`.
+**Accepted baseline for T6.0-R2:** `d4d84a195bc415e8ec0d87155f36f368efe69632`. T0–T5 are independently accepted and closed and are not reopened by this design. The baseline carries 588 passing Release regression tests on Windows and Ubuntu, three production packages at version `1.0.0` / `net10.0`, an unchanged dependency graph, and validated scientific and isolated package-only external consumers. Earlier baselines in this design set: T6.0 `499e2dff34637386bdea82663d0871fe08fe6392`, T6.0-R1 `689c9a1257f8d29a86c92a114a55e34e71fc938f`, T6.1 implementation `e193613999024015c088989c3e7e089c84dead68`.
 
 ---
 
@@ -34,7 +34,7 @@ T1's `TensorSpace.SignalProcessing.Spectral` namespace is a **domain-shaped spec
 | Derived quantities | Amplitude, power spectral density, frequency coordinates | None. Frequency coordinates are a separate utility |
 | Window metadata | `WindowDefinition` carried into the result | Absent |
 | Error-code prefix | `spectral.*` | `fourier.*` |
-| Namespace | `TensorSpace.SignalProcessing.Spectral` | `TensorSpace.SignalProcessing.Fourier` |
+| Namespace | `TensorSpace.SignalProcessing.Spectral` | `TensorSpace.SignalProcessing.FourierTransforms` (F30 rename) |
 
 **Compatibility rule:** T6 must not change `SpectrumResult`, `SpectrumBin`, `DftScalingConvention`, `SpectralFrequencyResolution`, `SpectralEstimator`, `SpectralPeakDetector`, any `spectral.*` code, or any T5 spectral-description contract. `SpectralPeakDetector` re-derives `FrequencyResolution` from `SpectrumResult` metadata and therefore constrains nothing in T6, but it is a regression guard: T6 changes must leave 588 tests green.
 
@@ -150,8 +150,10 @@ The vendor offers `Forward(double[] real, double[] imaginary, options)` and `For
 Proposed namespace (sibling of `Spectral`, `Windows`, `Preprocessing`, `Analysis`, `Harmonic*`):
 
 ```
-TensorSpace.SignalProcessing.Fourier
+TensorSpace.SignalProcessing.FourierTransforms
 ```
+
+**F30 rename.** The T6.0 draft name `TensorSpace.SignalProcessing.Fourier` is not implementable without editing T1: a nested namespace member called `Fourier` shadows MathNet's `Fourier` class at `SpectralEstimator.cs` line 162 (`Fourier.Forward(transform, FourierOptions.NoScaling)`), which then fails with `error CS0234`. The rename is the smallest change that satisfies the accepted requirement of an independent sibling namespace while leaving T1 byte-for-byte unchanged.
 
 Operation families:
 

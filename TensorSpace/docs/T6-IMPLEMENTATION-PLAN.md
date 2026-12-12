@@ -1,8 +1,8 @@
-# T6 Fourier Implementation Plan (design only)
+# T6 Fourier Implementation Plan
 
-**Status:** T6.0 design, refined at T6.0-R1 and T6.0-R2. **Nothing in this plan is implemented.** The plan exists so that T6.1 implementation can be reviewed against a fixed, pre-committed shape. No stage below authorizes the next.
+**Status:** T6.0 design, refined at T6.0-R1 and T6.0-R2; the **T6.1 stage is implemented** (complex forward/inverse transforms, normalization, results, backend adapter, budgets, checkpoints). T6.2, T6.3 and T6.4 remain unimplemented and this plan still describes them as pre-committed shapes. Nothing in this plan authorizes the next stage.
 
-**T6.0 baseline:** `499e2dff34637386bdea82663d0871fe08fe6392`. **T6.0-R1 baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f`. **T6.0-R2 baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632`. Findings F01–F15 are resolved in `T6.0-REVIEW-REFINEMENT.md` §2; findings F16–F25 in §9.
+**T6.0 baseline:** `499e2dff34637386bdea82663d0871fe08fe6392`. **T6.0-R1 baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f`. **T6.0-R2 baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632`. **T6.1 implementation baseline:** `e193613999024015c088989c3e7e089c84dead68`. Findings F01–F15 are resolved in `T6.0-REVIEW-REFINEMENT.md` §2, findings F16–F25 in §9, and findings F26–F30 in §11.
 
 ---
 
@@ -37,11 +37,17 @@ src/TensorSpace.SignalProcessing/Fourier/
 	FourierFrequencyAxis.cs
 	FourierShift.cs
 	FourierShiftResult.cs
-	FourierErrorCodes.cs
-	FourierWarningCodes.cs
-```
+	  FourierErrorCodes.cs
+	  FourierWarningCodes.cs
+	```
 
-Tests (new folder alongside the existing `Analysis`, `Spectral`, `Harmonic` folders):
+	**Implemented T6.1 layout (F29 reconciliation).** The T6.1 stage ships these files, and two planned shapes were folded rather than reproduced verbatim:
+
+	* `FourierForwardDescriptor.cs` and `FourierInverseDescriptor.cs` are **not** separate files; the two `AlgorithmDescriptor` constants live as `static readonly` members of `FourierTransform.cs`. The descriptors themselves are exactly as designed (distinct ids `fourier.forward` / `fourier.inverse`, version `1.0.0`, capability `AlgorithmCapability.Transform`, `"none"` sampling assumption, schema `"1"`), so F13 is satisfied; only the file split differs.
+	* `FourierBackendAdapter.cs`, `FourierDirection.cs` and `FourierBackendPath.cs` are **added** (the adapter is specified in §9.1; the two enums back the result metadata).
+	* T6.2/T6.3 files (`FourierFrequencyUtility.cs`, `FourierBinCoordinate.cs`, `FourierFrequencyAxis.cs`, `FourierShift.cs`, `FourierShiftResult.cs`, `FourierRealReconstructor.cs`, `FourierRealReconstructionResult.cs`) are **not created** in T6.1.
+
+	Tests (new folder alongside the existing `Analysis`, `Spectral`, `Harmonic` folders):
 
 ```
 tests/TensorSpace.SignalProcessing.Tests/Fourier/
@@ -118,6 +124,15 @@ W_bluestein(N) = 3 · m · (⌈log₂m⌉ + 1) + 4 · N + 3 · m + 4
 | Shift / inverse shift | `2·N` (one read and one write per element, no arithmetic) |
 | Bin-coordinate utilities | `1` (constant work, no allocation) |
 
+**Implemented T6.1 formulas (F29 reconciliation with actual passes).** The complex forward/inverse row is what T6.1 implements, expanded so the preflight code and the document use one expression:
+
+```
+W_radix2_total(N)    = N · (⌈log₂N⌉ + 6)                      = N·(⌈log₂N⌉ + 3) + 3·N
+W_bluestein_total(N) = 3·m·(⌈log₂m⌉ + 1) + 7·N + 3·m + 4      = [3·m·(⌈log₂m⌉ + 1) + 4·N + 3·m + 4] + 3·N
+```
+
+with `⌈log₂v⌉` computed as the bit count of `v − 1` (so `⌈log₂1⌉ = 0`). The three extra `N` terms are the finite-input scan, the private copy scan and the fused output-validation-plus-normalization scan; the vendor reorder and butterfly levels are inside `W_path`. The implemented code is identical to these expressions, so no formula drift exists (F29).
+
 ### 4.3 Supported length limits (checked arithmetic) (F18)
 
 `Length` is `int`, so `N ≤ 2³¹ − 1` by type. The path-specific limits are derived separately, and one conservative common limit is then adopted.
@@ -144,7 +159,7 @@ The earlier draft's `2²⁹ + 1` was **off by one**: `N = 2²⁹ + 1 = 536_870_9
 
 **Checked arithmetic.** `twoNMinusOne = 2·N − 1` and the byte/work estimates are computed in `long` with explicit checks **before** any `int` narrowing, so an `N` above the limit is rejected with `fourier.unsupported_length` rather than wrapped. `N = 2²⁹` is accepted and `N = 2²⁹ + 1` is rejected, asserted by pure arithmetic tests with no array allocation (`T6-TEST-PLAN.md` §3.9).
 
-**Memory is the practical gate, not the arithmetic one.** At `N = 2²⁹` the Bluestein inventory alone (`N + 2m` complex values with `m = 2³⁰`) is on the order of 80 GiB, which the memory preflight rejects long before the arithmetic limit matters; the explicit limit exists so the arithmetic is total rather than accidentally wrapped.
+**Memory is the practical gate, not the arithmetic one (F29 correction).** `N = 2²⁹` is a power of two, so it takes the **radix-2** path and its owned inventory is `32·N + 1024` ≈ 16 GiB, which the default 1024 MiB memory budget rejects. The largest **Bluestein**-eligible length is `N = 2²⁹ − 1`, where `m = 2³⁰` and the inventory `48·N + 32·m + 1024` ≈ 56 GiB. The earlier draft paired `N = 2²⁹` with a Bluestein inventory of about 80 GiB; that pairing is wrong because Bluestein applies only to non-power-of-two lengths, and it is corrected here. In both cases the memory preflight rejects long before the arithmetic limit matters; the explicit limit exists so the arithmetic is total rather than accidentally wrapped.
 
 ### 4.4 Scale-factor computation (F05)
 
@@ -200,6 +215,8 @@ Checkpoint sequence, identical to the step order of §3 (F19):
 13 final publication checkpoint
 14 return
 ```
+
+**Checkpoint inventory (F29, implemented).** The observer-call sequence for a complex transform of length `N` is exactly `3·N + 4` invocations, in this order: `"initial validation"` (1), `"input validation"` (one per element), `"input copy"` (one per element), `"fourier backend dispatch"` (1), `"fourier backend completion"` (1), `"output normalization"` (one per element, fused with the finite-output scan), `"result publication"` (1). A test asserts the count and the distinct label set, so a missing checkpoint in any linear pass is detectable.
 
 **Documented precedence (F19):** resource-budget failure at step 4 may take precedence over non-finite-input failure at step 5 when the operation is unaffordable. This is a contract statement, not an implementation convenience: **no unbounded linear input scan may precede work preflight.** Every linear pass (validation, copy/expansion, output validation, normalization, result collection) has a checkpoint.
 

@@ -1,9 +1,9 @@
 # ADR-T6-001: General-purpose Fourier API as an independent capability
 
-- **Status:** T6.0-R2 design refinement — **still proposed, not accepted.** Independent review of the refined design set is required before T6.1 implementation is authorized. T0–T5 remain accepted and closed and are not reopened.
-- **Date:** 2026-11-28 (T6.0); refined 2026-12-02 (T6.0-R1), 2026-12-05 (T6.0-R2)
+- **Status:** T6.0-R2 design refinement **accepted with tracked obligations**; **T6.1 (complex forward/inverse subset) is implemented** — see `T6.1-VALIDATION.md`. T6.2 and T6.3 remain proposed. T0–T5 remain accepted and closed and are not reopened.
+- **Date:** 2026-11-28 (T6.0); refined 2026-12-02 (T6.0-R1), 2026-12-05 (T6.0-R2); T6.1 implementation 2026-12-09
 - **Decision owner:** TensorSpace numerical review
-- **Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining the T6.0-R1 baseline `689c9a1257f8d29a86c92a114a55e34e71fc938f`, itself refining `499e2dff34637386bdea82663d0871fe08fe6392`)
+- **Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining the T6.0-R1 baseline `689c9a1257f8d29a86c92a114a55e34e71fc938f`, itself refining `499e2dff34637386bdea82663d0871fe08fe6392`). **T6.1 implementation baseline:** `e193613999024015c088989c3e7e089c84dead68`.
 
 ## Context
 
@@ -22,7 +22,7 @@ A general-purpose Fourier capability is needed by downstream consumers (Aetherio
 
 ## Decision
 
-Add an independent Fourier capability inside the existing `TensorSpace.SignalProcessing` assembly, in a new sibling namespace `TensorSpace.SignalProcessing.Fourier`, with:
+Add an independent Fourier capability inside the existing `TensorSpace.SignalProcessing` assembly, in a new sibling namespace `TensorSpace.SignalProcessing.FourierTransforms` (F30: the drafted name `TensorSpace.SignalProcessing.Fourier` shadows MathNet's `Fourier` class inside `…Spectral` and cannot be used without editing T1), with:
 
 - **Full-length complex forward and inverse transforms** — output length always equals input length; no half-spectrum, no padding, no truncation. Inputs are `ReadOnlySpan<Complex>` / `ReadOnlySpan<double>` so an `ImmutableArray<Complex>` is consumed directly with no caller-side allocation; results are `ImmutableArray<Complex>`.
 - **A new `FourierNormalization` enum** `{ Backward, Forward, Orthonormal, None }`, validated with the accepted `Enum.IsDefined` pattern, **required at the call site** (no default). `DftScalingConvention` in `…Spectral` is **not** widened.
@@ -100,7 +100,7 @@ T6.0-R1 records findings **F01–F15** and T6.0-R2 records **F16–F25**, both w
 | F05 normalization accuracy | `ScaleFactor` defined as the applied binary64 factor; exactness claims corrected; underflow warning added; no magnitude preflight |
 | F06 real reconstruction contract | Pairwise comparisons, four-component scale, overflow-safe comparison, inclusive boundary, reported residuals, no repair, no silent discard |
 | F07 execution and resources | Work/memory re-derived per operation from inventory, preflight ordering, checkpoints on every linear pass, checked arithmetic, length limits, `elapsed >= deadline`, no shared-budget framework |
-| F08 test methodology | Predeclared constants `C₁ = C₂ = 64`, `C₃ = 256`; observation seams by distinct failure codes and metadata; ownership test corrected |
+| F08 test methodology | Predeclared constants `C₁ = 64`, `C₂ = 64` (raised to `128` by F26), `C₃ = 256`; observation seams by distinct failure codes and metadata; ownership test corrected |
 | F09 decision register | Q-1 … Q-14 completed with resolutions |
 | F10 determinism | Contradictory cross-platform bitwise-determinism claim removed; determinism scoped to same runtime/provider instance/input/options |
 | F11 source language | Dart/transpiled statement removed; pinned `v5.0.0` C# source references provided |
@@ -118,13 +118,19 @@ T6.0-R1 records findings **F01–F15** and T6.0-R2 records **F16–F25**, both w
 | F23 normalization test | `ScaleFactor` asserted against the specified binary64 expression, not against a correctly rounded ideal |
 | F24 backend accuracy | One-ulp twiddle claim removed; singleton-vs-constructed-instance clarified; no claim of complete isolation from vendor parallel infrastructure |
 | F25 hosted validation | Workflows #68–#71 reconciled at exact SHAs and run IDs by independent reviewer; blocker removed |
+| F26 round-trip model | Composed normwise model `‖ê_rt‖₂ ≲ (c_f + c_i)·u·L·|β|·‖x‖₂` with `β = α_f·α_i·N` taken from reported binary64 `ScaleFactor`s; conservative per-element form carries `√N`; the tighter form is recorded as rejected; `C₂` raised to `128` |
+| F27 exactness | Power-of-two exact round-trip requirement removed; only `N = 1` is asserted exact; general comparisons use the tolerance policy |
+| F28 real reconstruction | **Open blocking obligation for T6.3.** The exponent-only conjugate-symmetry comparison is rejected and not implemented; a complete overflow-safe comparison retaining exponent and significand information, with literal boundary tests, is required before T6.3 |
+| F29 implementation consistency | Work/memory formulas reconciled with actual passes and allocation inventory; tolerance example corrected; the "caller tolerances are always looser" claim removed; radix-2/Bluestein memory description corrected; completion-checkpoint test pattern and integer modular phase reduction adopted |
+| F30 namespace collision | `TensorSpace.SignalProcessing.Fourier` renamed `TensorSpace.SignalProcessing.FourierTransforms` because it shadows MathNet's `Fourier` class at `SpectralEstimator.cs` line 162; T1 unchanged |
 
 **Unresolved blockers (explicit):**
 
 1. **No production Fourier code exists**, so every numerical statement in this design set is a definition, a derivation, or a verified backend statement — none is measured production behavior. Measured probe data is labelled informational.
 2. **T1 is not modified.** Its provider-global dependence and its Bluestein-unmodelled estimates remain pre-existing limitations, recorded for the reviewer.
 3. **Residual vendor process-global parallel context.** `MathNet.Numerics.Threading.CommonParallel` remains shared for internally parallel transform cases; it is scheduling-only and documented, not eliminated.
+4. **F28 remains open** and is an explicit prerequisite for T6.3 real reconstruction; it does not block T6.1, which does not implement reconstruction.
 
 **Resolved by independent review (F25):** the hosted-run reconciliation blocker is closed. Workflows #68 (`2a77642…`, run 48831788997), #69 (`689c9a1…`, run 48832894071), #70 (`17284d9…`, run 48927484368) and #71 (`d4d84a1…`, run 48927656258) all succeeded; the Windows and Ubuntu logs for #69 and #71 were inspected by the independent reviewer and show 588/588 tests passing with zero failures, zero skipped tests, zero build warnings and zero build errors, and the isolated external package-only consumer passed.
 
-This ADR remains **proposed**. T6.1 implementation is authorized only after independent review of the refined design set.
+**Resolved by T6.1 implementation:** the T6.1 subset (complex transforms, normalization, results, provenance, descriptors, preflight, checkpoints, internal backend adapter) is implemented and validated in `T6.1-VALIDATION.md`. T6.2 and T6.3 remain unauthorized until T6.1 is independently accepted.

@@ -1,8 +1,8 @@
 # T6 Fourier Numerical Specification (design only)
 
-**Status:** T6.0-R2 design refinement. No production Fourier API exists. Every numeric statement below is either a definition, a derivation, or a statement about the verified backend; none is a claim of measured production behavior.
+**Status:** T6.0-R2 design refinement, implemented by T6.1. Every numeric statement below is a definition, a derivation, or a statement about the verified backend; measured production behavior is recorded separately in `T6.1-VALIDATION.md`.
 
-**Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (T6.0-R1 accepted in principle; this document is the R2 refinement, resolving findings F16–F25 recorded in `T6.0-REVIEW-REFINEMENT.md`).
+**Baselines:** T6.0 `499e2dff34637386bdea82663d0871fe08fe6392`; T6.0-R1 `689c9a1257f8d29a86c92a114a55e34e71fc938f`; T6.0-R2 `d4d84a195bc415e8ec0d87155f36f368efe69632` (findings F16–F25 in `T6.0-REVIEW-REFINEMENT.md` §9); T6.1 implementation baseline `e193613999024015c088989c3e7e089c84dead68` (findings F26–F30 in §11).
 
 ---
 
@@ -188,11 +188,12 @@ Additional error sources verified in the pinned source are **named, not bounded*
 **Tolerance definitions used by tests (defined independently of production output).** For a fixture with input magnitude scale `M = max|x[n]|`, transform length `N`, and Bluestein internal length `m`, with the path-applicable stage-count model:
 
 ```
-L(N)  = ⌈log₂(N + 1)⌉                       radix-2 path (N a power of two)
-L(N)  = ⌈log₂(m + 1)⌉ + 1                   Bluestein path, m = CeilingToPowerOfTwo(2N − 1)
+L(N)                    = ⌈log₂(N + 1)⌉                       radix-2 path (N a power of two)
+L(N)                    = ⌈log₂(m + 1)⌉ + 1                   Bluestein path, m = CeilingToPowerOfTwo(2N − 1)
+β(N, α_f, α_i)          = α_f · α_i · N                               (round-trip composition factor)
 
 E_abs(N, x, α)          = C₁ · u · L(N) · |α| · N · M                 (per-element comparison)
-E_rt(N, x, α_f, α_i)    = C₂ · u · L(N) · |α_f · α_i| · N · M         (round-trip comparison)
+E_rt(N, x, β)           = C₂ · u · L(N) · |β| · √N · M                (round-trip comparison)
 E_rel(N)                = C₃ · u · L(N)                               (Parseval relative comparison)
 ```
 
@@ -201,28 +202,32 @@ E_rel(N)                = C₃ · u · L(N)                               (Parse
 **Predeclared constants, fixed before any production Fourier code exists (F08, F16):**
 
 ```
-C₁ = 64      C₂ = 64      C₃ = 256
+C₁ = 64      C₂ = 128      C₃ = 256
 ```
 
 Justification, independent of production output:
 
-- `L(N) ≤ 31` for every supported length (`N ≤ 2²⁹` on the radix-2 path, `m ≤ 2³⁰` on the Bluestein path — `T6-IMPLEMENTATION-PLAN.md` §4.3), so the model factor is at most `31 · u ≈ 3.4e-15` before the `|α| · N · M` factor.
-- `C₁ = C₂ = 64 = 2⁶` and `C₃ = 256 = 2⁸` are powers of two, so the constants are exact binary64 values and cannot round inside the tolerance computation.
+- `C₁ = 64 = 2⁶`, `C₂ = 128 = 2⁷` and `C₃ = 256 = 2⁸` are powers of two, so the constants are exact binary64 values and cannot round inside the tolerance computation.
+- `C₂ = 2 · C₁` because a round trip composes **two** transforms, so the model constant is `c_f + c_i` and the design makes no assumption that either is below `C₁/2`.
 - `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes (doubling the exponent range), sums `N` terms, and compares two independently computed transforms.
 - Independent reference error is a **stated component** of the threshold, not an after-the-fact adjustment: an `O(N²)` reference accumulates `N` terms per output, so its own absolute error is `O(u · N · M)` before compensation; with compensated (Neumaier) summation and mandatory twiddle-angle reduction it measured `7.8e-15 ≈ 1.1 · u · N` for `N ≤ 64`, `M = 1`, against `E_abs = 64 · u · ⌈log₂65⌉ · 64 · 1 = 64 · u · 7 · 64 ≈ 3.2e-12` at `N = 64` — a margin of about `4.1e2×` over the reference error alone.
-- Corroboration, not calibration: measured ratios against the corrected per-element model `u · L(N) · N · M` (§9.4) are at most `0.13` for the radix-2 path and `17.2` for the Bluestein path, so `C₁ = 64` leaves a margin of at least `3.7×` at the worst measured Bluestein length and `4.9e2×` for radix-2; the measured round-trip ratio `0.064` leaves `C₂ = 64` a margin of at least `1.0e3×`; measured Parseval relative error is at most `3.1e-15` against `E_rel = 3.1e-13` at `N = 1024`, a margin of `1.0e2×`. These margins let a reviewer check the constants against the model; they are **not** read off any production-versus-reference margin, because no production Fourier code exists.
+- Corroboration, not calibration: measured ratios against the corrected model `u · L(N) · N · M` (§9.4) are at most `0.13` for the radix-2 path and `17.2` for the Bluestein path, so `C₁ = 64` leaves a margin of at least `3.7×` at the worst measured Bluestein length and `4.9e2×` for radix-2; the corrected round-trip ratios of §9.4 (at most `6.8`) leave `C₂ = 128` a margin of at least `1.9e1×`; measured Parseval relative error is at most `3.1e-15` against `E_rel = 3.1e-13` at `N = 1024`, a margin of `1.0e2×`. These margins let a reviewer check the constants against the model; they are **not** read off any production-versus-reference margin.
 
 Three tiers are kept distinct throughout: (i) **theoretical models** — the formulas above with unspecified `c_bt`, `c_bl`; (ii) **engineering test thresholds** — the same formulas with `C₁`, `C₂`, `C₃`; (iii) **measured backend behavior** — the probe data in §9.4, informational only, never used to define (i) or (ii).
 
-**Relation to `NumericContext` tolerances.** `context.RelativeTolerance` (default `1e-8`) and `context.AbsoluteTolerance` (default `1e-10`) are **consumer-facing** tolerances used for precondition checks (conjugate symmetry in `FourierRealReconstructor`) and are always looser than the numerical model above. The numerical model is never expressed in terms of `NumericContext` tolerances, so a caller cannot weaken the engine's own accuracy statement by loosening them.
+**Relation to `NumericContext` tolerances (F29).** `context.RelativeTolerance` (default `1e-8`) and `context.AbsoluteTolerance` (default `1e-10`) are **consumer-facing** tolerances used for precondition checks (conjugate symmetry in `FourierRealReconstructor`). The design makes **no ordering claim** between them and the numerical model: the model threshold `E_abs = C₁ · u · L · |α| · N · M` grows with `N`, so at large lengths it exceeds the default absolute tolerance, and at tiny lengths it can fall below it. What the design does claim is that the engine's own transform comparisons are governed by the model thresholds of §5 and are never expressed in terms of `NumericContext` tolerances, so a caller cannot weaken the engine's own accuracy statement by loosening them.
 
-**Round-trip error (F16 re-derivation).** Composing forward then inverse applies two transforms plus at most two scalings. In the per-element form, for normalization factors `α_f`, `α_i`:
+**Round-trip error (F16, F26 re-derivation).** Composing a forward transform with factor `α_f` and an inverse transform with factor `α_i` applies two transforms plus at most two scalings. Define the composition factor `β = α_f · α_i · N`, so the mathematical target of `Inverse(Forward(x, α_f), α_i)` is `β · x`:
 
 ```
-|x̂[n] − α_f · α_i · N · x[n]|  ≲  C₂ · u · L(N) · |α_f · α_i| · N · M  +  scaling-rounding terms
+|x̂[n] − α_f · α_i · N · x[n]|  ≲  C₂ · u · L(N) · |β| · √N · M  +  scaling-rounding terms
 ```
 
-For the three round-trip-safe modes `α_f · α_i · N = 1`, so the target is `x[n]` itself and the per-element scale is `O(u · L · M)`; for `None` the target is `N · x[n]` and the scale is `O(u · L · N · M)`. In the normwise form the two contributions are `c_f · u · L · √N · ‖x‖₂` (forward) and `c_i · u · L · √N · ‖X̂‖₂ = c_i · u · L · N · ‖x‖₂` (inverse of the computed spectrum), so the relative 2-norm round-trip error is `O(u · L)` — roughly twice the single-transform factor, independent of `N`. For `N = 1` the round trip is the identity with scale factor exactly `1`, so it is exact. For power-of-two `N`, `α = 1/N` is exact, so round-trip error is pure transform error; for other `N` the scaling-rounding term `u · |α · X̂[k]|` of §5 also applies.
+The normwise derivation fixes the per-element form. The accepted single-transform normwise model gives `c_f · u · L · √N · ‖x‖₂` for the forward pass and `c_i · u · L · √N · ‖X̂‖₂ = c_i · u · L · N · ‖x‖₂` for the inverse pass applied to the computed spectrum, so the first-order composed model is
+‖ê_rt‖₂  ≲  (c_f + c_i) · u · L · |β| · ‖x‖₂
+```
+
+with additional scaling-rounding contributions from each applied scaling. Since `max|e| ≤ ‖e‖₂` and `‖x‖₂ ≤ √N · M`, the conservative per-element form carries `√N`, which is the formula above. For the three round-trip-safe modes `β = 1`, so the scale is `O(u · L · √N · M)`; for `None`, `β = N` and the scale is `O(u · L · N^1.5 · M)`. The previously proposed tighter per-element threshold `C₂ · u · L · |α_f · α_i| · N · M`, i.e. `C₂ · u · L · |β| · M`, is tighter than this derivation by a factor `√N`; it is not a consequence of the normwise model, is not used anywhere in the test plan, and is retained here only to record that it was rejected (F26). The implemented engineering threshold is the conservative form with `c_f + c_i` absorbed into `C₂ = 128` (§5.3). `β` in the tests is formed from the reported binary64 `ScaleFactor` values of the two operations, never from the mathematical ideals `1/N` or `1/√N` (F26, F05). For `N = 1` the round trip is the identity with scale factor exactly `1`, so it is exact. **No other length is asserted exact (F27)**: every general round-trip comparison, including power-of-two lengths where `α = 1/N` is exactly representable, uses the predeclared tolerance policy above, because the two transforms still contribute error. Exact comparisons remain only for specifically justified analytical fixtures (permutations, integer coordinates, the `N = 1` identity, exactly representable scale factors). The scaling-rounding term `u · |α · X̂[k]|` of §5 also applies.
 
 **Parseval comparison tolerance (F16).** `S(output) = α² · N · S(input)` is checked as a **relative** comparison with tolerance `E_rel(N) = C₃ · u · L(N)`. Both sides are independently computed (one from the input, one from the output), each with compensated (Neumaier) summation of `re² + im²`, and each summand carries the transform error of §5 squared in magnitude. No claim is made that compensated summation is error-free.
 
@@ -320,12 +325,12 @@ The `N = 4` axis carries **negative** Nyquist (`-2`, i.e. `s(2) = 2 − 4 = −2
 
 From a throwaway probe against the installed MathNet.Numerics 5.0.0 package (`net10.0`), comparing the managed provider against an independent compensated, angle-reduced reference (complex-exponential fixture, `M ≈ 1`, `u = 1.1102e-16`). Ratios are measured error divided by the **corrected** model factor; they are measurements, not bounds, and are not used to define any tolerance.
 
-| Path | Lengths probed | max per-element ratio vs `u·L·N·M` | max normwise ratio vs `u·L·√N·‖x‖₂` | max round-trip ratio vs `u·L·N·M` |
-|---|---|---|---|---|
-| radix-2 | 8, 16, 128, 1024, 4096 | 0.13 | 0.81 | 0.064 |
-| Bluestein | 17, 100, 1023, 1025, 2047, 3001, 4095, 4097, 8191 | 17.2 | 3.3e2 | — |
+| Path | Lengths probed | max per-element ratio vs `u·L·N·M` | max normwise ratio vs `u·L·√N·‖x‖₂` |
+|---|---|---|---|
+| radix-2 | 8, 16, 128, 1024, 4096 | 0.13 | 0.81 |
+| Bluestein | 17, 100, 1023, 1025, 2047, 3001, 4095, 4097, 8191 | 17.2 | 3.3e2 |
 
-Absolute forward errors ranged from `4.44e-16` (`N = 8`) to `4.55e-10` (`N = 8191`); round-trip absolute errors from `8.88e-16` (`N = 1024`) to `1.16e-12` (`N = 8191`); Parseval relative error at most `3.1e-15`. The normwise ratios are larger than the per-element ratios because `‖e‖₂ ≈ √N · RMS(e)` while the per-element ratio uses `max|e|`; that is why 2-norm acceptance is **derived** from the per-element threshold (§5) rather than asserted with its own constant. The chirp angle term `π · N · u` is `5.71e-12` at `N = 8191`, about `1.3%` of the measured absolute error `4.55e-10` — consistent with the `N` factor of the per-element model, and still not a proof of a bound. No ordering law between the paths is implied (§5).
+Absolute forward errors ranged from `4.44e-16` (`N = 8`) to `4.55e-10` (`N = 8191`); round-trip absolute errors from `8.88e-16` (`N = 1024`) to `1.16e-12` (`N = 8191`); Parseval relative error at most `3.1e-15`. **Round-trip ratios are not restated (F26).** The earlier draft divided the round-trip measurements by `u·L·N·M`, the single-transform per-element denominator, which is inconsistent with the round-trip model of §5 whose conservative per-element factor is `u·L·|β|·√N·M`. Recomputing the two reported endpoint errors against the corrected denominator (round-trip-safe mode, `β = 1`, `M ≈ 1`) gives `8.88e-16 / (u·11·32) = 0.023` at `N = 1024` and `1.16e-12 / (u·17·90.5) = 6.8` at `N = 8191`, both inside `C₂ = 128`; the earlier `0.064` figure mixed denominators across lengths and is removed. The normwise ratios are larger than the per-element ratios because `‖e‖₂ ≈ √N · RMS(e)` while the per-element ratio uses `max|e|`; that is why 2-norm acceptance is **derived** from the per-element threshold (§5) rather than asserted with its own constant. The chirp angle term `π · N · u` is `5.71e-12` at `N = 8191`, about `1.3%` of the measured absolute error `4.55e-10` — consistent with the `N` factor of the per-element model, and still not a proof of a bound. No ordering law between the paths is implied (§5).
 
 ## 10. What is not claimed
 
