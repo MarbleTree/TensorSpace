@@ -167,7 +167,7 @@ with `L = log₂N` for the radix-2 path. The `N` factor is the composition of th
 
 with `X_target[k] = α · X[k]` the exact normalized value and the second term the rounding of the scaling multiplication itself. Normal-range scale relationships:
 
-| Mode | `|α|` | Per-element scale |
+| Mode | `\|α\|` | Per-element scale |
 |---|---|---|
 | `None`; `Backward` forward; `Forward` inverse | `1` | `O(u · L · N · M)` |
 | `Forward` forward; `Backward` inverse | `1/N` | `O(u · L · M)` |

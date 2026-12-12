@@ -38,13 +38,13 @@ With `u = 2⁻⁵³`, `M = max|x[n]|`, `‖x‖₂` the input 2-norm, `m = Ceili
 
 | Comparison | Tolerance |
 |---|---|
-| Per-element transform vs reference | `C₁ · u · L(N) · |α| · N · M` |
-| Round trip (per element) | `C₂ · u · L(N) · |β| · √N · M`, with `β = α_f · α_i · N` formed from the **reported binary64 `ScaleFactor` values** of the two operations (F26) |
+| Per-element transform vs reference | `C₁ · u · L(N) · \|α\| · N · M` |
+| Round trip (per element) | `C₂ · u · L(N) · \|β\| · √N · M`, with `β = α_f · α_i · N` formed from the **reported binary64 `ScaleFactor` values** of the two operations (F26) |
 | Parseval sums (relative) | `C₃ · u · L(N)` |
-| Conjugate-symmetry residual | `2 · C₁ · u · L(N) · |α| · N · M` (two independent computations) |
+| Conjugate-symmetry residual | `2 · C₁ · u · L(N) · \|α\| · N · M` (two independent computations) |
 | 2-norm comparison, only where used | derived as `√N · E_abs` — **no separate constant is claimed** (F16) |
 | Bluestein lengths | the same formulas with `L(N)` already carrying `m`; **no multiplier is measured or asserted** and no ordering law versus radix-2 exists (F02) |
-| Normalized transforms | the `|α|` factor **is** the normalization dependence; where the target is the exact normalized value the scaling-rounding term `u · |α · X̂[k]|` is added |
+| Normalized transforms | the `\|α\|` factor **is** the normalization dependence; where the target is the exact normalized value the scaling-rounding term `u · \|α · X̂[k]\|` is added |
 
 The `√N` of the Fourier-matrix norm and the `√N` implicit in `M → ‖x‖₂` both appear in the per-element form as the single factor `N` (F16); the earlier `√N`-only per-element form is removed everywhere. Normal-range assumptions are not extended to subnormal arithmetic: fixtures with subnormal inputs assert only finiteness, the underflow warning, and the reported count.
 
