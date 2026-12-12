@@ -125,7 +125,7 @@ public sealed class FourierNormalizationTests
             {
                 FourierTransformResult normalized = Forward(input, normalization);
                 double factor = normalized.ScaleFactor;
-                double magnitude = FourierReference.MaxComponentMagnitude(input);
+                double magnitude = FourierReference.MaxComplexModulus(input);
                 double bound = FourierReference.AbsoluteErrorBound(length, normalized.InternalTransformLength, 1d, magnitude) * factor;
                 for (int bin = 0; bin < length; bin++)
                 {

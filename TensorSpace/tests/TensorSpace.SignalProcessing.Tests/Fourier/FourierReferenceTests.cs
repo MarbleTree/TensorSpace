@@ -35,7 +35,7 @@ public sealed class FourierReferenceTests
             Complex[] input = FourierReference.Deterministic(length, length * 31 + 7);
             FourierTransformResult result = Forward(input, FourierNormalization.None);
             Complex[] expected = FourierReference.ForwardDft(input);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             Assert.True(FourierReference.MaxCoefficientError(result.Coefficient, expected) <= bound);
         }
     }
@@ -49,7 +49,7 @@ public sealed class FourierReferenceTests
             Complex[] input = FourierReference.Deterministic(length, length * 17 + 3);
             FourierTransformResult result = Inverse(input, FourierNormalization.None);
             Complex[] expected = FourierReference.InverseDft(input);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             Assert.True(FourierReference.MaxCoefficientError(result.Coefficient, expected) <= bound);
         }
     }
@@ -81,7 +81,7 @@ public sealed class FourierReferenceTests
             FourierTransformResult result = Forward(input, FourierNormalization.None);
             Complex[] expected = FourierReference.ForwardDft(input);
             Assert.Equal((double)length * 3d, expected[0].Real);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             Assert.True(FourierReference.MaxCoefficientError(result.Coefficient, expected) <= bound);
             for (int bin = 1; bin < length; bin++)
             {
@@ -107,7 +107,7 @@ public sealed class FourierReferenceTests
                 }
 
                 Complex[] expected = FourierReference.ForwardDft(input);
-                double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+                double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
                 Assert.True(FourierReference.MaxCoefficientError(result.Coefficient, expected) <= bound);
             }
         }
@@ -144,7 +144,7 @@ public sealed class FourierReferenceTests
             {
                 Complex[] input = FourierReference.ComplexExponential(length, frequency);
                 FourierTransformResult result = Forward(input, FourierNormalization.None);
-                double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+                double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
                 for (int bin = 0; bin < length; bin++)
                 {
                     double expectedReal = bin == frequency ? length : 0d;
@@ -164,7 +164,7 @@ public sealed class FourierReferenceTests
             {
                 Complex[] input = FourierReference.RealSinusoid(length, frequency);
                 FourierTransformResult result = Forward(input, FourierNormalization.None);
-                double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+                double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
                 for (int bin = 0; bin < length; bin++)
                 {
                     double expectedReal = bin == frequency || bin == length - frequency ? length / 2d : 0d;
@@ -182,7 +182,7 @@ public sealed class FourierReferenceTests
         {
             Complex[] input = FourierReference.NyquistOscillation(length);
             FourierTransformResult result = Forward(input, FourierNormalization.None);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             Assert.True(double.Abs(result.Coefficient[length / 2].Real - length) <= bound);
             for (int bin = 0; bin < length; bin++)
             {
@@ -207,7 +207,7 @@ public sealed class FourierReferenceTests
             Complex[] input = FourierReference.MultipleComponents(length, frequency, weight);
             FourierTransformResult result = Forward(input, FourierNormalization.None);
             Complex[] expected = FourierReference.ForwardDft(input);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             Assert.True(FourierReference.MaxCoefficientError(result.Coefficient, expected) <= bound);
         }
     }
@@ -226,7 +226,7 @@ public sealed class FourierReferenceTests
 
             FourierTransformResult result = Forward(input, FourierNormalization.None);
             Complex[] expected = FourierReference.ForwardDft(input);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             Assert.True(FourierReference.MaxCoefficientError(result.Coefficient, expected) <= bound);
         }
     }
@@ -241,7 +241,7 @@ public sealed class FourierReferenceTests
             Complex[] input = FourierReference.Deterministic(length, length);
             FourierTransformResult result = Forward(input, FourierNormalization.None);
             Complex[] expected = FourierReference.ForwardDft(input);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             Assert.True(FourierReference.MaxCoefficientError(result.Coefficient, expected) <= bound);
         }
 
@@ -250,7 +250,7 @@ public sealed class FourierReferenceTests
             Complex[] input = FourierReference.Deterministic(length, length + 1000);
             FourierTransformResult result = Forward(input, FourierNormalization.None);
             Complex[] expected = FourierReference.ForwardDft(input);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             Assert.True(FourierReference.MaxCoefficientError(result.Coefficient, expected) <= bound);
         }
     }

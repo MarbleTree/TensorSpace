@@ -34,7 +34,7 @@ public sealed class FourierSymmetryTests
             foreach (FourierNormalization normalization in EnumValues())
             {
                 FourierTransformResult result = Forward(input, normalization);
-                double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+                double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
                 int pairChecks = 0;
                 for (int bin = 1; bin <= (length - 1) / 2; bin++)
                 {
@@ -73,7 +73,7 @@ public sealed class FourierSymmetryTests
         {
             Complex[] input = FourierReference.Deterministic(length, length + 37);
             FourierTransformResult result = Forward(input, FourierNormalization.None);
-            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, FourierReference.MaxComplexModulus(input));
             bool asymmetric = false;
             for (int bin = 1; bin <= (length - 1) / 2; bin++)
             {
@@ -103,7 +103,7 @@ public sealed class FourierSymmetryTests
 
             FourierTransformResult original = Forward(input, FourierNormalization.None);
             FourierTransformResult conjugate = Forward(conjugated, FourierNormalization.None);
-            double bound = FourierReference.AbsoluteErrorBound(length, original.InternalTransformLength, original.ScaleFactor, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.AbsoluteErrorBound(length, original.InternalTransformLength, original.ScaleFactor, FourierReference.MaxComplexModulus(input));
             for (int bin = 0; bin < length; bin++)
             {
                 int mirror = (length - bin) % length;

@@ -66,7 +66,7 @@ public sealed class FourierRoundTripTests
                     FourierTransformResult forward = Forward(input, forwardMode);
                     FourierTransformResult roundTrip = Inverse(forward.Coefficient.ToArray(), inverseMode);
                     double beta = forward.ScaleFactor * roundTrip.ScaleFactor * (double)length;
-                    double bound = FourierReference.RoundTripErrorBound(length, forward.InternalTransformLength, beta, FourierReference.MaxComponentMagnitude(input));
+                    double bound = FourierReference.RoundTripErrorBound(length, forward.InternalTransformLength, beta, FourierReference.MaxComplexModulus(input));
                     Complex[] expected = FourierReference.Scale(input, beta);
                     Assert.True(FourierReference.MaxCoefficientError(roundTrip.Coefficient, expected) <= bound);
                 }
@@ -88,7 +88,7 @@ public sealed class FourierRoundTripTests
                     FourierTransformResult inverse = Inverse(input, inverseMode);
                     FourierTransformResult roundTrip = Forward(inverse.Coefficient.ToArray(), forwardMode);
                     double beta = inverse.ScaleFactor * roundTrip.ScaleFactor * (double)length;
-                    double bound = FourierReference.RoundTripErrorBound(length, inverse.InternalTransformLength, beta, FourierReference.MaxComponentMagnitude(input));
+                    double bound = FourierReference.RoundTripErrorBound(length, inverse.InternalTransformLength, beta, FourierReference.MaxComplexModulus(input));
                     Complex[] expected = FourierReference.Scale(input, beta);
                     Assert.True(FourierReference.MaxCoefficientError(roundTrip.Coefficient, expected) <= bound);
                 }
@@ -96,8 +96,10 @@ public sealed class FourierRoundTripTests
         }
     }
 
+    // This fact compares the input norm with the reconstructed norm, so it is a norm-preservation
+    // (Parseval-style) check, not an independent reconstruction-error check (F35).
     [Fact]
-    public void RoundTripRatioAgainstTheIndependentReferenceStaysInsideTheRelativeModel()
+    public void RoundTripPreservesTheInputNormWithinTheRelativeModel()
     {
         int[] lengths = [2, 3, 4, 5, 6, 7, 8, 9, 12, 16, 17, 31, 32, 33, 64, 100, 128, 255, 256];
         foreach (int length in lengths)
@@ -122,7 +124,7 @@ public sealed class FourierRoundTripTests
             FourierTransformResult forward = Forward(input, FourierNormalization.None);
             FourierTransformResult roundTrip = Inverse(forward.Coefficient.ToArray(), FourierNormalization.Backward);
             double beta = forward.ScaleFactor * roundTrip.ScaleFactor * (double)length;
-            double bound = FourierReference.RoundTripErrorBound(length, forward.InternalTransformLength, beta, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.RoundTripErrorBound(length, forward.InternalTransformLength, beta, FourierReference.MaxComplexModulus(input));
             Complex[] expected = FourierReference.Scale(input, beta);
             double error = FourierReference.MaxCoefficientError(roundTrip.Coefficient, expected);
             Assert.True(error <= bound);
@@ -139,9 +141,81 @@ public sealed class FourierRoundTripTests
             FourierTransformResult forward = Forward(input, FourierNormalization.Orthonormal);
             FourierTransformResult roundTrip = Inverse(forward.Coefficient.ToArray(), FourierNormalization.Orthonormal);
             double beta = forward.ScaleFactor * roundTrip.ScaleFactor * (double)length;
-            double bound = FourierReference.RoundTripErrorBound(length, forward.InternalTransformLength, beta, FourierReference.MaxComponentMagnitude(input));
+            double bound = FourierReference.RoundTripErrorBound(length, forward.InternalTransformLength, beta, FourierReference.MaxComplexModulus(input));
             Complex[] expected = FourierReference.Scale(input, beta);
             Assert.True(FourierReference.MaxCoefficientError(roundTrip.Coefficient, expected) <= bound);
+        }
+    }
+
+    // F35: the expected coefficient target is derived from the requested normalization modes alone
+    // (Backward/Forward/Orthonormal pairs give beta = 1, None pairs give beta = N, mixed pairs are
+    // derived from the modes), never from production ScaleFactor metadata.
+    [Fact]
+    public void IndependentMathematicalRoundTripTargetStaysInsideThePredeclaredModel()
+    {
+        int[] lengths = [2, 3, 4, 5, 6, 7, 8, 9, 12, 16, 17, 31, 32, 33, 64, 100, 128, 255, 256];
+        foreach (int length in lengths)
+        {
+            Complex[] input = FourierReference.Deterministic(length, length + 61);
+            foreach (FourierNormalization firstMode in EnumValues())
+            {
+                foreach (FourierNormalization secondMode in EnumValues())
+                {
+                    FourierTransformResult forward = Forward(input, firstMode);
+                    FourierTransformResult roundTrip = Inverse(forward.Coefficient.ToArray(), secondMode);
+                    double beta = FourierReference.IdealRoundTripFactor(firstMode, FourierDirection.Forward, secondMode, FourierDirection.Inverse, length);
+                    Complex[] expected = FourierReference.Scale(input, beta);
+                    double bound = FourierReference.RoundTripErrorBound(length, forward.InternalTransformLength, beta, FourierReference.MaxComplexModulus(input));
+                    Assert.True(FourierReference.MaxCoefficientError(roundTrip.Coefficient, expected) <= bound);
+
+                    FourierTransformResult inverseFirst = Inverse(input, firstMode);
+                    FourierTransformResult inverseRoundTrip = Forward(inverseFirst.Coefficient.ToArray(), secondMode);
+                    double inverseBeta = FourierReference.IdealRoundTripFactor(firstMode, FourierDirection.Inverse, secondMode, FourierDirection.Forward, length);
+                    Complex[] inverseExpected = FourierReference.Scale(input, inverseBeta);
+                    double inverseBound = FourierReference.RoundTripErrorBound(length, inverseFirst.InternalTransformLength, inverseBeta, FourierReference.MaxComplexModulus(input));
+                    Assert.True(FourierReference.MaxCoefficientError(inverseRoundTrip.Coefficient, inverseExpected) <= inverseBound);
+                }
+            }
+        }
+    }
+
+    // F35: genuine relative reconstruction error ||computed - expected||_2 / ||expected||_2 against
+    // the independent mathematical target, with a separately predeclared constant.
+    [Fact]
+    public void RelativeReconstructionErrorAgainstTheIndependentTargetStaysInsideThePredeclaredModel()
+    {
+        int[] lengths = [2, 3, 4, 5, 6, 7, 8, 9, 12, 16, 17, 31, 32, 33, 64, 100, 128, 255, 256];
+        foreach (int length in lengths)
+        {
+            Complex[] input = FourierReference.Deterministic(length, length + 71);
+            foreach (FourierNormalization firstMode in EnumValues())
+            {
+                foreach (FourierNormalization secondMode in EnumValues())
+                {
+                    FourierTransformResult forward = Forward(input, firstMode);
+                    FourierTransformResult roundTrip = Inverse(forward.Coefficient.ToArray(), secondMode);
+                    double beta = FourierReference.IdealRoundTripFactor(firstMode, FourierDirection.Forward, secondMode, FourierDirection.Inverse, length);
+                    Complex[] expected = FourierReference.Scale(input, beta);
+                    double relativeBound = FourierReference.RelativeReconstructionErrorBound(length, forward.InternalTransformLength);
+                    double relativeError = FourierReference.RelativeReconstructionError(roundTrip.Coefficient, expected);
+                    Assert.True(relativeError <= relativeBound);
+                }
+            }
+        }
+    }
+
+    // F35: the zero-reference case of the relative reconstruction measure is explicit.
+    [Fact]
+    public void RelativeReconstructionErrorIsZeroForTheZeroSignal()
+    {
+        foreach (int length in new int[] { 1, 2, 5, 8, 16 })
+        {
+            Complex[] input = new Complex[length];
+            FourierTransformResult forward = Forward(input, FourierNormalization.Orthonormal);
+            FourierTransformResult roundTrip = Inverse(forward.Coefficient.ToArray(), FourierNormalization.Orthonormal);
+            double beta = FourierReference.IdealRoundTripFactor(FourierNormalization.Orthonormal, FourierDirection.Forward, FourierNormalization.Orthonormal, FourierDirection.Inverse, length);
+            Complex[] expected = FourierReference.Scale(input, beta);
+            Assert.Equal(0d, FourierReference.RelativeReconstructionError(roundTrip.Coefficient, expected));
         }
     }
 }

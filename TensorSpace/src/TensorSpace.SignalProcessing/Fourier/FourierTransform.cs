@@ -10,25 +10,6 @@ namespace TensorSpace.SignalProcessing.FourierTransforms;
 public sealed class FourierTransform
 {
     public const int MaxSupportedTransformLength = 1 << 29;
-    private const long MaxBluesteinInternalLength = 1L << 30;
-    private const int ComplexBytes = 16;
-    private const long FixedOverheadBytes = 1024;
-
-    private static readonly AlgorithmDescriptor ForwardDescriptor = new(
-        "fourier.forward",
-        new Version(1, 0, 0),
-        AlgorithmCapability.Transform,
-        "none",
-        optionsSchemaVersion: "1",
-        outputSchemaVersion: "1");
-
-    private static readonly AlgorithmDescriptor InverseDescriptor = new(
-        "fourier.inverse",
-        new Version(1, 0, 0),
-        AlgorithmCapability.Transform,
-        "none",
-        optionsSchemaVersion: "1",
-        outputSchemaVersion: "1");
 
     private readonly FourierBackendAdapter _backendAdapter;
     private readonly Action<string>? _checkpointObserver;
@@ -53,16 +34,16 @@ public sealed class FourierTransform
         _elapsedTimeProvider = elapsedTimeProvider;
     }
 
-    public AlgorithmDescriptor ForwardAlgorithmDescriptor => ForwardDescriptor;
+    public AlgorithmDescriptor ForwardAlgorithmDescriptor => FourierAlgorithmDescriptors.Forward;
 
-    public AlgorithmDescriptor InverseAlgorithmDescriptor => InverseDescriptor;
+    public AlgorithmDescriptor InverseAlgorithmDescriptor => FourierAlgorithmDescriptors.Inverse;
 
     public NumericResult<FourierTransformResult> Forward(
         ReadOnlySpan<Complex> input,
         FourierNormalization normalization,
         NumericContext context)
     {
-        return Transform(input, normalization, FourierDirection.Forward, ForwardDescriptor, context);
+        return Transform(input, normalization, FourierDirection.Forward, FourierAlgorithmDescriptors.Forward, context);
     }
 
     public NumericResult<FourierTransformResult> Inverse(
@@ -70,7 +51,7 @@ public sealed class FourierTransform
         FourierNormalization normalization,
         NumericContext context)
     {
-        return Transform(input, normalization, FourierDirection.Inverse, InverseDescriptor, context);
+        return Transform(input, normalization, FourierDirection.Inverse, FourierAlgorithmDescriptors.Inverse, context);
     }
 
     private NumericResult<FourierTransformResult> Transform(
@@ -109,49 +90,30 @@ public sealed class FourierTransform
             return Fail(failure);
         }
 
-        // Step 3: checked work and memory estimate calculation.
+        // Step 3: checked work and memory estimate calculation. The planning helper is constant-time,
+        // allocation-free and reads no element of the input.
         int length = input.Length;
-        FourierBackendPath backendPath = IsPowerOfTwo(length) ? FourierBackendPath.Radix2 : FourierBackendPath.Bluestein;
-        long internalTransformLength;
-        long estimatedWorkUnits;
-        long estimatedAdditionalMemoryBytes;
-
-        if (backendPath == FourierBackendPath.Radix2)
+        FourierTransformPlan plan = FourierTransformPlan.Create(length);
+        if (plan.Status != FourierPlanStatus.Eligible)
         {
-            internalTransformLength = length;
-            int levels = CeilingLog2(internalTransformLength);
-            estimatedWorkUnits = checked((long)length * (levels + 6L));
-            estimatedAdditionalMemoryBytes = checked((ComplexBytes * 2L * (long)length) + FixedOverheadBytes);
-        }
-        else
-        {
-            long twoNMinusOne = checked((2L * (long)length) - 1L);
-            if (twoNMinusOne > MaxBluesteinInternalLength)
+            return Fail(plan.Status switch
             {
-                return NumericResult<FourierTransformResult>.Failure(
+                FourierPlanStatus.ExceedsVendorInternalLength => NumericResult<bool>.Failure(
                     FourierErrorCodes.UnsupportedLength,
-                    $"A Bluestein internal transform length of at least {twoNMinusOne} exceeds the vendor limit {MaxBluesteinInternalLength}.");
-            }
-
-            internalTransformLength = PowerOfTwoAtOrAbove(twoNMinusOne);
-            int levels = CeilingLog2(internalTransformLength);
-            estimatedWorkUnits = checked(
-                (3L * internalTransformLength * (levels + 1L))
-                + (7L * (long)length)
-                + (3L * internalTransformLength)
-                + 4L);
-            estimatedAdditionalMemoryBytes = checked(
-                (ComplexBytes * 3L * (long)length)
-                + (ComplexBytes * 2L * internalTransformLength)
-                + FixedOverheadBytes);
+                    $"A Bluestein internal transform length of at least {plan.RequiredInternalLength} exceeds the vendor limit {FourierTransformPlan.MaxBluesteinInternalLength}."),
+                FourierPlanStatus.ExceedsIntegerLength => NumericResult<bool>.Failure(
+                    FourierErrorCodes.UnsupportedLength,
+                    $"A Bluestein internal transform length of {plan.RequiredInternalLength} is not representable as a positive length."),
+                _ => NumericResult<bool>.Failure(
+                    FourierErrorCodes.UnsupportedLength,
+                    $"A transform length of {length} exceeds the supported limit {MaxSupportedTransformLength}."),
+            });
         }
 
-        if (internalTransformLength > int.MaxValue)
-        {
-            return NumericResult<FourierTransformResult>.Failure(
-                FourierErrorCodes.UnsupportedLength,
-                $"A Bluestein internal transform length of {internalTransformLength} is not representable as a positive length.");
-        }
+        FourierBackendPath backendPath = plan.BackendPath;
+        int internalTransformLength = plan.InternalTransformLength;
+        long estimatedWorkUnits = plan.WorkUnits;
+        long estimatedAdditionalMemoryBytes = plan.MemoryBytes;
 
         // Step 4: work and memory preflight. This may fail before any element of the input is read.
         long memoryBudgetBytes = (long)context.Budget.MaxMemoryMegabytes * 1024L * 1024L;
@@ -261,8 +223,8 @@ public sealed class FourierTransform
             scaleFactor,
             coefficient.MoveToImmutable(),
             backendPath,
-            (int)internalTransformLength,
-            new FourierBackendProvenance(backendPath, (int)internalTransformLength),
+            internalTransformLength,
+            new FourierBackendProvenance(backendPath, internalTransformLength),
             algorithm);
 
         // Step 12: complete NumericResult success construction.
@@ -309,31 +271,4 @@ public sealed class FourierTransform
         return NumericResult<FourierTransformResult>.Failure(failure.ErrorCode, failure.ErrorMessage, failure.Warnings);
     }
 
-    private static bool IsPowerOfTwo(int value)
-    {
-        return value > 0 && (value & (value - 1)) == 0;
     }
-
-    private static long PowerOfTwoAtOrAbove(long value)
-    {
-        return value <= 1 ? 1L : 1L << CeilingLog2(value);
-    }
-
-    private static int CeilingLog2(long value)
-    {
-        if (value <= 1)
-        {
-            return 0;
-        }
-
-        long remaining = value - 1;
-        int log = 0;
-        while (remaining != 0)
-        {
-            remaining >>>= 1;
-            log++;
-        }
-
-        return log;
-    }
-}

@@ -5,7 +5,7 @@ namespace TensorSpace.SignalProcessing.FourierTransforms;
 
 public sealed class FourierTransformResult
 {
-    public FourierTransformResult(
+    internal FourierTransformResult(
         int length,
         FourierDirection direction,
         FourierNormalization normalization,
@@ -34,6 +34,11 @@ public sealed class FourierTransformResult
         if (!double.IsFinite(scaleFactor) || scaleFactor <= 0d)
         {
             throw new ArgumentOutOfRangeException(nameof(scaleFactor), scaleFactor, "Scale factor must be finite and greater than zero.");
+        }
+
+        if (scaleFactor != FourierNormalizationScale.ScaleFactor(normalization, direction, length))
+        {
+            throw new ArgumentOutOfRangeException(nameof(scaleFactor), scaleFactor, "Scale factor must be the factor implied by the normalization, direction and length.");
         }
 
         if (coefficient.Length != length)
@@ -68,6 +73,16 @@ public sealed class FourierTransformResult
         }
 
         ArgumentNullException.ThrowIfNull(algorithm);
+        AlgorithmDescriptor expectedAlgorithm = direction == FourierDirection.Forward
+            ? FourierAlgorithmDescriptors.Forward
+            : FourierAlgorithmDescriptors.Inverse;
+        if (algorithm.Id != expectedAlgorithm.Id || algorithm.Capability != expectedAlgorithm.Capability)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(algorithm),
+                algorithm,
+                "The algorithm descriptor must be the one registered for the transform direction.");
+        }
 
         Length = length;
         Direction = direction;

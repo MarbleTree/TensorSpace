@@ -2,7 +2,7 @@ namespace TensorSpace.SignalProcessing.FourierTransforms;
 
 public sealed class FourierBackendProvenance
 {
-    public FourierBackendProvenance(FourierBackendPath backendPath, int internalTransformLength)
+    internal FourierBackendProvenance(FourierBackendPath backendPath, int internalTransformLength)
     {
         if (!Enum.IsDefined(backendPath))
         {

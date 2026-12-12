@@ -161,6 +161,8 @@ using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
 using TensorSpace.SignalProcessing.Spectral;
 using TensorSpace.SignalProcessing.Windows;
+using System.Numerics;
+using TensorSpace.SignalProcessing.FourierTransforms;
 
 const int count = 64;
 const double frequency = 0.125;
@@ -409,6 +411,50 @@ if (invalid.IsSuccess || invalid.ErrorCode != SmoothingErrorCodes.WindowExceedsI
 	throw new InvalidOperationException("Expected the stable window-exceeds-input failure.");
 }
 Console.WriteLine($"Expected numerical failure preserved: {invalid.ErrorCode}");
+// T6.1 general-purpose complex Fourier transform, reached through package references only.
+Complex[] fourierSignal = [Complex.One, new Complex(2d, 0d), new Complex(3d, 0d), new Complex(4d, 0d)];
+FourierTransform fourier = new();
+if (FourierBackendProvenance.ProviderName != "ManagedFourierTransformProvider"
+	|| FourierBackendProvenance.ProviderSource != "private-instance"
+	|| FourierBackendProvenance.DependencyVersion != "MathNet.Numerics 5.0.0"
+	|| FourierBackendProvenance.ScalingRequested != "NoScaling")
+{
+	throw new InvalidOperationException("T6.1 Fourier package provenance constants mismatch.");
+}
+FourierTransformResult coefficients = Require(fourier.Forward(fourierSignal, FourierNormalization.Backward, context));
+if (coefficients.Length != 4
+	|| coefficients.Direction != FourierDirection.Forward
+	|| coefficients.Normalization != FourierNormalization.Backward
+	|| coefficients.ScaleFactor != 1d
+	|| coefficients.BackendPath != FourierBackendPath.Radix2
+	|| coefficients.InternalTransformLength != 4
+	|| coefficients.Backend.BackendPath != FourierBackendPath.Radix2
+	|| coefficients.Backend.InternalTransformLength != 4
+	|| coefficients.Algorithm.Id != "fourier.forward")
+{
+	throw new InvalidOperationException("T6.1 Fourier forward provenance or normalization mismatch.");
+}
+Complex firstNonDcCoefficient = coefficients.Coefficient[1];
+if (Math.Abs(firstNonDcCoefficient.Real + 2d) > 1e-12 || Math.Abs(firstNonDcCoefficient.Imaginary - 2d) > 1e-12)
+{
+	throw new InvalidOperationException("T6.1 Fourier independently known coefficient mismatch.");
+}
+Console.WriteLine($"T6.1 Fourier forward: N={coefficients.Length}; provider={FourierBackendProvenance.ProviderName} ({FourierBackendProvenance.ProviderSource}); path={coefficients.BackendPath}; internal={coefficients.InternalTransformLength}; scale={coefficients.ScaleFactor}; X[1]={firstNonDcCoefficient.Real}+{firstNonDcCoefficient.Imaginary}i");
+double[] originalValues = [1d, 2d, 3d, 4d];
+FourierTransformResult reconstructed = Require(fourier.Inverse(coefficients.Coefficient.ToArray(), FourierNormalization.Backward, context));
+double maximumReconstructionError = 0d;
+for (int index = 0; index < 4; index = index + 1)
+{
+	double realError = reconstructed.Coefficient[index].Real - originalValues[index];
+	double imaginaryError = reconstructed.Coefficient[index].Imaginary;
+	maximumReconstructionError = Math.Max(maximumReconstructionError, Math.Sqrt((realError * realError) + (imaginaryError * imaginaryError)));
+}
+if (maximumReconstructionError > 1e-12 || reconstructed.ScaleFactor != 0.25 || reconstructed.BackendPath != FourierBackendPath.Radix2 || reconstructed.InternalTransformLength != 4)
+{
+	throw new InvalidOperationException("T6.1 Fourier inverse reconstruction mismatch.");
+}
+Console.WriteLine($"T6.1 Fourier inverse: scale={reconstructed.ScaleFactor}; max complex reconstruction error={maximumReconstructionError:E}; provider={FourierBackendProvenance.ProviderName}");
+
 Console.WriteLine("External package consumer passed using package references only.");
 
 static T Require<T>(NumericResult<T> result)

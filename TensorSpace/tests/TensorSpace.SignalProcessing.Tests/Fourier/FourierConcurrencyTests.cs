@@ -123,6 +123,60 @@ public sealed class FourierConcurrencyTests
         Assert.Equal(before, InputBits(input));
     }
 
+    // F34: forward and inverse operations share one service instance across the radix-2 and Bluestein
+    // paths, and every concurrent observation must equal the sequential one bit-for-bit, including
+    // metadata and warnings. MathNet's shared parallel infrastructure is not claimed to be isolated.
+    [Fact]
+    public void SequentialAndConcurrentResultsAgreeAcrossLengthsAndDirections()
+    {
+        FourierTransform service = new();
+        foreach (int length in new int[] { 256, 1024, 1023, 1025 })
+        {
+            Complex[] input = FourierReference.Deterministic(length, length + 13);
+            long[] inputBefore = InputBits(input);
+            NumericResult<FourierTransformResult> sequentialForward = service.Forward(input, FourierNormalization.Orthonormal, CreateContext());
+            NumericResult<FourierTransformResult> sequentialInverse = service.Inverse(input, FourierNormalization.Backward, CreateContext());
+            Assert.True(sequentialForward.IsSuccess);
+            Assert.True(sequentialInverse.IsSuccess);
+
+            NumericResult<FourierTransformResult>[] concurrent = new NumericResult<FourierTransformResult>[8];
+            Parallel.For(
+                0,
+                concurrent.Length,
+                index => concurrent[index] = index % 2 == 0
+                    ? service.Forward(input, FourierNormalization.Orthonormal, CreateContext())
+                    : service.Inverse(input, FourierNormalization.Backward, CreateContext()));
+
+            foreach (NumericResult<FourierTransformResult> result in concurrent)
+            {
+                Assert.True(result.IsSuccess);
+                NumericResult<FourierTransformResult> expected = result.Value.Direction == FourierDirection.Forward
+                    ? sequentialForward
+                    : sequentialInverse;
+                AssertEquivalent(expected, result);
+            }
+
+            Assert.Equal(inputBefore, InputBits(input));
+        }
+    }
+
+    private static void AssertEquivalent(NumericResult<FourierTransformResult> expected, NumericResult<FourierTransformResult> actual)
+    {
+        FourierTransformResult a = expected.Value;
+        FourierTransformResult b = actual.Value;
+        long[] aBits = CoefficientBits(a);
+        long[] bBits = CoefficientBits(b);
+        Assert.Equal(aBits, bBits);
+        Assert.Equal(a.Length, b.Length);
+        Assert.Equal(a.Direction, b.Direction);
+        Assert.Equal(a.Normalization, b.Normalization);
+        Assert.True(a.ScaleFactor == b.ScaleFactor);
+        Assert.Equal(a.BackendPath, b.BackendPath);
+        Assert.Equal(a.InternalTransformLength, b.InternalTransformLength);
+        Assert.Equal(a.Algorithm.Id, b.Algorithm.Id);
+        Assert.Equal(expected.Warnings.Length, actual.Warnings.Length);
+    }
+
     private static long[] InputBits(Complex[] input)
     {
         long[] bits = new long[input.Length * 2];
