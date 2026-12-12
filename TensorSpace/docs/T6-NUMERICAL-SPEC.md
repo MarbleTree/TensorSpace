@@ -1,8 +1,8 @@
 # T6 Fourier Numerical Specification (design only)
 
-**Status:** T6.0-R1 design refinement. No production Fourier API exists. Every numeric statement below is either a definition, a derivation, or a statement about the verified backend; none is a claim of measured production behavior.
+**Status:** T6.0-R2 design refinement. No production Fourier API exists. Every numeric statement below is either a definition, a derivation, or a statement about the verified backend; none is a claim of measured production behavior.
 
-**Baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f` (T6.0 accepted in principle; this document is the R1 refinement of `499e2dff34637386bdea82663d0871fe08fe6392`).
+**Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (T6.0-R1 accepted in principle; this document is the R2 refinement, resolving findings F16–F25 recorded in `T6.0-REVIEW-REFINEMENT.md`).
 
 ---
 
@@ -130,47 +130,75 @@ with `E_abs` from §5, and assert the DC and Nyquist imaginary parts are within 
 
 binary64: machine epsilon `ε = 2⁻⁵² ≈ 2.2204e-16`, unit roundoff `u = 2⁻⁵³ ≈ 1.1102e-16`.
 
-**Model (radix-2 path).** A radix-2 FFT of length `N = 2^p` performs `p = log₂N` stages of `N/2` butterflies. The standard forward-stability result for the FFT algorithm gives, for the computed transform `X̂`:
+**The Fourier matrix norm (F16).** For the unnormalized DFT matrix `F` of order `N`, `FᴴF = N·I` (§3), so every singular value is `√N` and
 
 ```
-‖X̂ − X‖₂  ≤  c_bt · u · log₂N · ‖x‖₂
+‖F‖₂ = √N  ,   ‖F·x‖₂ = √N · ‖x‖₂
 ```
 
-where `c_bt` is an implementation constant that this design does **not** claim a value for.
-
-**Fourier-matrix norm (F02 correction).** The unnormalized DFT matrix `F` satisfies `FᴴF = N·I` (§3), hence `‖F‖₂ = √N`. Any operator-norm bound on the *output* therefore carries `√N` relative to the input 2-norm, and any bound expressed only in terms of the elementwise input scale `M = max|x[n]|` carries `N`, because `‖x‖₂ ≤ √N · M`. The previous draft wrote the per-element bound with a single `√N` substitution and no statement of where it came from; the canonical forms, with the matrix norm identified, are:
+Any forward-error statement written against the input 2-norm therefore carries `√N`, and any statement written against the elementwise input scale `M = max|x[n]|` carries `N`, because
 
 ```
-‖X̂ − X‖₂       ≤  c_bt · u · log₂N · ‖x‖₂
-|X̂[k] − X[k]|   ≤  ‖X̂ − X‖₂  ≤  c_bt · u · log₂N · ‖x‖₂  ≤  c_bt · u · log₂N · √N · M
+‖x‖₂ ≤ √N · M
 ```
 
-**Normalization-dependent scaling.** Applying the TensorSpace scale factor `α` (§2) adds one correctly rounded multiply per element, so for a normalized transform with factor `α`:
+The previous draft identified this norm in prose but left the actual equations with a single `√N` substitution; the corrected canonical forms below carry it explicitly.
+
+**Normwise model.** `L` is the applicable logarithmic stage-count model and `c` an implementation constant this design does **not** claim a value for:
 
 ```
-|α·X̂[k] − α·X[k]|        ≤  α · c_bt · u · log₂N · √N · M
-|α·X̂[k] − X_target[k]|   ≤  α · c_bt · u · log₂N · √N · M  +  u · |α·X̂[k]|
+‖X̂ − X‖₂  ≲  c · u · L · √N · ‖x‖₂
 ```
 
-where `X_target[k] = α · X[k]` is the exact normalized value and the second term is the rounding of the scaling multiplication itself. Substituting the three normalized factors gives absolute bounds `c_bt · u · log₂N · √N · M` (`None`/`Backward` forward), `c_bt · u · log₂N · M / √N` (`Forward`), and `c_bt · u · log₂N · M` (`Orthonormal`).
-
-**Model (Bluestein path).** For non-power-of-two `N` the backend computes a length-`m = CeilingToPowerOfTwo(2N − 1)` convolution. Additional error sources, verified in source: per-butterfly `Complex.Cos`/`Complex.Sin` twiddle evaluations (each correctly rounded to ≈1 ulp of its argument, but the argument `π k² / N` is itself rounded), the chirp sequence `exp(i π k² / N)`, the pointwise complex multiply, and the final rescale by `1/m` and conjugate multiply. The Bluestein path therefore has its **own** implementation constant `c_bl`, and the model is
+**Per-element conservative model.** Because `max|e[k]| ≤ ‖e‖₂` and `‖x‖₂ ≤ √N · M`,
 
 ```
-‖X̂ − X‖₂  ≤  c_bl · u · log₂m · ‖x‖₂ ,   m = CeilingToPowerOfTwo(2N − 1)
+|X̂[k] − X[k]|  ≲  c · u · L · N · M
 ```
+
+with `L = log₂N` for the radix-2 path. The `N` factor is the composition of the operator norm `√N` with the `√N` implicit in `M → ‖x‖₂`; it is **not** a stage-count factor and must not be reduced to `√N` in the per-element form.
+
+**Normalization-dependent scaling.** Applying the TensorSpace factor `α` (§2) in a separate pass contributes two further terms, kept separate: the approximation of `α` itself relative to the mathematical factor (relative error at most `u`, absorbed into `c`), and the rounding of the scaling multiplication:
+
+```
+|α·X̂[k] − α·X[k]|        ≲  c · u · L · |α| · N · M
+|α·X̂[k] − X_target[k]|   ≲  c · u · L · |α| · N · M  +  u · |α · X̂[k]|
+```
+
+with `X_target[k] = α · X[k]` the exact normalized value and the second term the rounding of the scaling multiplication itself. Normal-range scale relationships:
+
+| Mode | `|α|` | Per-element scale |
+|---|---|---|
+| `None`; `Backward` forward; `Forward` inverse | `1` | `O(u · L · N · M)` |
+| `Forward` forward; `Backward` inverse | `1/N` | `O(u · L · M)` |
+| `Orthonormal` both directions | `1/√N` | `O(u · L · √N · M)` |
+
+These relationships hold for **normal-range** arithmetic. They are **not** extended unconditionally to subnormal arithmetic: a subnormal operand changes the effective unit roundoff, and no relative-error statement is made about subnormal intermediates (§8, "Denormals").
+
+**Model (Bluestein path).** For non-power-of-two `N` the backend computes a length-`m = CeilingToPowerOfTwo(2N − 1)` convolution, so the stage-count model is `L = ⌈log₂m⌉ + 1` and the path carries its **own** implementation constant `c_bl`:
+
+```
+‖X̂ − X‖₂  ≲  c_bl · u · L · √N · ‖x‖₂   ⇒   |X̂[k] − X[k]|  ≲  c_bl · u · L · N · M
+```
+
+Additional error sources verified in the pinned source are **named, not bounded**: per-butterfly `Complex.Cos`/`Complex.Sin` twiddles of a rounded exponent argument, the chirp sequence `exp(i π k² / N)` whose angle reaches `π N` (so the chirp argument alone carries representation error of order `π · N · u`, which the `N` factor of the per-element model absorbs but does not prove bounded), the pointwise complex multiply, and the internal `(1/m)` rescale with a chirp conjugate multiply. **A logarithmic stage-count model alone does not establish a proven error bound for the chirp construction** (§10).
 
 **No ordering law (F02).** Nothing in the source and nothing in the analysis establishes that `c_bl ≥ c_bt`, or that Bluestein error is larger than radix-2 error for the same `N`: the chirp twiddles are evaluated at angles up to `2π` while the radix-2 twiddles reach `π`, and the convolution result is itself scaled by `1/m`, which shrinks intermediates. The previous draft asserted `E_abs_Bluestein ≥ E_abs_Radix2`; that assertion is **removed**. Non-power-of-two lengths are covered by the same formula with the internal length `m` available in the result metadata (`InternalTransformLength`) and by a separate, larger safety constant `C₃` (§5.3). The design states the model, **not** a closed-form constant, and does not compare the two paths.
 
-**Tolerance definitions used by tests (defined independently of production output).** For a fixture with input magnitude scale `M = max|x[n]|`, transform length `N`, and Bluestein internal length `m`:
+**Tolerance definitions used by tests (defined independently of production output).** For a fixture with input magnitude scale `M = max|x[n]|`, transform length `N`, and Bluestein internal length `m`, with the path-applicable stage-count model:
 
 ```
-E₂(N, x)      = C₂ · u · log₂(N + 1) · ‖x‖₂                 (2-norm comparison)
-E_abs(N, x)   = C₁ · u · log₂(N + 1) · √N · M               (per-element comparison)
-E_rel(N)      = C₃ · u · log₂(N + 1)                        (Parseval relative comparison)
+L(N)  = ⌈log₂(N + 1)⌉                       radix-2 path (N a power of two)
+L(N)  = ⌈log₂(m + 1)⌉ + 1                   Bluestein path, m = CeilingToPowerOfTwo(2N − 1)
+
+E_abs(N, x, α)          = C₁ · u · L(N) · |α| · N · M                 (per-element comparison)
+E_rt(N, x, α_f, α_i)    = C₂ · u · L(N) · |α_f · α_i| · N · M         (round-trip comparison)
+E_rel(N)                = C₃ · u · L(N)                               (Parseval relative comparison)
 ```
 
-**Predeclared constants, fixed before any production Fourier code exists (F08):**
+`E_abs` is the acceptance criterion for every transform comparison in `T6-TEST-PLAN.md`. The normwise form of §5 carries **no engineering constant of its own**; where a 2-norm comparison is used it is derived from the per-element threshold through `‖e‖₂ ≤ √N · max|e[k]|`, the only relationship the design establishes between the two forms (§9.4 records why the measured normwise ratios are larger than the per-element ones).
+
+**Predeclared constants, fixed before any production Fourier code exists (F08, F16):**
 
 ```
 C₁ = 64      C₂ = 64      C₃ = 256
@@ -178,30 +206,33 @@ C₁ = 64      C₂ = 64      C₃ = 256
 
 Justification, independent of production output:
 
-- `log₂(N + 1)` bounds the stage count for both paths and is `≤ 31` for every supported length, so the model factor is at most `31 · u ≈ 3.5e-15` times `√N · M`.
-- `C₁ = C₂ = 64 = 2⁶` and `C₃ = 256 = 2⁸` are powers of two, so the constants themselves are exact binary64 values and cannot introduce rounding into the tolerance computation.
+- `L(N) ≤ 31` for every supported length (`N ≤ 2²⁹` on the radix-2 path, `m ≤ 2³⁰` on the Bluestein path — `T6-IMPLEMENTATION-PLAN.md` §4.3), so the model factor is at most `31 · u ≈ 3.4e-15` before the `|α| · N · M` factor.
+- `C₁ = C₂ = 64 = 2⁶` and `C₃ = 256 = 2⁸` are powers of two, so the constants are exact binary64 values and cannot round inside the tolerance computation.
 - `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes (doubling the exponent range), sums `N` terms, and compares two independently computed transforms.
-- Corroboration, not calibration: an independent compensated, angle-reduced direct DFT (§5.6) measured absolute error `7.8e-15` for `N ≤ 64` with `M = 1`, i.e. `≈ 1.1 · u · N`. `E_abs` at `N = 64` is `64 · u · 7 · 8 ≈ 3.9e-13`, about `50×` that measured reference error. The constants are a safety margin over the **theoretical** model; they are **not** read off any production-versus-reference margin, because no production Fourier code exists.
+- Independent reference error is a **stated component** of the threshold, not an after-the-fact adjustment: an `O(N²)` reference accumulates `N` terms per output, so its own absolute error is `O(u · N · M)` before compensation; with compensated (Neumaier) summation and mandatory twiddle-angle reduction it measured `7.8e-15 ≈ 1.1 · u · N` for `N ≤ 64`, `M = 1`, against `E_abs = 64 · u · ⌈log₂65⌉ · 64 · 1 = 64 · u · 7 · 64 ≈ 3.2e-12` at `N = 64` — a margin of about `4.1e2×` over the reference error alone.
+- Corroboration, not calibration: measured ratios against the corrected per-element model `u · L(N) · N · M` (§9.4) are at most `0.13` for the radix-2 path and `17.2` for the Bluestein path, so `C₁ = 64` leaves a margin of at least `3.7×` at the worst measured Bluestein length and `4.9e2×` for radix-2; the measured round-trip ratio `0.064` leaves `C₂ = 64` a margin of at least `1.0e3×`; measured Parseval relative error is at most `3.1e-15` against `E_rel = 3.1e-13` at `N = 1024`, a margin of `1.0e2×`. These margins let a reviewer check the constants against the model; they are **not** read off any production-versus-reference margin, because no production Fourier code exists.
 
 Three tiers are kept distinct throughout: (i) **theoretical models** — the formulas above with unspecified `c_bt`, `c_bl`; (ii) **engineering test thresholds** — the same formulas with `C₁`, `C₂`, `C₃`; (iii) **measured backend behavior** — the probe data in §9.4, informational only, never used to define (i) or (ii).
 
 **Relation to `NumericContext` tolerances.** `context.RelativeTolerance` (default `1e-8`) and `context.AbsoluteTolerance` (default `1e-10`) are **consumer-facing** tolerances used for precondition checks (conjugate symmetry in `FourierRealReconstructor`) and are always looser than the numerical model above. The numerical model is never expressed in terms of `NumericContext` tolerances, so a caller cannot weaken the engine's own accuracy statement by loosening them.
 
-**Round-trip error (F02 re-derivation).** Composing forward then inverse applies two transforms plus at most one scaling. In the 2-norm, for normalization with factors `α_f`, `α_i` and `α_f · α_i · N = 1` (the three round-trip-safe modes):
+**Round-trip error (F16 re-derivation).** Composing forward then inverse applies two transforms plus at most two scalings. In the per-element form, for normalization factors `α_f`, `α_i`:
 
 ```
-‖x̂ − x‖₂ / ‖x‖₂  ≲  c_bt,forward · u · log₂N  +  c_bt,inverse · u · log₂N
+|x̂[n] − α_f · α_i · N · x[n]|  ≲  C₂ · u · L(N) · |α_f · α_i| · N · M  +  scaling-rounding terms
 ```
 
-i.e. round-trip **relative** 2-norm error is `O(u log₂N)`, roughly twice the single-transform factor, independent of `N`. In the **absolute** per-element form the normalization matters: the `None` mode composes to `N · x`, so the absolute bound scales with `N · M`, while `Backward`/`Forward`/`Orthonormal` keep the absolute bound at the scale of `M`. For `N = 1` the round trip is the identity with scale factor exactly `1`, so it is exact. For power-of-two `N`, `α = 1/N` is exact, so round-trip error is pure transform error; for other `N` the scaling rounding term `u · |α·X̂[k]|` of §5 also applies.
+For the three round-trip-safe modes `α_f · α_i · N = 1`, so the target is `x[n]` itself and the per-element scale is `O(u · L · M)`; for `None` the target is `N · x[n]` and the scale is `O(u · L · N · M)`. In the normwise form the two contributions are `c_f · u · L · √N · ‖x‖₂` (forward) and `c_i · u · L · √N · ‖X̂‖₂ = c_i · u · L · N · ‖x‖₂` (inverse of the computed spectrum), so the relative 2-norm round-trip error is `O(u · L)` — roughly twice the single-transform factor, independent of `N`. For `N = 1` the round trip is the identity with scale factor exactly `1`, so it is exact. For power-of-two `N`, `α = 1/N` is exact, so round-trip error is pure transform error; for other `N` the scaling-rounding term `u · |α · X̂[k]|` of §5 also applies.
 
-**Parseval comparison tolerance (F02).** `S(X) = α² · N · S(x)` is checked as a **relative** comparison. Both sides are independently computed (one from the input, one from the output), each with compensated (Neumaier) summation of `re² + im²`, and each summand carries the transform error of §5 squared in magnitude. The relative tolerance is `E_rel(N) = C₃ · u · log₂(N + 1)`, which is `2 ·` the single-transform relative factor plus the summation and squaring slack; no claim is made that compensated summation is error-free.
+**Parseval comparison tolerance (F16).** `S(output) = α² · N · S(input)` is checked as a **relative** comparison with tolerance `E_rel(N) = C₃ · u · L(N)`. Both sides are independently computed (one from the input, one from the output), each with compensated (Neumaier) summation of `re² + im²`, and each summand carries the transform error of §5 squared in magnitude. No claim is made that compensated summation is error-free.
 
-**Conjugate-symmetry comparison tolerance (F02).** The residual `|X[k] − conj(X[N − k mod N])|` is the difference of two independently computed values, so its bound is the **sum** of two per-element bounds: `2 · E_abs(N, x)`. DC and Nyquist imaginary parts are bounded by one `E_abs(N, x)`. Comparison arithmetic is overflow-safe (§4).
+**Conjugate-symmetry comparison tolerance (F16).** The residual `|X[k] − conj(X[(N − k) mod N])|` is the difference of two independently computed values, so its bound is the **sum** of two per-element bounds: `2 · E_abs(N, x, α)`. DC and Nyquist imaginary parts are bounded by one `E_abs(N, x, α)`. Comparison arithmetic is overflow-safe (§4).
+
+**Real-reconstruction residual tolerances (F16, F20).** Two distinct quantities are kept separate and never conflated: the **input** conjugate-symmetry acceptance test is a comparison in **original input coefficient units** against the caller-supplied `context` tolerances (no model tolerance is applied to it), while the **output** imaginary-residual acceptance is in **normalized inverse-output units** and is governed by the model tolerance `E_abs(N, x, α)` of §5. The input symmetry residual is **not** described as scaled by the inverse normalization factor; see `T6-FOURIER-CONTRACTS.md` §4 for the full contract.
 
 **Independent reference-computation error (F02).** The reference DFTs in `T6-TEST-PLAN.md` are `O(N²)` and are **not** negligible against the production error at the lengths where they are used. A naive reference accumulates `≈ N` terms per output, so its own absolute error is `O(u · N · M)`; measured, an independent compensated reference reached `7.8e-15 ≈ 1.1 · u · N` for `N ≤ 64`, `M = 1`. Two further reference requirements follow from the same analysis: (a) the reference must **reduce the twiddle angle** `2π k n / N` modulo `2π` before calling `Cos`/`Sin`, otherwise the argument itself carries up to `2π · N · u` of representation error, which at `N = 1024` is `≈ 7e-13` and would dominate; (b) the reference must use compensated summation. Test comparisons are `production − reference`, so the acceptance threshold must cover **both** errors; the constants above are sized for that, and the reference error is a stated component, not an after-the-fact adjustment.
 
-**No exactness claims (F02).** The design does **not** claim correctly rounded FFT results, does not claim a value for `c_bt` or `c_bl`, does not claim a MathNet-specific proven error bound, does not claim `Math.Sqrt`/`Math.Cos`/`Math.Sin` are correctly rounded on any platform, and does not claim cross-platform bitwise equality. The determinism promise is scoped to fixed runtime, pinned provider instance, input, and options.
+**No exactness claims (F02, F16, F24).** The design does **not** claim correctly rounded FFT results, does not claim a value for `c_bt` or `c_bl`, does not claim a MathNet-specific proven error bound, does not claim that a logarithmic stage-count model alone bounds the Bluestein chirp construction, does not claim any accuracy figure for individual twiddle or chirp evaluations, does not claim `Math.Sqrt`/`Math.Cos`/`Math.Sin` are correctly rounded on any platform, and does not claim cross-platform bitwise equality. The determinism promise is scoped to fixed runtime, pinned provider implementation, input, and options.
 
 ## 6. DC and Nyquist conventions
 
@@ -236,11 +267,28 @@ CyclesPerSample[k]  = s(k) / N
 
 `FourierNormalization` is **not** an input to, or a field of, the frequency-axis operation or result (F03): bin coordinates are properties of the transform length and the sampling interval, not of a scaling convention. Finite-output requirement, overflow/underflow, signed-zero policy (`Frequency[0]` is `+0.0`, and a negative signed index times a positive resolution yields a negative zero only when the index is zero, which it is not) and invalid-argument handling (`ΔT` non-finite, zero, or negative, or a null/blank unit → `fourier.invalid_sampling_interval`) and non-representable-resolution handling (the computed `1 / (N · ΔT)` overflows or underflows → `fourier.frequency_resolution_invalid`) are specified in `T6-FOURIER-CONTRACTS.md` §5.
 
-Literal fixture (F03): `N = 8`, `ΔT = 0.5` ⇒ `FrequencyResolution = 1 / (8 · 0.5) = 0.25`, and
+Literal fixtures (F03, F17, independently specified):
 
 ```
-Frequency = 0, 0.25, 0.5, 0.75, −1, −0.75, −0.5, −0.25
+N = 8 , ΔT = 0.5   ⇒ FrequencyResolution = 1 / (8 · 0.5) = 0.25
+  SignedIndex        = 0, 1, 2, 3, -4, -3, -2, -1
+  Frequency          = 0, 0.25, 0.5, 0.75, -1, -0.75, -0.5, -0.25
+  CyclesPerSample    = 0, 0.125, 0.25, 0.375, -0.5, -0.375, -0.25, -0.125
+
+N = 4 , ΔT = 0.25  ⇒ FrequencyResolution = 1 / (4 · 0.25) = 1
+  SignedIndex        = 0, 1, -2, -1
+  Frequency          = 0, 1, -2, -1
+  CyclesPerSample    = 0, 0.25, -0.5, -0.25
+
+N = 6 , ΔT = 2     ⇒ FrequencyResolution = 1 / 12   (not exactly representable; asserted by tolerance)
+  SignedIndex        = 0, 1, 2, -3, -2, -1
+  Frequency          = 0, 1/12, 1/6, -1/4, -1/6, -1/12   (only 0 and -1/4 exact)
+  CyclesPerSample    = 0, 1/6, 1/3, -1/2, -1/3, -1/6     (only 0 and -1/2 exact)
 ```
+
+The `N = 4` axis carries **negative** Nyquist (`-2`, i.e. `s(2) = 2 − 4 = −2`); the earlier draft's `0, 1, 2, -3` was a positive-Nyquist mis-mapping and is removed (F17). The `N = 6` fixture is likewise corrected in the same pass: `k = 3 = N/2` gives `s(3) = 3 − 6 = −3`, so the signed indices are `0, 1, 2, -3, -2, -1` (F17).
+
+The `N = 4` axis carries **negative** Nyquist (`-2`, i.e. `s(2) = 2 − 4 = −2`); the earlier draft's `0, 1, 2, -3` was a positive-Nyquist mis-mapping and is removed (F17).
 
 **FFT shift changes positions, not coordinates (F04).** `Shift` is defined by `output[j] = input[(j + h) mod N]` with `h = ⌈N/2⌉`, so the coefficient at output position `j` is original bin index `k = (j + h) mod N` and keeps the signed coordinate `s(k)` of that bin index. `InverseShift` is the exact inverse permutation `input[k] = output[(k − h) mod N]`. For `N = 8` (`h = 4`) the shifted positions hold original bins `4, 5, 6, 7, 0, 1, 2, 3` with signed coordinates `−4, −3, −2, −1, 0, 1, 2, 3`, which is increasing in frequency. Index arithmetic is overflow-safe: `j + h ≤ 2N − 2` can exceed `INT_MAX` for `N` near `2^30`, so the shift uses `long` intermediates or the branch form `j ≥ N − h ? j − (N − h) : j + h` (see `T6-IMPLEMENTATION-PLAN.md` §4.3).
 
@@ -260,34 +308,30 @@ Frequency = 0, 0.25, 0.5, 0.75, −1, −0.75, −0.5, −0.25
 
 ## 9. Backend numerical behavior (verified, must be documented to callers)
 
-1. **Twiddles are computed per butterfly**, via `Complex.Cos`/`Complex.Sin` of a rounded exponent argument — there is no precomputed twiddle table in the managed radix-2 path. Accuracy of each twiddle is ≈1 ulp of its own argument; the accumulation of that is inside the `c` constant of §5.
+1. **Twiddles are computed per butterfly**, via `Complex.Cos`/`Complex.Sin` of a rounded exponent argument — there is no precomputed twiddle table in the managed radix-2 path. The radix-2 exponent is `exponentSign · k · π / levelSize`, so every angle is bounded by `π` and no argument-reduction problem exists on that path. **No accuracy figure is claimed for an individual twiddle** (F24); their accumulation is inside the `c` constant of §5.
 2. **Non-power-of-two lengths use Bluestein**, with internal length `m = CeilingToPowerOfTwo(2N − 1)`, three length-`m` radix-2 transforms, a chirp sequence built from `exp(i π k² / N)`, and a final `(1/m) · conj(sequence[i]) · a[i]` combine. Extra rounding and larger temporaries are inherent.
 3. **`BluesteinSequenceLengthThreshold = 46341`** switches the chirp index expression to avoid `int` overflow in `k²`. Above that length the vendor's arithmetic form changes, which is a numerical discontinuity to note if such lengths are ever exercised.
-4. **Provider isolation (F01).** T6 never calls `FourierTransformControl.UseManaged()` and never reads `FourierTransformControl.Provider`. It holds a private `ManagedFourierTransformProvider` instance and calls its `Forward`/`Backward` methods directly with `FourierTransformScaling.NoScaling`. A native MKL Fourier provider selected by unrelated code in the same process therefore cannot change T6's numerics. The residual process-global dependency is `MathNet.Numerics.Threading.CommonParallel`, used by the radix-2 parallel path for `N ≥ 1024` and by Bluestein; it affects scheduling, not results (see `T6-IMPLEMENTATION-PLAN.md` §9).
+4. **Provider isolation (F01, F24).** T6 never calls `FourierTransformControl.UseManaged()` and never reads `FourierTransformControl.Provider`. It holds a **privately constructed** `ManagedFourierTransformProvider` (`new ManagedFourierTransformProvider()`) and calls its `Forward`/`Backward` methods directly with `FourierTransformScaling.NoScaling`. The vendor also exposes a lazily created singleton accessor `ManagedFourierTransformProvider.Instance`; T6 does **not** use that accessor. A probe against the installed 5.0.0 package confirmed a privately constructed object is a **distinct** object from the singleton (`p1 == p2` false, `p1 == Instance` false), and that both report `ToString() == "Managed"`. Isolation is therefore **structural**, not identity-based: the class carries no mutable instance state (its transform methods delegate to static methods and `InitializeVerify()`/`FreeResources()` are empty by source), so a private instance and the singleton compute the same values, and neither reads the provider global. A native MKL Fourier provider selected by unrelated code in the same process therefore cannot change T6's numerics. The residual process-global dependency is `MathNet.Numerics.Threading.CommonParallel`, used by the radix-2 parallel path for `N ≥ 1024` and by Bluestein; it affects scheduling, not results, and **complete isolation from shared vendor parallel infrastructure is not claimed** (see `T6-IMPLEMENTATION-PLAN.md` §9).
 5. **The vendor mutates its input array in place.** T6 always dispatches on a private copy.
 6. **`Fourier.Forward` without an options argument applies `1/√N`** (`FourierOptions.Default` selects `SymmetricScaling`), not identity. T6 never calls `Fourier.Forward` or `Fourier.Backward`; it calls the private provider instance with `FourierTransformScaling.NoScaling` (F01, F11).
 7. **No mixed-radix Cooley–Tukey path exists** in the managed provider; every non-power-of-two length goes through Bluestein.
 
 ### 9.4 Measured backend behavior (informational only)
 
-From a throwaway probe against the installed MathNet.Numerics 5.0.0 package, comparing the private managed instance against an independent compensated reference (complex-exponential fixture, `M = 1`). These numbers are **measurements**, not bounds, and are not used to define any tolerance:
+From a throwaway probe against the installed MathNet.Numerics 5.0.0 package (`net10.0`), comparing the managed provider against an independent compensated, angle-reduced reference (complex-exponential fixture, `M ≈ 1`, `u = 1.1102e-16`). Ratios are measured error divided by the **corrected** model factor; they are measurements, not bounds, and are not used to define any tolerance.
 
-| `N` | path | forward error vs reference | round-trip error |
-|---|---|---|---|
-| 8 | radix-2 | 4.44e-16 | — |
-| 16 | radix-2 | 9.44e-16 | — |
-| 128 | radix-2 | 2.13e-14 | — |
-| 1024 | radix-2 (parallel) | 7.11e-13 | 6.80e-16 |
-| 17 | Bluestein | 6.83e-15 | — |
-| 1023 | Bluestein | 1.16e-10 | 1.89e-13 |
-| 1025 | Bluestein | 7.23e-11 | 1.78e-13 |
+| Path | Lengths probed | max per-element ratio vs `u·L·N·M` | max normwise ratio vs `u·L·√N·‖x‖₂` | max round-trip ratio vs `u·L·N·M` |
+|---|---|---|---|---|
+| radix-2 | 8, 16, 128, 1024, 4096 | 0.13 | 0.81 | 0.064 |
+| Bluestein | 17, 100, 1023, 1025, 2047, 3001, 4095, 4097, 8191 | 17.2 | 3.3e2 | — |
 
-The Bluestein entries are larger because the internal length is `m = 2048`, and the reference error itself grows `O(u · N)`. No ordering law between the paths is implied (§5).
+Absolute forward errors ranged from `4.44e-16` (`N = 8`) to `4.55e-10` (`N = 8191`); round-trip absolute errors from `8.88e-16` (`N = 1024`) to `1.16e-12` (`N = 8191`); Parseval relative error at most `3.1e-15`. The normwise ratios are larger than the per-element ratios because `‖e‖₂ ≈ √N · RMS(e)` while the per-element ratio uses `max|e|`; that is why 2-norm acceptance is **derived** from the per-element threshold (§5) rather than asserted with its own constant. The chirp angle term `π · N · u` is `5.71e-12` at `N = 8191`, about `1.3%` of the measured absolute error `4.55e-10` — consistent with the `N` factor of the per-element model, and still not a proof of a bound. No ordering law between the paths is implied (§5).
 
 ## 10. What is not claimed
 
 - No correctly rounded or minimal-error FFT.
-- No error bound with a proven constant, and no claim of a MathNet-specific proven error bound.
+- No accuracy figure (such as "approximately one ulp") is claimed for individual twiddle or chirp evaluations; measured twiddle behavior is informational only (F24).
+- No claim that a logarithmic stage-count model alone establishes a proven error bound for MathNet's Bluestein chirp construction (F16).
 - No claim that Bluestein error is greater than, less than, or equal to radix-2 error.
 - No claim that `Math.Sqrt`, `Math.Cos`, or `Math.Sin` are correctly rounded on any platform, and no claim that a composition of individually correctly rounded operations is itself correctly rounded.
 - No bitwise equality across platforms, runtimes, or providers.

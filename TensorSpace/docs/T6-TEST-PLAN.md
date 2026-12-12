@@ -1,8 +1,8 @@
 # T6 Fourier Test Plan (design only)
 
-**Status:** T6.0-R1 design refinement. No test is written or claimed. This plan fixes the independent reference strategy and the fixture catalogue **before** any production Fourier result exists, so that tolerances cannot be tuned to production output.
+**Status:** T6.0-R2 design refinement. No test is written or claimed. This plan fixes the independent reference strategy and the fixture catalogue **before** any production Fourier result exists, so that tolerances cannot be tuned to production output.
 
-**Baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f` (refining `499e2dff34637386bdea82663d0871fe08fe6392`). The 588 accepted Release tests (Core 34, SignalProcessing 530, Serialization.Json 24) must remain green and unchanged.
+**Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`). The 588 accepted Release tests (Core 34, SignalProcessing 530, Serialization.Json 24) must remain green and unchanged.
 
 ---
 
@@ -26,25 +26,27 @@ Rules:
 
 ## 2. Tolerances — predeclared constants, fixed before production results exist (F08)
 
-The constants are **predeclared numbers**, justified from the theoretical model in `T6-NUMERICAL-SPEC.md` §5 and from an independent reference implementation. They are **not** derived from any production-versus-reference margin, because no production Fourier code exists:
+The constants are **predeclared numbers**, justified from the corrected theoretical model in `T6-NUMERICAL-SPEC.md` §5 (F16) and from an independent reference implementation. They are **not** derived from any production-versus-reference margin, because no production Fourier code exists:
 
 ```
 C₁ = 64      C₂ = 64      C₃ = 256
 ```
 
-Justification (recorded verbatim in the test source): `log₂(N + 1) ≤ 31` for every supported length; the constants are powers of two so they are exact binary64 values and cannot round; `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes, sums `N` terms, and compares two independently computed transforms; and the independent compensated reference measured `7.8e-15 ≈ 1.1 · u · N` at `N ≤ 64`, `M = 1`, against `E_abs = 64 · u · log₂(N+1) · √N ≈ 3.9e-13` at `N = 64` — a margin of about `50×` over the reference error alone.
+Justification (recorded verbatim in the test source): `L(N) ≤ 31` for every supported length (`N ≤ 2²⁹` radix-2, `m ≤ 2³⁰` Bluestein, `T6-IMPLEMENTATION-PLAN.md` §4.3); the constants are powers of two so they are exact binary64 values and cannot round inside the tolerance computation; `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes, sums `N` terms, and compares two independently computed transforms; the independent compensated reference's own error (`7.8e-15 ≈ 1.1 · u · N` at `N ≤ 64`, `M = 1`) is a **stated component** of the threshold against `E_abs = 64 · u · 7 · 64 ≈ 2.9e-12` at `N = 64`; and, as corroboration only, measured ratios against the corrected model `u · L(N) · N · M` are at most `0.13` (radix-2) and `17.2` (Bluestein), so `C₁ = 64` keeps a margin of at least `3.7×` at the worst measured length.
 
-With `u = 2⁻⁵³`, `M = max|x[n]|`, `‖x‖₂` the input 2-norm, `m = CeilingToPowerOfTwo(2N − 1)` the Bluestein internal length:
+With `u = 2⁻⁵³`, `M = max|x[n]|`, `‖x‖₂` the input 2-norm, `m = CeilingToPowerOfTwo(2N − 1)`, and the path-applicable stage-count model `L(N) = ⌈log₂(N + 1)⌉` (radix-2) or `⌈log₂(m + 1)⌉ + 1` (Bluestein):
 
 | Comparison | Tolerance |
 |---|---|
-| Per-element transform vs reference | `C₁ · u · log₂(N + 1) · √N · M` |
-| 2-norm transform vs reference | `C₂ · u · log₂(N + 1) · ‖x‖₂` |
-| Parseval sums (relative) | `C₃ · u · log₂(N + 1)` |
-| Round trip (per element) | `2 · C₁ · u · log₂(N + 1) · √N · M` for the three round-trip-safe modes; `N · M`-scaled form for `None` (composition multiplies by `N`) |
-| Conjugate-symmetry residual | `2 · C₁ · u · log₂(N + 1) · √N · M` (two independent computations) |
-| Bluestein lengths | the same formulas with `log₂(m + 1)` in place of `log₂(N + 1)`; **no multiplier is measured or asserted** — the previous draft's "measured multiplier" is removed (F02), and `C₃` carries the chirp and combine slack |
-| Normalized transforms | the same formulas multiplied by the result's `ScaleFactor`, plus the scaling-rounding term `u · |α · X̂[k]|` from `T6-NUMERICAL-SPEC.md` §5 |
+| Per-element transform vs reference | `C₁ · u · L(N) · |α| · N · M` |
+| Round trip (per element) | `C₂ · u · L(N) · |α_f · α_i| · N · M` |
+| Parseval sums (relative) | `C₃ · u · L(N)` |
+| Conjugate-symmetry residual | `2 · C₁ · u · L(N) · |α| · N · M` (two independent computations) |
+| 2-norm comparison, only where used | derived as `√N · E_abs` — **no separate constant is claimed** (F16) |
+| Bluestein lengths | the same formulas with `L(N)` already carrying `m`; **no multiplier is measured or asserted** and no ordering law versus radix-2 exists (F02) |
+| Normalized transforms | the `|α|` factor **is** the normalization dependence; where the target is the exact normalized value the scaling-rounding term `u · |α · X̂[k]|` is added |
+
+The `√N` of the Fourier-matrix norm and the `√N` implicit in `M → ‖x‖₂` both appear in the per-element form as the single factor `N` (F16); the earlier `√N`-only per-element form is removed everywhere. Normal-range assumptions are not extended to subnormal arithmetic: fixtures with subnormal inputs assert only finiteness, the underflow warning, and the reported count.
 
 Three tiers are kept distinct in every test source comment: theoretical model (unspecified `c_bt`, `c_bl`), engineering threshold (`C₁`, `C₂`, `C₃`), measured backend behavior (informational only).
 
@@ -90,7 +92,7 @@ The `1024` and `46341` classes are **explicitly required** because they are veri
 
 For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 
-- `ScaleFactor` is asserted **exactly** only where the contract establishes exactness: `1.0` for `None`/`Backward`-forward/`Forward`-inverse, and `1.0 / (double)N` for power-of-two `N`. For non-power-of-two `N`, `ScaleFactor` is asserted to equal the specified expression `1.0 / (double)N` or `1.0 / Math.Sqrt((double)N)` **as computed by the same expression** (i.e. the reported factor is the factor applied), not to equal a mathematical ideal (F05).
+- **`ScaleFactor` is asserted against the specified binary64 computation (F23), not against a hypothetical correctly rounded result.** The assertion is `reported == <expression>` where the expression is `1.0`, `1.0 / (double)N`, or `1.0 / Math.Sqrt((double)N)` evaluated in binary64 — i.e. the reported factor is the factor applied. **No test requires the value to differ from the correctly rounded mathematical result**: a composed computation may happen to equal it, and that outcome is permitted. Required length classes: `N = 1`; powers of two with **odd** exponent (`N = 2, 8, 32`, where `√N` is irrational so the factor is inexact); powers of two with **even** exponent (`N = 4, 16, 64`, where `1/√N` is exactly representable); non-power-of-two lengths (`N = 3, 6, 1000`). For power-of-two `N` the `1/N` factor is exactly representable so the assertion is exact; for `1/√N` with odd exponent the assertion is still exact **against the expression**, never against a mathematical `1/√N`.
 - Forward output equals `α_f` times the unscaled reference, within tolerance.
 - Inverse output equals `α_i` times the unscaled inverse reference, within tolerance.
 - Parseval identity for that mode, relative tolerance `C₃ · u · log₂(N+1)`.
@@ -115,34 +117,36 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 - `s(partner(k)) == −s(k)` except at self-paired bins.
 - **I-11 against T1:** for `0 ≤ k ≤ N/2`, `|s(k)| / N == SpectrumBin.FrequencyCyclesPerSample` from the accepted T1 estimator for the same `N`, and `|s(N/2)| / N == 0.5` — the mapping that preserves T1's positive one-sided Nyquist (F04).
 - **I-12 against T1:** `ResolveFrequencyAxis(N, ΔT, unit, context).FrequencyResolution == SpectralFrequencyResolution.Calculate(N, ΔT)` for a table of `N` and `ΔT` including subnormal, tiny, and large intervals.
-- **Literal frequency-axis fixtures (F03, independently specified):** `N = 8`, `ΔT = 0.5` ⇒ resolution `0.25`, `Frequency = 0, 0.25, 0.5, 0.75, −1, −0.75, −0.5, −0.25`, `SignedCyclesPerSample = 0, 0.125, 0.25, 0.375, −0.5, −0.375, −0.25, −0.125`. Second fixture `N = 4`, `ΔT = 0.25` ⇒ resolution `1`, `Frequency = 0, 1, 2, −3`. Third fixture `N = 6`, `ΔT = 2` ⇒ resolution `1/12`, asserted by tolerance.
+- **Literal frequency-axis fixtures (F03, F17, independently specified):** `N = 8`, `ΔT = 0.5` ⇒ resolution `0.25`, `Frequency = 0, 0.25, 0.5, 0.75, −1, −0.75, −0.5, −0.25`, `SignedCyclesPerSample = 0, 0.125, 0.25, 0.375, −0.5, −0.375, −0.25, −0.125`. Second fixture `N = 4`, `ΔT = 0.25` ⇒ resolution `1`, `SignedIndex = 0, 1, -2, -1`, `Frequency = 0, 1, -2, -1`, `SignedCyclesPerSample = 0, 0.25, -0.5, -0.25`. Third fixture `N = 6`, `ΔT = 2` ⇒ resolution `1/12`, `SignedIndex = 0, 1, 2, -3, -2, -1` (exact integers), `Frequency = 0, 1/12, 1/6, -1/4, -1/6, -1/12` and `SignedCyclesPerSample = 0, 1/6, 1/3, -1/2, -1/3, -1/6`, both asserted by tolerance because only `0` and the dyadic entries are exact. The earlier `N = 4` axis `0, 1, 2, -3` was a positive-Nyquist mis-mapping and is removed (F17).
 - Frequency-axis rejection, one code per condition: non-finite or non-positive `ΔT` and null/blank unit → `fourier.invalid_sampling_interval`; `N < 1` → `fourier.invalid_length`; `N > MaxSupportedTransformLength` → `fourier.unsupported_length`; a `ΔT` so small or large that the computed `FrequencyResolution` is not representable → `fourier.frequency_resolution_invalid`. All argument rejections are asserted to occur before allocation, matching the accepted T1 ordering. **No normalization argument is accepted or reported by the axis** (F03): a test asserts the axis result type has no `Normalization` member.
 
 ### 3.6 FFT shift and inverse shift
 
 - Exact index tables pinned for `N = 1…12`, both directions, with the single `h = ⌈N/2⌉` definition and `InverseShift` as the exact inverse permutation (F04).
-- `h` reported in the result and asserted; `SourceIndex` mapping (`(j + h) mod N`) asserted where requested.
+- `h` reported in the result and asserted; **no `SourceIndex` array is published (F22)**. Instead `OriginalIndexAtShiftedPosition` and `ShiftedPositionOfOriginalIndex` are asserted to be exact inverses of each other and to agree with the permutation `Shift` actually performs, for `N = 1…12` (odd and even).
 - For all `N`: `Shift ∘ InverseShift == InverseShift ∘ Shift == identity`; for even `N`, additionally `Shift ∘ Shift == identity`.
 - Element multiset preserved **bitwise**, including signed zero and subnormals: `-0.0` must stay `-0.0`.
 - Shifted axis labels pinned: even `N` → `−N/2 … N/2 − 1`; odd `N` → `−(N − 1)/2 … (N − 1)/2`.
 - **Coordinates follow coefficients, not positions (F04):** for `N = 8`, shifted positions `0…7` hold bins `4, 5, 6, 7, 0, 1, 2, 3` with signed coordinates `−4, −3, −2, −1, 0, 1, 2, 3`; asserted exactly.
-- Overflow-safe index arithmetic asserted at `N = 2^30`-scale lengths by the branch form (no `int` overflow in `j + h`); asserted alongside the `fourier.unsupported_length` rejection above `MaxSupportedTransformLength`.
+- Index arithmetic is asserted total at the adopted limits: `N = 2²⁹` accepted, `N = 2²⁹ + 1` rejected with `fourier.unsupported_length`, and the branch-form mapping utilities asserted free of `int` overflow at `N = 2²⁹` (F18, F22 — pure arithmetic tests, no array allocation).
 - The Nyquist signed coordinate is `−N/2` in **both** unshifted and shifted conventions (F04); the mapping to T1's `+0.5` one-sided bin is pinned by a separate test so the convention cannot drift silently.
 
 ### 3.7 Real-input conveniences and reconstruction
 
 - `ForwardReal` equals `Forward` on the zero-imaginary expansion, bitwise (identical code path after expansion).
 - `Reconstruct` success on genuinely symmetric inputs, with `MaxSymmetryResidual` and `MaxOutputImaginaryResidual` reported and within tolerance.
-- **Conjugate-pair preservation during reconstruction (F06):** for each compared pair, the test asserts the two partner residuals are each within tolerance and that the reported maximum equals the largest observed pair residual computed by the test's own independent comparison — i.e. the engine's reported diagnostic is not merely a presence flag.
+- **Conjugate-pair count (F20):** the number of comparisons is asserted to be `floor(N/2) + 1` — `N = 7` gives three ordinary pairs plus the self-paired DC bin; `N = 8` gives three ordinary pairs plus DC and Nyquist. A test asserts the engine does not compare a pair twice.
+- **Conjugate-pair preservation during reconstruction (F06, F20):** for each compared pair, the test asserts the two partner residuals are each within tolerance and that the reported maximum equals the largest observed pair residual computed by the test's own independent comparison — i.e. the engine's reported diagnostic is not merely a presence flag.
+- **Unit separation (F20):** `MaxSymmetryResidual` is asserted to be in **original input coefficient units** (a fixture scales the input by a power of two and asserts the reported symmetry residual scales identically, **not** by `ScaleFactor`), while `MaxOutputImaginaryResidual` is asserted in **normalized inverse-output units** (it scales with the output `ScaleFactor`).
 - `Reconstruct` failure with `fourier.conjugate_symmetry_violation` on: a single perturbed partner, a nonzero DC imaginary part, a nonzero Nyquist imaginary part (even `N`), and a near-miss at exactly the tolerance boundary on **both** sides (inclusive boundary: `residual == tolerance` passes, `nextafter(tolerance, +∞)` fails) (F06).
 - `Reconstruct` never repairs: the input is unchanged and no symmetrized output is produced on failure.
 - Tolerance composition asserted with the **four-component scale** `max(|a.re|,|a.im|,|b.re|,|b.im|)` and the overflow-safe comparison form; asserted that a pair whose difference overflows to `±Inf` fails rather than passing (F06).
-- Post-inverse imaginary-residual acceptance asserted: an output imaginary part above `E_abs(N, x)` fails with `fourier.real_part_not_representable` and publishes no result.
+- Post-inverse imaginary-residual acceptance asserted against the **separate** output threshold `E_imag = E_abs(N, x, α_i)` in normalized inverse-output units with an inclusive boundary: an output imaginary part above it fails with `fourier.real_part_not_representable` and publishes no result. A fixture with deliberately approximate (within-tolerance) input symmetry is asserted to be **accepted at the input** and still bounded at the output — the two concerns are not conflated (F20).
 
 ### 3.8 Invalid and extreme inputs
 
 - Empty input → `fourier.empty_input`, for all four normalizations and both directions.
-- `NaN`, `+Inf`, `-Inf` in any position → `fourier.non_finite_input`. **Observation seam (F08):** "absence of a warning is not evidence that the backend was never called", and no production counter is authorized. The seam is a deterministic ordering test: a `NumericContext` whose `MaxIterations` is sized **exactly** to the input-validation pass, so that a call which reached the backend would report `fourier.resource_budget_exceeded` while the correct early rejection reports `fourier.non_finite_input`. Distinct failure codes prove the ordering; result metadata (`BackendPath`, `InternalTransformLength`) is the second observation seam and is asserted absent on failure.
+- `NaN`, `+Inf`, `-Inf` in any position → `fourier.non_finite_input`. **Backend invocation observation (F08, F21):** failure codes and backend metadata do **not** prove whether the backend was called. The seam is the internal deterministic backend adapter of `T6-IMPLEMENTATION-PLAN.md` §9.1 (no public test-only API, no mutable global production counter), which supports an actual invocation count. Asserted: count `0` after empty-input rejection, after `fourier.non_finite_input`, after `fourier.unsupported_length`, and after either preflight failure; count `1` for a successful transform; count `1` with publication suppressed for final-publication cancellation and deadline expiry; simulated cancellation and simulated deadline expiry **during** backend execution are honored at the next checkpoint. "Absence of a warning is not evidence that the backend was never called" — the count, not the warning list, is the observation. Real-backend integration tests remain in addition to these controlled execution tests.
 - `N < 1` argument rejection; `N > MaxSupportedTransformLength` → `fourier.unsupported_length`; unsupported enum value → `ArgumentOutOfRangeException` via the accepted `ValidateEnum` pattern.
 - Extreme scale: inputs near `DBL_MAX` with large `N` producing vendor `Inf`/`NaN` → `fourier.non_finite_output`, with no partial result published.
 - Tiny scale: subnormal inputs and `1/N` scaling underflow to zero — asserted as an accepted, documented outcome with the warning `fourier.normalization_underflow` and the reported element count (F05, Q-13).
@@ -150,9 +154,9 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 
 ### 3.9 Resource limits and execution failures
 
-- Work estimate above `MaxIterations` → `fourier.resource_budget_exceeded` before any allocation; memory estimate above `MaxMemoryMegabytes` → same code, before any allocation. **Preflight ordering asserted (F07):** finite-input validation precedes preflight, and preflight precedes substantial allocation and unbounded linear work; asserted by the `MaxIterations`-sized seam above.
+- Work estimate above `MaxIterations` → `fourier.resource_budget_exceeded` before any allocation; memory estimate above `MaxMemoryMegabytes` → same code, before any allocation. **Preflight ordering asserted (F19):** the §3 step order is implemented exactly — constant-time argument/length validation, initial checkpoint, checked estimate calculation, work/memory preflight, **then** checkpointed finite-input validation. Asserted by the adapter invocation count of §3.8 and by a `MaxIterations`-sized seam. **Documented precedence asserted:** an unaffordable operation with a non-finite input reports `fourier.resource_budget_exceeded`, not `fourier.non_finite_input`.
 - Bluestein estimate is strictly greater than the radix-2 estimate for the same `N`, asserted at `N = 1000` versus `N = 1024` — this pins the **formula's** direction (resource accounting), which is the compatibility risk identified in T1. It is not a statement about numerical error (F02).
-- Checked arithmetic asserted: `2N − 1`, `m = CeilingToPowerOfTwo(2N − 1)`, byte sizes, and work estimates are computed with checked arithmetic; asserted at `N = MaxSupportedTransformLength` and just above it.
+- Checked arithmetic asserted: `2N − 1`, `m = CeilingToPowerOfTwo(2N − 1)`, byte sizes, and work estimates are computed with checked arithmetic; asserted at `N = 2²⁹` (accepted) and `N = 2²⁹ + 1` (rejected) **as pure arithmetic tests with no array allocation** (F18). The vendor's own `CeilingToPowerOfTwo` guard at `2³⁰` is asserted by a direct call in the arithmetic test, so the limit is derived rather than asserted as a magic number.
 - Cancellation requested before start, during input copy, during output validation, and during normalization → `fourier.cancellation_requested`, no result published. **Checkpoint coverage asserted (F07):** every linear pass (validation, copy/expansion, output validation, normalization, result collection) has a checkpoint.
 - Deadline exceeded at each checkpoint → `fourier.time_budget_exceeded`, no result published, using `elapsed >= deadline` semantics consistent with the accepted T1–T5 contracts.
 - Cancellation requested **during** the backend call is asserted only as "honored at the next checkpoint", with no latency claim (the backend is uninterruptible).
@@ -183,3 +187,14 @@ Approximate additions per stage, for review only (not a gate): T6.1 ≈ 90–120
 ## 5. Preservation of existing coverage
 
 No existing test file is edited. `SpectralEstimator`, `SpectrumResult`, `SpectrumBin`, `SpectralPeakDetector`, and the T5 spectral-description tests remain exactly as accepted. **Verified (F15):** the existing spectral tests exercise only power-of-two lengths (`128, 256, 16, 32, 64, 2`, plus `sampleCount = 8` in the parameterized cases); T6 is the first place where odd, prime, and non-power-of-two lengths are defined and tested, and no T1 claim is extended to cover them. That gap is recorded as a **pre-existing T1 limitation**, not as a T6 defect, and T1 is not modified.
+
+**Hosted validation reconciliation (F25, resolved).** The following exact-SHA hosted conclusions were verified by the **independent reviewer** (not re-verified with this session's tooling, which cannot read the private repository's Actions pages):
+
+| Workflow | Commit | Run ID | Result |
+|---|---|---|---|
+| #68 | `2a776425cbc27c469f5f8df4653eb39394423e3f` | 48831788997 | Success |
+| #69 | `689c9a1257f8d29a86c92a114a55e34e71fc938f` | 48832894071 | Success |
+| #70 | `17284d988792fef76dcac48e83185fd02b8018ad` | 48927484368 | Success |
+| #71 | `d4d84a195bc415e8ec0d87155f36f368efe69632` | 48927656258 | Success |
+
+The reviewer inspected the actual Windows and Ubuntu logs for #69 and #71: both platforms passed **588/588** tests with zero failures, zero skipped tests, zero build warnings and zero build errors, and the isolated external package-only consumer passed. This is recorded as **independent-reviewer evidence**, distinct from developer-executed verification; the earlier "hosted-run reconciliation" blocker is removed.

@@ -1,8 +1,8 @@
 # T6 Fourier Implementation Plan (design only)
 
-**Status:** T6.0 design, refined at T6.0-R1. **Nothing in this plan is implemented.** The plan exists so that T6.1 implementation can be reviewed against a fixed, pre-committed shape. No stage below authorizes the next.
+**Status:** T6.0 design, refined at T6.0-R1 and T6.0-R2. **Nothing in this plan is implemented.** The plan exists so that T6.1 implementation can be reviewed against a fixed, pre-committed shape. No stage below authorizes the next.
 
-**T6.0 baseline:** `499e2dff34637386bdea82663d0871fe08fe6392`. **T6.0-R1 baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f`. Findings F01–F15 are resolved in `T6.0-REVIEW-REFINEMENT.md`.
+**T6.0 baseline:** `499e2dff34637386bdea82663d0871fe08fe6392`. **T6.0-R1 baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f`. **T6.0-R2 baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632`. Findings F01–F15 are resolved in `T6.0-REVIEW-REFINEMENT.md` §2; findings F16–F25 in §9.
 
 ---
 
@@ -63,28 +63,29 @@ tests/TensorSpace.SignalProcessing.Tests/Fourier/
 
 ## 3. Ordered implementation steps (T6.1)
 
-1. **Argument-shape validation.** Null checks (`ArgumentNullException.ThrowIfNull`), `ValidateEnum` on `normalization`, `Length >= 1` (empty → `fourier.empty_input`), and `Length <= MaxSupportedTransformLength` (§4.3, → `fourier.unsupported_length`).
-2. **Checked derived quantities.** Compute, in `long`, with explicit overflow checks (`AddChecked`/`MulChecked` helpers, no silent wrap):
+The ordering below is the **contract** (F19): it is the order every operation must execute, and every step is either a checkpoint boundary or contains per-element checkpoints.
+
+1. **Constant-time argument and length validation.** Null checks (`ArgumentNullException.ThrowIfNull`), `ValidateEnum` on `normalization`, `Length >= 1` (empty → `fourier.empty_input`), and `Length <= MaxSupportedTransformLength` (§4.3, → `fourier.unsupported_length`). **No element of the input is read in this step.**
+2. **Initial cancellation and deadline checkpoint.**
+3. **Checked work and memory estimate calculation.** Compute in `long`, with explicit overflow checks (`AddChecked`/`MulChecked` helpers, no silent wrap):
    * `twoNMinusOne = 2·N − 1`
    * `m = CeilingToPowerOfTwo(twoNMinusOne)` for the non-power-of-two path
    * array byte sizes `16·N`, `16·m`, `8·N`, `4·N`
    * the work estimate `W` (§4) and the memory estimate `M` (§5)
    Any checked overflow fails with `fourier.unsupported_length` before allocation.
-3. **Finite-input validation pass.** Scan every element; any NaN or ±∞ → `fourier.non_finite_input`, with a per-element execution checkpoint. This pass runs **before** preflight and before allocation, so a non-finite input never reaches the backend.
-4. **Work preflight.** `W > context.Budget.MaxIterations` → `fourier.resource_budget_exceeded`.
-5. **Memory preflight.** `M > context.Budget.MaxMemoryMegabytes · 1024 · 1024` → `fourier.resource_budget_exceeded`. Both preflights precede **any** substantial allocation and any unbounded linear work beyond the single input scan.
-6. **Provider acquisition (F01).** Obtain the operation's **private, isolated** managed provider instance (§9). No read of, write to, or initialization of `FourierTransformControl.Provider` occurs anywhere. Acquisition cannot fail for the managed provider (the class is constructible and `IsAvailable()` is `true` by source), so `fourier.backend_unavailable` is retained only for a future provider-selection change and is not reachable in T6.1 as designed.
-7. **Private work buffer.** Allocate `Complex[N]` and copy element-wise with a checkpoint per element. This is required because the vendor permutes and overwrites its argument (§4.6 of the architecture document).
-8. **Dispatch checkpoint** labelled `"fourier backend dispatch"`.
-9. **Single backend call.** `provider.Forward(work, FourierTransformScaling.NoScaling)` for forward, `provider.Backward(work, FourierTransformScaling.NoScaling)` for inverse. **No checkpoint exists inside this call.**
-10. **Post-backend checkpoint** labelled `"fourier backend completion"`.
-11. **Output validation pass.** Finite check per element (→ `fourier.non_finite_output`), checkpointed per element.
-12. **Normalization pass.** Multiply every element by the `ScaleFactor` computed in step §4.4, checkpointed per element, counting elements whose nonzero magnitude flushes to zero (→ `fourier.normalization_underflow` warning with the count).
-13. **Result construction.** `ImmutableArray<Complex>.Builder` → `MoveToImmutable()`, then the complete `FourierTransformResult` including provenance, direction metadata, warnings list, and the success `NumericResult` wrapper.
-14. **Final checkpoint** immediately before publication (the accepted publication-differential pattern).
-15. **Return** the already-constructed `NumericResult<FourierTransformResult>`.
+4. **Work and memory preflight.** `W > context.Budget.MaxIterations` → `fourier.resource_budget_exceeded`; `M > context.Budget.MaxMemoryMegabytes · 1024 · 1024` → the same code. **Documented precedence (F19):** a resource-budget failure may take precedence over a non-finite-input failure, because an unaffordable operation is rejected before the input is scanned. **No unbounded linear input scan may precede this step.**
+5. **Checkpointed finite-input validation.** Scan every element; any NaN or ±∞ → `fourier.non_finite_input`, with a per-element execution checkpoint.
+6. **Private buffer allocation and copying.** Obtain the operation's **private, isolated** managed provider instance (§9) — a constant-time construction that reads no vendor global — then allocate `Complex[N]` and copy element-wise with a checkpoint per element. This is required because the vendor permutes and overwrites its argument (§4.6 of the architecture document). Acquisition cannot fail for the managed provider (the class is constructible and `IsAvailable()` is `true` by source), so `fourier.backend_unavailable` is retained only for a future provider-selection change and is not reachable in T6.1 as designed.
+7. **Dispatch checkpoint** labelled `"fourier backend dispatch"`.
+8. **Single backend call.** `provider.Forward(work, FourierTransformScaling.NoScaling)` for forward, `provider.Backward(work, FourierTransformScaling.NoScaling)` for inverse. **No checkpoint exists inside this call.**
+9. **Post-backend checkpoint** labelled `"fourier backend completion"`.
+10. **Output validation and normalization.** Finite check per element (→ `fourier.non_finite_output`), then multiply every element by the `ScaleFactor` computed in §4.4, both checkpointed per element, counting elements whose nonzero magnitude flushes to zero (→ `fourier.normalization_underflow` warning with the count).
+11. **Complete immutable result construction.** `ImmutableArray<Complex>.Builder` → `MoveToImmutable()`, then the complete `FourierTransformResult` including provenance, direction metadata and the warnings list.
+12. **Complete `NumericResult` success construction.** The full success wrapper is built before any further checkpoint.
+13. **Final checkpoint** immediately before publication (the accepted publication-differential pattern).
+14. **Return** the already-constructed `NumericResult<FourierTransformResult>`.
 
-Steps 11–12 may be fused only if a benchmark demonstrates benefit; the fused form must preserve the per-element checkpoint sequence and the reported `ScaleFactor`.
+The output-validation and normalization passes of step 10 may be fused only if a benchmark demonstrates benefit; the fused form must preserve the per-element checkpoint sequence and the reported `ScaleFactor`.
 
 ## 4. Work estimates (v2)
 
@@ -98,7 +99,7 @@ Notation: `N` = transform length, `p = ⌈log₂N⌉`, `m = CeilingToPowerOfTwo(
 W_radix2(N) = N · (⌈log₂N⌉ + 3)
 ```
 
-One butterfly is counted as one iteration; the `+ 3` accounts for the reorder pass, the private copy pass, and the normalization pass. This is deliberately the accepted T1 formula so a T6 transform and a T1 spectral estimate preflight identically for the same `N`.
+One butterfly is counted as one iteration; the `+ 3` accounts for the reorder pass, the private copy pass, and the normalization pass. The expression is **derived from this operation's own pass inventory**; it happens to coincide with the accepted T1 formula, and that coincidence is noted for cross-milestone comparability but is not the reason the formula is chosen (F19).
 
 **Bluestein path, derived from `BluesteinConvolutionParallel`:** three length-`m` radix-2 transforms (`Radix2Forward(b)`, `Radix2Forward(a)`, `Radix2InverseParallel(a)`), a chirp build over `N` elements, two padded fills over `m`, one pointwise multiply over `m`, and a final combine over `N`:
 
@@ -117,17 +118,33 @@ W_bluestein(N) = 3 · m · (⌈log₂m⌉ + 1) + 4 · N + 3 · m + 4
 | Shift / inverse shift | `2·N` (one read and one write per element, no arithmetic) |
 | Bin-coordinate utilities | `1` (constant work, no allocation) |
 
-### 4.3 Supported length limits (checked arithmetic)
+### 4.3 Supported length limits (checked arithmetic) (F18)
 
-`Length` is `int`, so `N ≤ 2³¹ − 1`. The Bluestein path additionally requires `m` to be a valid `int` array length, and the vendor's own `k²` guard is `BluesteinSequenceLengthThreshold = 46341` (it switches the chirp expression, it does not bound `N`).
+`Length` is `int`, so `N ≤ 2³¹ − 1` by type. The path-specific limits are derived separately, and one conservative common limit is then adopted.
+
+**Radix-2 path arithmetic.** `Radix2Forward`/`Radix2Inverse` loop `for (levelSize = 1; levelSize < data.Length; levelSize *= 2)` and `Radix2Step` computes `step = levelSize << 1`, touching `samples[i]` and `samples[i + levelSize]`. With `N ≤ 2³⁰`, `levelSize ≤ 2²⁹` and `step ≤ 2³⁰`, so no `int` overflow occurs on this path; its binding constraint is the array-length limit, not an arithmetic one.
+
+**Bluestein path arithmetic.** `BluesteinConvolutionParallel` computes `m = ((n << 1) - 1).CeilingToPowerOfTwo()`. `MathNet.Numerics.Euclid.CeilingToPowerOfTwo` (pinned `v5.0.0`, `src/Numerics/Euclid.cs`) rejects any argument above `0x40000000 = 2³⁰` with `ArgumentOutOfRangeException` and returns at most `2³⁰`. Measured against the installed 5.0.0 package:
 
 ```
-twoNMinusOne = 2·N − 1                       (computed in long, checked)
-m            = CeilingToPowerOfTwo(twoNMinusOne)  (must be <= 2^30 to stay a safe int array length)
-MaxSupportedTransformLength = 2²⁹ + 1 = 536_870_913
+CeilingToPowerOfTwo(1_073_741_821) = 1_073_741_824
+CeilingToPowerOfTwo(1_073_741_823) = 1_073_741_824
+CeilingToPowerOfTwo(1_073_741_825) throws ArgumentOutOfRangeException
 ```
 
-`N > MaxSupportedTransformLength` fails with `fourier.unsupported_length` before allocation. In practice the memory preflight rejects such lengths far earlier; the explicit limit exists so the arithmetic is total rather than accidentally wrapped.
+So the Bluestein path requires `2N − 1 ≤ 2³⁰`, which for integer `N` gives `N ≤ 2²⁹`:
+
+```
+MaxSupportedTransformLength = 2²⁹ = 536_870_912
+```
+
+The earlier draft's `2²⁹ + 1` was **off by one**: `N = 2²⁹ + 1 = 536_870_913` gives `2N − 1 = 1_073_741_825 > 2³⁰`, which the vendor rejects with `ArgumentOutOfRangeException`, and the internal length would be `2³¹`, not a positive `Int32`.
+
+**Runtime array-length restriction.** .NET caps array length below `2³¹ − 1`; both `N ≤ 2²⁹` and `m ≤ 2³⁰` sit inside that cap, so the binding constraint is the vendor's `CeilingToPowerOfTwo` guard rather than the runtime cap.
+
+**Checked arithmetic.** `twoNMinusOne = 2·N − 1` and the byte/work estimates are computed in `long` with explicit checks **before** any `int` narrowing, so an `N` above the limit is rejected with `fourier.unsupported_length` rather than wrapped. `N = 2²⁹` is accepted and `N = 2²⁹ + 1` is rejected, asserted by pure arithmetic tests with no array allocation (`T6-TEST-PLAN.md` §3.9).
+
+**Memory is the practical gate, not the arithmetic one.** At `N = 2²⁹` the Bluestein inventory alone (`N + 2m` complex values with `m = 2³⁰`) is on the order of 80 GiB, which the memory preflight rejects long before the arithmetic limit matters; the explicit limit exists so the arithmetic is total rather than accidentally wrapped.
 
 ### 4.4 Scale-factor computation (F05)
 
@@ -161,23 +178,30 @@ The allowance grew from `512` to `1024` for the radix-2 rows because the result 
 
 **Compatibility note carried forward (verified against source):** the accepted T1 estimates are `N · (⌈log₂N⌉ + 3)` iterations and `16·N + 64·binCount + 512` bytes (`SpectralEstimator.cs`). Neither models the Bluestein path: for non-power-of-two `N` the vendor performs three length-`m` transforms and allocates `N + 2m` complex temporaries. T1's spectral tests use only power-of-two lengths, so this gap is a **confirmed pre-existing T1 limitation that is never exercised in T1**. T6 documents it; T1 is not modified.
 
-## 6. Cancellation and deadline contract
+## 6. Cancellation and deadline contract (F19)
 
-The operation reuses the accepted `CheckExecution(context, stopwatch, label)` shape: cancellation via `context.CancellationToken.IsCancelled` → `fourier.cancellation_requested`; elapsed time beyond `context.Budget.MaxWallClockTime` → `fourier.time_budget_exceeded`.
+The operation reuses the accepted `CheckExecution(context, stopwatch, label)` shape: cancellation via `context.CancellationToken.IsCancelled` → `fourier.cancellation_requested`; elapsed time beyond `context.Budget.MaxWallClockTime` → `fourier.time_budget_exceeded`, with `elapsed >= deadline` semantics matching the accepted T1–T5 contracts.
 
-Checkpoint sequence for a transform:
+Checkpoint sequence, identical to the step order of §3 (F19):
 
 ```
-input validation
-  → per-element input copy            (checked each element)
-  → backend dispatch
-  → [ UNINTERRUPTIBLE BACKEND CALL ]  (no checkpoint exists here)
-  → backend completion
-  → per-element output validation     (checked each element)
-  → per-element normalization         (checked each element)
-  → result construction
-  → result finalization               (immediately before publication)
+1  argument/length validation             (constant time, no checkpoint required)
+2  checkpoint                             (initial cancellation + deadline)
+3  checked estimate calculation
+4  work + memory preflight                (may fail before the input is read)
+5  checkpointed finite-input validation   (per-element)
+6  allocation + per-element copy          (per-element checkpoint)
+7  dispatch checkpoint
+8  [ UNINTERRUPTIBLE BACKEND CALL ]       (no checkpoint exists here)
+9  backend completion checkpoint
+10 output validation + normalization      (per-element checkpoints)
+11 immutable result construction
+12 complete NumericResult success construction
+13 final publication checkpoint
+14 return
 ```
+
+**Documented precedence (F19):** resource-budget failure at step 4 may take precedence over non-finite-input failure at step 5 when the operation is unaffordable. This is a contract statement, not an implementation convenience: **no unbounded linear input scan may precede work preflight.** Every linear pass (validation, copy/expansion, output validation, normalization, result collection) has a checkpoint.
 
 **Stated limitation, not a workaround:** the vendor Fourier path contains no cancellation, deadline, or progress hook. For `N ≥ 1024` and for every non-power-of-two `N` it also runs on the vendor's global parallel context. Therefore cancellation latency is bounded only by the whole transform. **No bounded cancellation latency inside a transform may be claimed, measured, or implied.** The preflight work estimate is the only mechanism available to a caller who wants to avoid a long transform, and it is an estimate.
 
@@ -200,12 +224,29 @@ The complete success object — `ImmutableArray` transfer, `FourierTransformResu
 
 * `new MathNet.Numerics.Providers.FourierTransform.ManagedFourierTransformProvider()` compiles: the class is public and constructible, so a **private instance** can be owned by the operation.
 * `instance.Forward(Complex[], FourierTransformScaling.NoScaling)` and `instance.Backward(Complex[], FourierTransformScaling.NoScaling)` compile: `Forward`/`Backward` are public and `FourierTransformScaling` is a public enum with members `NoScaling`, `SymmetricScaling`, `ForwardScaling`, `BackwardScaling`.
-* `ManagedFourierTransformProvider.Instance` is also public (a lazily created singleton), but T6 does not use it: a private instance keeps the operation independent of any other component's provider choice.
+* `ManagedFourierTransformProvider.Instance` is also public (a lazily created singleton accessor). T6 does **not** read it: the operation constructs its own object with `new ManagedFourierTransformProvider()`. A probe against the installed 5.0.0 package confirmed the two are **distinct objects** — two private constructions are not `==` to each other, and neither is `==` to `Instance` — while all report `ToString() == "Managed"`. Isolation is therefore **structural, not identity-based**: the class carries no mutable instance state (its transform methods delegate to `static` methods and `InitializeVerify()`/`FreeResources()` are empty by source), so a private instance and the singleton compute the same values and neither reads the provider global. **No claim is made that a private instance is a different implementation from the singleton** (F24). Direct use of `Instance` would also bypass global provider selection and would be acceptable on that ground; T6 prefers a private instance so the object is operation-owned.
 * Measured: for `N ∈ {1,2,3,4,5,7,8,16,17,128,1024,1023,1025}` a private instance's `Forward(…, NoScaling)` agreed **bitwise** with the global-provider path (difference `0` for every length), and `IsAvailable()` returned `true` without any initialization call.
 
 **Rejected (F01):** `FourierTransformControl.UseManaged()` and any read or write of `FourierTransformControl.Provider`. Those mutate or observe process-global state, which is not owned by TensorSpace; a caller, a test host, or another library could change it at any time, and the environment variable `MathNetNumericsFFTProvider` can change which provider `UseDefault()` selects. Global mutation is therefore not used as a substitute for isolation.
 
-**Residual global dependency (documented, not removable):** for `N >= 1024` and for every non-power-of-two `N`, the managed provider executes through `MathNet.Numerics.Threading.CommonParallel`, whose parallel context is process-global. Provider *selection* is isolated; low-level parallel scheduling is not, and that is stated.
+**Residual global dependency (documented, not removable):** for `N >= 1024` and for every non-power-of-two `N`, the managed provider executes through `MathNet.Numerics.Threading.CommonParallel`, whose parallel context is process-global. Provider *selection* is isolated; low-level parallel scheduling is not, and **complete isolation from shared vendor parallel infrastructure is not claimed** (F24).
+
+### 9.1 Backend execution observer (F21)
+
+Failure codes and backend metadata do **not** prove whether the backend was invoked: a result could carry `BackendPath` without a call having happened. T6 therefore specifies an internal, deterministic observation mechanism.
+
+* **Shape.** A package-private (or `internal`) adapter type in the Fourier namespace — for example `FourierBackendAdapter` — that wraps the single vendor call. Production code depends on it through a **non-public** type; there is **no public test-only API** and **no mutable global production counter**.
+* **Test seam.** The adapter is supplied to the operation through an internal construction path that only the test project can reach (a `friend`-style internal factory or an internal overload used by `FourierExecutionTests`), so production call sites cannot select it.
+* **Required capabilities.** The observer must support, deterministically:
+  1. an actual backend **invocation count** (the adapter records calls it personally made);
+  2. **dispatch observation** — which path the adapter was asked to run, asserted against `BackendPath`/`InternalTransformLength`;
+  3. **simulated cancellation during backend execution** — the adapter throws/returns a cancellation signal at a controlled point inside the call, so the operation's *next-checkpoint* behavior is testable without relying on an uninterruptible vendor call;
+  4. **simulated deadline expiry during backend execution** — the same seam with a stopwatch-expiring fixture;
+  5. **no invocation after failed preflight** — count asserted `0`;
+  6. **no invocation after invalid-input rejection** — count asserted `0`;
+  7. **final-publication cancellation and deadline tests** — the adapter count is asserted `1` while publication is asserted suppressed.
+* **Preservation.** Real-backend integration tests remain in addition to the controlled execution tests: the ordinary production path is still compared against the independent reference, so the observer never becomes the only evidence of backend behavior.
+* **Prohibited as evidence.** "Absence of a warning is not evidence that the backend was never called" (F08/F21): the count, not the warning list, is the observation.
 
 **Upstream source references, pinned to the release tag `v5.0.0`** (the version the dependency ships). The Fourier sources are **C#** (`.cs`) files under `src/Numerics/`, not Dart:
 
@@ -242,6 +283,8 @@ New production dependency, new assembly, new package version change, release tag
 3. New Fourier tests pass, with tolerances fixed in `T6-TEST-PLAN.md` before production results exist.
 4. Independent direct-DFT reference agreement for every supported length class.
 5. No change to any existing public signature, package version, dependency graph, JSON schema, unit, or coordinate convention.
-6. Resource estimates recorded as v1 formulas with their inventory and their "estimate, not measurement" caveat.
-7. Cancellation limitation stated, not obscured.
-8. Exact-SHA hosted workflow validation on both platforms for each stage commit, with job logs inspected.
+6. Resource estimates recorded as v2 formulas with their inventory and their "estimate, not measurement" caveat.
+7. Cancellation limitation stated, not obscured, and the §3 step order (F19) implemented exactly, including the resource-before-input precedence.
+8. Backend invocation counts observed through the internal adapter (F21) for the preflight-failure, invalid-input, success, and publication-cancellation cases.
+9. Length-limit arithmetic asserted at `N = 2²⁹` (accepted) and `N = 2²⁹ + 1` (rejected) with no array allocation (F18).
+10. Exact-SHA hosted workflow validation on both platforms for each stage commit, with job logs inspected.

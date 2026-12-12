@@ -1,8 +1,8 @@
 # T6 Fourier Contracts — Proposed Public API (design only)
 
-**Status:** T6.0-R1 design refinement. Nothing below is implemented, and no signature below is a published API. Signatures are proposals for independent review; they are written in the repository's established C# style so that review can be judged against the accepted Core contracts.
+**Status:** T6.0-R2 design refinement. Nothing below is implemented, and no signature below is a published API. Signatures are proposals for independent review; they are written in the repository's established C# style so that review can be judged against the accepted Core contracts.
 
-**Baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f` (refining `499e2dff34637386bdea82663d0871fe08fe6392`).
+**Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`; R1 baseline `689c9a1257f8d29a86c92a114a55e34e71fc938f`).
 
 ---
 
@@ -87,19 +87,39 @@ public sealed class FourierRealReconstructor
 }
 ```
 
-Contract (F06 — fully specified, no silent repair):
+Contract (F06, corrected by F20 — fully specified, no silent repair):
 
-- **Precondition.** Pairwise conjugate symmetry `input[k] ≈ conj(input[(N − k) mod N])` for every `k`, plus self-paired checks: DC (`k = 0`) and, for even `N`, Nyquist (`k = N/2`) must each have imaginary part within tolerance of zero. Each pair is compared **once**, not twice: the loop runs over `k ≤ ⌊(N − 1)/2⌋` plus the self-paired cases, so the number of comparisons is `⌈N/2⌉`.
-- **Comparison scale.** For a pair `(a, b)` the scale is `max(|a.re|, |a.im|, |b.re|, |b.im|)` — the maximum of all four components, so a pair of tiny values is not judged against a large partner, and a large pair is not judged only against its own imaginary part.
-- **Overflow-safe comparison.** The residual and the tolerance bound are both formed in the exponent-scaled form used by the accepted contracts (`Math.ILogB`, `Math.ScaleB`, `TryMultiplyDivide`): `a − b` can overflow to `±Inf`, and `context.RelativeTolerance · scale` can overflow to `Inf`, so neither is formed naively. Acceptance is
+- **Precondition: pairwise conjugate symmetry.** `input[k] ≈ conj(input[(N − k) mod N])` for every `k`, plus self-paired checks: DC (`k = 0`) and, for even `N`, Nyquist (`k = N/2`) must each have imaginary part within tolerance of zero. Each pair is compared **once**, so the number of unique comparisons, self-paired bins included, is
 
 ```
-absResidual ≤ context.AbsoluteTolerance + TryMultiplyDivide(context.RelativeTolerance, scale)
+floor(N/2) + 1
 ```
 
-with the boundary **inclusive** (`residual == tolerance` passes) and a non-finite residual always a failure.
-- **Reported diagnostics.** On success the result reports `MaxSymmetryResidual` (largest accepted pair residual, in the units of the input coefficients as scaled by `ScaleFactor`) and `MaxOutputImaginaryResidual` (largest imaginary part of the inverse-transform output). Both are `double`; when a residual is not representable it is reported as `+∞` with the failure code `fourier.scale_not_representable` rather than being clamped.
-- **Post-inverse acceptance.** The returned `ImmutableArray<double>` is accepted only if every discarded imaginary part is within the residual contract derived in `T6-NUMERICAL-SPEC.md` §5 (`E_abs(N, x)` for the requested normalization). Violation fails with `fourier.real_part_not_representable` and publishes no partial result.
+  For `N = 7`: three ordinary pairs `(1,6), (2,5), (3,4)` plus the self-paired DC bin — **four** comparisons. For `N = 8`: three ordinary pairs `(1,7), (2,6), (3,5)` plus the two self-paired bins DC (`k = 0`) and Nyquist (`k = 4`) — **five** comparisons. The earlier `⌈N/2⌉` count is replaced (F20).
+- **Comparison scale and residual norm.** For an ordinary pair the residual is the complex difference `r = a − conj(b)` with `a = input[k]`, `b = input[(N − k) mod N]`, and the scale is the maximum of the four component magnitudes `max(|a.re|, |a.im|, |b.re|, |b.im|)` — no squaring, no Euclidean norm, so no intermediate can overflow. For a self-paired bin the residual is `|input[k].im|` and the scale is `max(|input[k].re|, |input[k].im|)`.
+- **Overflow-safe comparison (concrete algorithm).** `a − b` can overflow to `±Inf` and `rel · scale` can overflow to `Inf`, so neither is formed naively; the accepted exponent-scaled helpers (`Math.ILogB`, `Math.ScaleB`, `TryMultiplyDivide`, checked add) are used:
+
+```
+AcceptPair(a, b, absTol, relTol):
+    r      = a − conj(b)                                (complex; may be non-finite)
+    if r.re or r.im is NaN or infinite → FAIL            (nonrepresentable residual)
+    scale  = max(|a.re|, |a.im|, |b.re|, |b.im|)
+    eResid = max(ILogB(|r.re|), ILogB(|r.im|))          (−∞ for an exact zero residual)
+    bound  = AddChecked(absTol, TryMultiplyDivide(relTol, scale))
+    ACCEPT iff eResid <= ILogB(bound)                   (inclusive boundary)
+```
+
+  Tolerance **addition** is checked, tolerance **multiplication** is exponent-scaled so `relTol · scale` is never materialized when it would overflow, and a negative or non-finite tolerance is rejected in argument validation before the loop. A difference that overflowed to `±Inf` therefore **fails** rather than passing.
+- **Reported diagnostics, with units (F20).** On success the result reports two residuals in **different** units, and they are never conflated:
+  * `MaxSymmetryResidual` — the largest accepted pair residual, in **original input coefficient units** (the units in which the caller supplied `input`). It is **not** scaled by the inverse normalization factor.
+  * `MaxOutputImaginaryResidual` — the largest absolute imaginary part of the inverse-transform output, in **normalized inverse-output units** (after `ScaleFactor` has been applied).
+- **Four separate concerns, kept separate (F20).**
+  1. **Input conjugate-symmetry acceptance** — the pairwise test above, in input units, against the caller-supplied `context.AbsoluteTolerance` / `context.RelativeTolerance`.
+  2. **Genuine imaginary content arising from approximate symmetry** — an input that is symmetric only within tolerance contributes real imaginary content to the inverse output. That content is *not* numerical error and is **not** bounded by the transform error model.
+  3. **Numerical inverse-transform error** — the model bound `E_abs(N, x, α)` of `T6-NUMERICAL-SPEC.md` §5.
+  4. **Output imaginary-residual acceptance** — a separately documented threshold in normalized inverse-output units, `E_imag = E_abs(N, x, α_i)`, with an **inclusive** boundary (`residual ≤ E_imag` passes). Because concern 2 exists, approximate input symmetry does **not** guarantee that the output imaginary part contains only numerical error; `E_imag` is stated as its own acceptance criterion rather than derived from concern 1.
+- **Post-inverse acceptance.** The returned `ImmutableArray<double>` is published only if every output imaginary part satisfies concern 4. Violation fails with `fourier.real_part_not_representable` and publishes no partial result.
+- **Nonrepresentable diagnostics (F20, consistent with `NumericResult` failure semantics).** A non-finite residual, or a tolerance bound that overflows, is a **failure**: the operation returns the failure `NumericResult` (`fourier.conjugate_symmetry_violation` for a symmetry failure, `fourier.real_part_not_representable` for an output-residual failure). No `+∞` diagnostic is smuggled into a success object.
 - **No repair.** The operation never symmetrizes, averages, reflects, or otherwise modifies an asymmetric input; it rejects it with `fourier.conjugate_symmetry_violation`, whose message reports the first offending index, the largest observed residual, and the tolerance used.
 - **No silent discard.** Imaginary output that violates the approved residual contract is never dropped; the operation fails.
 - **Independence.** The general complex `Inverse` carries none of these restrictions and is a separate operation.
@@ -155,7 +175,7 @@ public string FrequencyUnit;              // "cycles per {SampleIntervalUnit}"
 public double FrequencyResolution;        // 1 / (Length * SampleInterval)
 public ImmutableArray<int> SignedIndex;                      // s(k), F04 convention
 public ImmutableArray<double> SignedCyclesPerSample;         // SignedIndex / Length, in [-0.5, 0.5)
-public ImmutableArray<double> Frequency;                     // SignedCyclesPerSample * FrequencyResolution
+public ImmutableArray<double> Frequency;                     // SignedIndex * FrequencyResolution
 ```
 
 There is **no** `Normalization` field (F03): the frequency axis is independent of the normalization applied to coefficients.
@@ -169,7 +189,29 @@ Numerical contract for the axis (F03):
 - **Signed-zero policy.** `Frequency[0]` is `+0.0` and `SignedCyclesPerSample[0]` is `+0.0`; no other coordinate is zero, so no negative zero appears on the axis.
 - **Invalid-argument handling.** `sampleInterval` NaN, `±∞`, `0`, or negative fails with `fourier.invalid_sampling_interval` before allocation; a null, blank, or non-`string` unit fails with `fourier.invalid_sampling_interval`; a `length` argument below 1 fails with `fourier.invalid_length`; `length` above `MaxSupportedTransformLength` fails with `fourier.unsupported_length`. All argument rejections precede allocation, matching the accepted T1 rejection-before-allocation ordering.
 
-Literal fixture (F03, independently specified): `length = 8`, `sampleInterval = 0.5` ⇒ `FrequencyResolution = 1 / (8 · 0.5) = 0.25`, `SignedIndex = 0, 1, 2, 3, -4, -3, -2, -1`, `SignedCyclesPerSample = 0, 0.125, 0.25, 0.375, -0.5, -0.375, -0.25, -0.125`, `Frequency = 0, 0.25, 0.5, 0.75, -1, -0.75, -0.5, -0.25`.
+Literal fixtures (F03, F17, independently specified):
+
+```
+length = 8 , sampleInterval = 0.5
+  FrequencyResolution   = 1 / (8 · 0.5) = 0.25
+  SignedIndex           = 0, 1, 2, 3, -4, -3, -2, -1
+  SignedCyclesPerSample = 0, 0.125, 0.25, 0.375, -0.5, -0.375, -0.25, -0.125
+  Frequency             = 0, 0.25, 0.5, 0.75, -1, -0.75, -0.5, -0.25
+
+length = 4 , sampleInterval = 0.25
+  FrequencyResolution   = 1 / (4 · 0.25) = 1
+  SignedIndex           = 0, 1, -2, -1
+  SignedCyclesPerSample = 0, 0.25, -0.5, -0.25
+  Frequency             = 0, 1, -2, -1
+
+length = 6 , sampleInterval = 2
+  FrequencyResolution   = 1/12   (not exactly representable; asserted by tolerance)
+  SignedIndex           = 0, 1, 2, -3, -2, -1
+  SignedCyclesPerSample = 0, 1/6, 1/3, -1/2, -1/3, -1/6   (only 0 and -1/2 exact)
+  Frequency             = 0, 1/12, 1/6, -1/4, -1/6, -1/12 (only 0 and -1/4 exact)
+```
+
+The `length = 4` axis carries **negative** Nyquist (`-2`); the earlier draft's `0, 1, 2, -3` was a positive-Nyquist mis-mapping and is removed (F17). The `length = 6` fixture is corrected in the same review pass: `s(3) = 3 − 6 = −3`, so the signed indices are `0, 1, 2, -3, -2, -1` (F17).
 
 ## 6. FFT shift and inverse shift
 
@@ -193,6 +235,25 @@ Definitions (fixed, and the only definitions):
 - `Shift`: `output[j] = input[(j + h) mod N]` with `h = ⌈N/2⌉`.
 - `InverseShift`: `output[k] = input[(k − h) mod N]` with the **same** `h = ⌈N/2⌉`, i.e. the exact inverse permutation of `Shift` (F04). The previous draft used `g = ⌊N/2⌋` for the inverse; that is replaced by the explicit inverse-permutation definition, which is the only definition and removes the odd-`N` ambiguity.
 
+**Allocation-free index mapping (F22).** The mapping between shifted positions and original bin indices is exposed as two total utilities on `FourierFrequencyUtility`, not as an allocated array:
+
+```csharp
+// in FourierFrequencyUtility — pure, no allocation, total for length >= 1
+public int OriginalIndexAtShiftedPosition(int shiftedPosition, int length);   // (j + h) mod N
+public int ShiftedPositionOfOriginalIndex(int originalIndex, int length);    // (k − h) mod N
+```
+
+Both are exact inverses of each other for odd and even `N`, and both use overflow-safe branch arithmetic:
+
+```
+OriginalIndexAtShiftedPosition :  j ≥ N − h ? j − (N − h) : j + h
+ShiftedPositionOfOriginalIndex :  k ≥ h     ? k − h       : k + (N − h)
+```
+
+With the adopted `MaxSupportedTransformLength = 2²⁹` (F18) and `h = ⌈N/2⌉`, `j + h ≤ 805_306_367 < INT_MAX`, so plain `int` arithmetic is already in range; the branch form is retained so the utilities stay total if the limit ever changes.
+
+**The nullable `ImmutableArray<int> SourceIndex` contract is removed (F22).** An optional allocated mapping whose absence was represented by `null` was ambiguous and priced inconsistently; it is replaced by the two utilities above. A caller that wants a materialized table builds one itself, and its cost (`4·N` bytes plus `N` work) is outside the engine's inventory.
+
 Properties that become test obligations:
 
 - For even `N`, `h = N/2` and `Shift` is its own inverse.
@@ -200,9 +261,9 @@ Properties that become test obligations:
 - `Shift` places the signed-index order `−⌊N/2⌋ … ⌊(N − 1)/2⌋` at positions `0 … N − 1` (F04 convention).
 - **Coordinates follow coefficients, not positions (F04).** The coefficient at output position `j` is original bin index `k = (j + h) mod N` and keeps `s(k)`. For `N = 8` (`h = 4`): positions `0…7` hold bins `4, 5, 6, 7, 0, 1, 2, 3` with signed coordinates `−4, −3, −2, −1, 0, 1, 2, 3`.
 - `Shift` is a bijection: the multiset of elements is preserved exactly, element-for-element bitwise.
-- Index arithmetic is overflow-safe: `j + h ≤ 2N − 2` can exceed `INT_MAX` for `N` near `2^30`, so the permutation uses the branch form `j ≥ N − h ? j − (N − h) : j + h` (see `T6-IMPLEMENTATION-PLAN.md` §4.3).
+- Index arithmetic is overflow-safe as described above; under the adopted length limit no `int` overflow is reachable, and the branch form keeps the utilities total independently of that limit (F22).
 
-`FourierShiftResult` (sealed class): `Length`, `ImmutableArray<Complex> Coefficient`, `int ShiftAmount` (`h`), `ImmutableArray<int> SourceIndex` (`(j + h) mod N`, the mapping from shifted position to original bin index; `null` when the caller does not need it — see `T6-IMPLEMENTATION-PLAN.md` §5, which prices it).
+`FourierShiftResult` (sealed class): `Length`, `ImmutableArray<Complex> Coefficient`, `int ShiftAmount` (`h`). There is **no** `SourceIndex` field (F22); position-to-bin mapping is obtained from the two utilities above.
 
 ## 7. Transform result type
 
@@ -270,14 +331,14 @@ public static class FourierErrorCodes
 
 `fourier.backend_unavailable` is reserved for the provider-isolation decision (F01): if the private `ManagedFourierTransformProvider` instance cannot be constructed or reports unavailable, the operation fails rather than falling back to the process-global provider selection.
 
-`fourier.unsupported_length` is a **new** code (F07): lengths above `MaxSupportedTransformLength = 2^29 + 1` (see `T6-IMPLEMENTATION-PLAN.md` §4.3) are rejected in preflight, before allocation, because the Bluestein internal length `m = CeilingToPowerOfTwo(2N − 1)` would exceed a safe `int` array length.
+`fourier.unsupported_length` is a **new** code (F07, limit corrected by F18): lengths above `MaxSupportedTransformLength = 2²⁹ = 536_870_912` (see `T6-IMPLEMENTATION-PLAN.md` §4.3) are rejected in preflight, before allocation, because the Bluestein internal length `m = CeilingToPowerOfTwo(2N − 1)` would exceed the vendor's `2³⁰` guard in `MathNet.Numerics.Euclid`. The earlier `2^29 + 1` was off by one and is removed.
 
 The two sampling-related codes are disjoint and neither duplicates an existing T1 code (the accepted `SpectrumErrorCodes` set has no resolution code at all, so both are new to the `fourier.` prefix):
 
 - `fourier.invalid_sampling_interval` — the **argument** is unusable: `sampleInterval` NaN, `±∞`, zero, or negative, or the unit string is null/blank. Rejected before allocation.
 - `fourier.frequency_resolution_invalid` — the arguments are usable but the computed `FrequencyResolution = 1 / (N · ΔT)` is **not representable** (overflow or underflow of the exponent-scaled computation). Rejected after the resolution computation, before the axis arrays are built.
 
-`fourier.scale_not_representable` remains reserved for the normalization and reconstruction diagnostics of F05/F06 and is not used on the frequency-axis path.
+`fourier.scale_not_representable` remains reserved for the **normalization** path (F05) and for a scale factor that is not representable; the reconstruction path's nonrepresentable diagnostics use `fourier.conjugate_symmetry_violation` and `fourier.real_part_not_representable` instead (F20), and it is not used on the frequency-axis path.
 
 ## 9. Warning codes
 
