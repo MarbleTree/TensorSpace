@@ -16,9 +16,13 @@ public sealed class FourierTransformResult
         FourierBackendProvenance backend,
         AlgorithmDescriptor algorithm)
     {
-        if (length < 1)
+        // F39: the supported length, the backend path and the internal transform length are validated with the
+        // same allocation-free planning helper the production transform uses, so an internally constructed
+        // record cannot disagree with the plan that produced it.
+        FourierTransformPlan plan = FourierTransformPlan.Create(length);
+        if (plan.Status != FourierPlanStatus.Eligible)
         {
-            throw new ArgumentOutOfRangeException(nameof(length), length, "Transform length must be greater than or equal to one.");
+            throw new ArgumentOutOfRangeException(nameof(length), length, "Transform length must be a supported transform length.");
         }
 
         if (!Enum.IsDefined(direction))
@@ -51,19 +55,14 @@ public sealed class FourierTransformResult
             throw new ArgumentOutOfRangeException(nameof(backendPath), backendPath, "Unsupported backend path.");
         }
 
-        if (internalTransformLength < length)
+        if (plan.BackendPath != backendPath)
         {
-            throw new ArgumentOutOfRangeException(nameof(internalTransformLength), internalTransformLength, "Internal transform length must not be smaller than the transform length.");
+            throw new ArgumentOutOfRangeException(nameof(backendPath), backendPath, "Backend path must be the path the planning helper selects for the transform length.");
         }
 
-        if (backendPath == FourierBackendPath.Radix2 && internalTransformLength != length)
+        if (plan.InternalTransformLength != internalTransformLength)
         {
-            throw new ArgumentOutOfRangeException(nameof(internalTransformLength), internalTransformLength, "The radix-2 path transforms in place at the requested length.");
-        }
-
-        if (backendPath == FourierBackendPath.Bluestein && !IsPowerOfTwo(internalTransformLength))
-        {
-            throw new ArgumentOutOfRangeException(nameof(internalTransformLength), internalTransformLength, "The Bluestein path pads to a power-of-two internal length.");
+            throw new ArgumentOutOfRangeException(nameof(internalTransformLength), internalTransformLength, "Internal transform length must be the length the planning helper selects for the transform length.");
         }
 
         ArgumentNullException.ThrowIfNull(backend);
@@ -76,12 +75,17 @@ public sealed class FourierTransformResult
         AlgorithmDescriptor expectedAlgorithm = direction == FourierDirection.Forward
             ? FourierAlgorithmDescriptors.Forward
             : FourierAlgorithmDescriptors.Inverse;
-        if (algorithm.Id != expectedAlgorithm.Id || algorithm.Capability != expectedAlgorithm.Capability)
+        if (!algorithm.Version.Equals(expectedAlgorithm.Version)
+            || !algorithm.Id.Equals(expectedAlgorithm.Id)
+            || algorithm.Capability != expectedAlgorithm.Capability
+            || !algorithm.RequiredSamplingAssumption.Equals(expectedAlgorithm.RequiredSamplingAssumption)
+            || !algorithm.OptionsSchemaVersion.Equals(expectedAlgorithm.OptionsSchemaVersion)
+            || !algorithm.OutputSchemaVersion.Equals(expectedAlgorithm.OutputSchemaVersion))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(algorithm),
                 algorithm,
-                "The algorithm descriptor must be the one registered for the transform direction.");
+                "The algorithm descriptor must match the complete descriptor registered for the transform direction.");
         }
 
         Length = length;
@@ -112,9 +116,4 @@ public sealed class FourierTransformResult
     public FourierBackendProvenance Backend { get; }
 
     public AlgorithmDescriptor Algorithm { get; }
-
-    private static bool IsPowerOfTwo(int value)
-    {
-        return value > 0 && (value & (value - 1)) == 0;
-    }
 }

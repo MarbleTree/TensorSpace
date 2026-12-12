@@ -28,6 +28,13 @@ public sealed class FourierResultInvariantTests
         return result.Value;
     }
 
+    // This SDK exposes no Exception.ParameterName accessor, so the parameter name that
+    // ArgumentOutOfRangeException embeds in its message ("... (Parameter 'name')") is the assertion target.
+    private static void AssertRejectedArgument(ArgumentOutOfRangeException error, string argument)
+    {
+        Assert.Contains("(Parameter '" + argument + "')", error.Message);
+    }
+
     [Fact]
     public void ConsistentRecordsAreConstructedFromTheInternalConstructor()
     {
@@ -123,16 +130,44 @@ public sealed class FourierResultInvariantTests
         FourierBackendProvenance bluestein = new FourierBackendProvenance(FourierBackendPath.Bluestein, 16);
 
         // radix-2 transforms in place, so a padded internal length is inconsistent.
-        Assert.Throws<ArgumentOutOfRangeException>(
+        ArgumentOutOfRangeException paddedRadix2 = Assert.Throws<ArgumentOutOfRangeException>(
             () => new FourierTransformResult(8, FourierDirection.Forward, FourierNormalization.None, 1d, eight.Coefficient, FourierBackendPath.Radix2, 16, radix2, eight.Algorithm));
+        AssertRejectedArgument(paddedRadix2, "internalTransformLength");
 
         // the Bluestein path pads to a power of two.
-        Assert.Throws<ArgumentOutOfRangeException>(
+        ArgumentOutOfRangeException unpaddedBluestein = Assert.Throws<ArgumentOutOfRangeException>(
             () => new FourierTransformResult(6, FourierDirection.Forward, FourierNormalization.None, 1d, six.Coefficient, FourierBackendPath.Bluestein, 13, bluestein, six.Algorithm));
+        AssertRejectedArgument(unpaddedBluestein, "internalTransformLength");
 
-        // the internal length can never be smaller than the requested length.
-        Assert.Throws<ArgumentOutOfRangeException>(
+        // eight is a power of two, so the Bluestein path is not the planned path for that length.
+        ArgumentOutOfRangeException wrongPath = Assert.Throws<ArgumentOutOfRangeException>(
             () => new FourierTransformResult(8, FourierDirection.Forward, FourierNormalization.None, 1d, eight.Coefficient, FourierBackendPath.Bluestein, 7, bluestein, eight.Algorithm));
+        AssertRejectedArgument(wrongPath, "backendPath");
+    }
+
+    // F39: literal counterexamples against the planning helper. Each rejection names the argument that
+    // carries the inconsistency, so the fact exercises the intended invariant.
+    [Fact]
+    public void PlanInconsistenciesAreRejectedWithTheOffendingArgumentNamed()
+    {
+        FourierTransformResult three = Forward(3, FourierNormalization.None);
+        FourierTransformResult five = Forward(5, FourierNormalization.None);
+        FourierTransformResult eight = Forward(8, FourierNormalization.None);
+
+        // N = 3 plans Bluestein at internal length 8, so radix-2 at internal length 3 is not the planned path.
+        ArgumentOutOfRangeException wrongPath = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierTransformResult(3, FourierDirection.Forward, FourierNormalization.None, 1d, three.Coefficient, FourierBackendPath.Radix2, 3, new FourierBackendProvenance(FourierBackendPath.Radix2, 3), three.Algorithm));
+        AssertRejectedArgument(wrongPath, "backendPath");
+
+        // N = 5 plans Bluestein at internal length 16, so internal length 8 is inconsistent.
+        ArgumentOutOfRangeException shortInternal = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierTransformResult(5, FourierDirection.Forward, FourierNormalization.None, 1d, five.Coefficient, FourierBackendPath.Bluestein, 8, new FourierBackendProvenance(FourierBackendPath.Bluestein, 8), five.Algorithm));
+        AssertRejectedArgument(shortInternal, "internalTransformLength");
+
+        // N = 8 plans radix-2 at internal length 8, so the Bluestein path at internal length 16 is inconsistent.
+        ArgumentOutOfRangeException paddedBluestein = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierTransformResult(8, FourierDirection.Forward, FourierNormalization.None, 1d, eight.Coefficient, FourierBackendPath.Bluestein, 16, new FourierBackendProvenance(FourierBackendPath.Bluestein, 16), eight.Algorithm));
+        AssertRejectedArgument(paddedBluestein, "backendPath");
     }
 
     [Fact]

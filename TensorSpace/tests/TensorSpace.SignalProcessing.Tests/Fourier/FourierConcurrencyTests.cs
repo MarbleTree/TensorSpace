@@ -140,17 +140,27 @@ public sealed class FourierConcurrencyTests
             Assert.True(sequentialInverse.IsSuccess);
 
             NumericResult<FourierTransformResult>[] concurrent = new NumericResult<FourierTransformResult>[8];
+            FourierDirection[] requested = new FourierDirection[8];
             Parallel.For(
                 0,
                 concurrent.Length,
-                index => concurrent[index] = index % 2 == 0
-                    ? service.Forward(input, FourierNormalization.Orthonormal, CreateContext())
-                    : service.Inverse(input, FourierNormalization.Backward, CreateContext()));
+                index =>
+                {
+                    requested[index] = index % 2 == 0 ? FourierDirection.Forward : FourierDirection.Inverse;
+                    concurrent[index] = requested[index] == FourierDirection.Forward
+                        ? service.Forward(input, FourierNormalization.Orthonormal, CreateContext())
+                        : service.Inverse(input, FourierNormalization.Backward, CreateContext());
+                });
 
-            foreach (NumericResult<FourierTransformResult> result in concurrent)
+            for (int index = 0; index < concurrent.Length; index++)
             {
+                NumericResult<FourierTransformResult> result = concurrent[index];
                 Assert.True(result.IsSuccess);
-                NumericResult<FourierTransformResult> expected = result.Value.Direction == FourierDirection.Forward
+
+                // The expectation is chosen from the original invocation index and the direction that call
+                // requested, not from the metadata of the result that happened to be produced.
+                Assert.Equal(requested[index], result.Value.Direction);
+                NumericResult<FourierTransformResult> expected = requested[index] == FourierDirection.Forward
                     ? sequentialForward
                     : sequentialInverse;
                 AssertEquivalent(expected, result);
@@ -175,6 +185,11 @@ public sealed class FourierConcurrencyTests
         Assert.Equal(a.InternalTransformLength, b.InternalTransformLength);
         Assert.Equal(a.Algorithm.Id, b.Algorithm.Id);
         Assert.Equal(expected.Warnings.Length, actual.Warnings.Length);
+        for (int index = 0; index < expected.Warnings.Length; index++)
+        {
+            Assert.Equal(expected.Warnings[index].Code, actual.Warnings[index].Code);
+            Assert.Equal(expected.Warnings[index].Message, actual.Warnings[index].Message);
+        }
     }
 
     private static long[] InputBits(Complex[] input)
