@@ -199,6 +199,16 @@ E_rel(N)                = C₃ · u · L(N)                               (Parse
 
 `E_abs` is the acceptance criterion for every transform comparison in `T6-TEST-PLAN.md`. The normwise form of §5 carries **no engineering constant of its own**; where a 2-norm comparison is used it is derived from the per-element threshold through `‖e‖₂ ≤ √N · max|e[k]|`, the only relationship the design establishes between the two forms (§9.4 records why the measured normwise ratios are larger than the per-element ones).
 
+**Magnitude convention (F35, T6.1-R1).** `M = max|x[n]|` above means the **maximum complex modulus**, and the test helper computes it that way with an overflow-safe hypotenuse (`m = max(|a|,|b|); |z| = m · sqrt(1 + (min/m)²)`), so `‖x‖₂ ≤ √N · M` exactly as used in the models above. The first T6.1 test helper instead took the maximum of the individual real and imaginary components, which only supports the looser `‖x‖₂ ≤ √(2N) · M`; the helper was corrected to the documented convention rather than the derivation being re-written. Because the corrected `M` is never smaller than the component-wise one, every bound in this section only becomes looser under the correction, and no predeclared constant changes.
+
+**Relative reconstruction error (F35, T6.1-R1).** A comparison of `‖output‖₂` against `‖input‖₂` is a **norm-preservation** test, not a reconstruction test, and is named as such. A genuine relative reconstruction error is defined against an independently computed expected target:
+
+```
+R_rt = ‖computed − expected‖₂ / ‖expected‖₂        with expected = β · x
+```
+
+and is **β-invariant**: the numerator and denominator both scale with `|β|`, so the accepted round-trip model `‖e_rt‖₂ ≲ (c_f + c_i) · u · L · |β| · ‖x‖₂` divided by `‖expected‖₂ = |β| · ‖x‖₂` gives `R_rt ≲ (c_f + c_i) · u · L`, i.e. the test threshold is `C₄ · u · L` with `C₄ = 256` (the same power-of-two safety constant as `C₃`, justified the same way: two composed transforms plus the squaring-free but two-sided norm computation). The zero-reference case is handled explicitly: `‖expected‖₂ == 0` requires `‖computed‖₂ == 0` and yields error `0`, otherwise `+∞`.
+
 **Predeclared constants, fixed before any production Fourier code exists (F08, F16):**
 
 ```

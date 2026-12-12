@@ -287,6 +287,8 @@ public sealed class FourierTransformResult
 }
 ```
 
+Constructor accessibility (F33, T6.1-R1): the *type* and every consumer-facing property above stay `public` and immutable; only the **constructor** is `internal`. `FourierTransformResult` and `FourierBackendProvenance` are therefore obtainable only from `FourierTransform.Forward`/`Inverse`, so a caller cannot assemble an inconsistent result (mismatched direction/normalization/scale factor, unsupported length, non-finite coefficients, wrong backend path). The constructor still performs only O(1) invariant checks — the supported length, the backend path, the internal length, the direction/normalization pairing, the scale factor, the algorithm descriptor identity and coefficient finiteness are all established by the existing production output-validation pass, and no additional O(N) validation pass is introduced to duplicate it. Contract tests assert the resulting accessibility and invariant behaviour.
+
 ```csharp
 public enum FourierDirection
 {
@@ -301,7 +303,7 @@ public enum FourierBackendPath
 }
 ```
 
-`FourierBackendProvenance` (sealed class, get-only; the single canonical provenance type used identically by architecture, contracts, diagnostics and implementation plan — F12): `ProviderName` (`"ManagedFourierTransformProvider"`), `ProviderSource` (`"private-instance"`), `DependencyVersion` (`"MathNet.Numerics 5.0.0"`), `ScalingRequested` (`"NoScaling"`), `BackendPath`, `InternalTransformLength`. No field exposes a mutable global; `ProviderSource` records that the instance is operation-owned, not `FourierTransformControl.Provider`.
+`FourierBackendProvenance` (sealed class, get-only; the single canonical provenance type used identically by architecture, contracts, diagnostics and implementation plan — F12): `ProviderName` (`"ManagedFourierTransformProvider"`), `ProviderSource` (`"private-instance"`), `DependencyVersion` (`"MathNet.Numerics 5.0.0"`), `ScalingRequested` (`"NoScaling"`), `BackendPath`, `InternalTransformLength`. No field exposes a mutable global; `ProviderSource` records that the provider **instance** is a private one held by the `FourierTransform` service (service-owned, constructed once per service and never read from or written to `FourierTransformControl.Provider`), while the **working buffer** is operation-owned — a fresh private copy of the caller's input allocated per call. `FourierBackendProvenance` itself is also constructed through an `internal` constructor only (F33).
 
 Rationale for exposing backend path, internal length and provenance: they are observable, machine-dependent facts (§4.4) that materially change the error and resource characteristics. Hiding them would let a caller assume radix-2 accuracy for a prime length.
 
@@ -332,7 +334,7 @@ public static class FourierErrorCodes
 }
 ```
 
-`fourier.backend_unavailable` is reserved for the provider-isolation decision (F01): if the private `ManagedFourierTransformProvider` instance cannot be constructed or reports unavailable, the operation fails rather than falling back to the process-global provider selection.
+`fourier.backend_unavailable` is **reserved and is not produced by any T6.1 code path**: the private `ManagedFourierTransformProvider` instance is constructed once per `FourierTransform` service and MathNet's managed provider reports no availability state, so there is nothing to query at call time. The code exists so that a future backend that *can* be unavailable fails with a dedicated code rather than falling back to the process-global provider selection (F01). T6.1 asserts the code is declared but never emitted.
 
 `fourier.unsupported_length` is a **new** code (F07, limit corrected by F18): lengths above `MaxSupportedTransformLength = 2²⁹ = 536_870_912` (see `T6-IMPLEMENTATION-PLAN.md` §4.3) are rejected in preflight, before allocation, because the Bluestein internal length `m = CeilingToPowerOfTwo(2N − 1)` would exceed the vendor's `2³⁰` guard in `MathNet.Numerics.Euclid`. The earlier `2^29 + 1` was off by one and is removed.
 
@@ -352,7 +354,7 @@ public static class FourierWarningCodes
 }
 ```
 
-- `NormalizationUnderflow` accompanies a successful result when the TensorSpace scaling pass flushed one or more nonzero coefficients to zero; the warning carries the element count (F05). It is the only routine warning proposed.
+- `NormalizationUnderflow` accompanies a successful result when the TensorSpace scaling pass flushed one or more nonzero coefficients to zero; the element count is carried **in the warning message text** (`The normalization scaling pass flushed {n} nonzero coefficient(s) to zero.`) — there is no typed diagnostic field for it, and the public diagnostics API is not expanded (F37). It is the only routine warning proposed.
 - **`fourier.non_power_of_two_backend` is dropped (approved R1 decision).** Bluestein dispatch is reported as **normal result metadata** — `BackendPath` and `InternalTransformLength` — not as a routine warning. Every Bluestein result would carry it, so it would be noise; the facts a caller needs are already in the result.
 - `InputCopyRequired` remains **rejected**: it is a permanent property of the design, not a per-call event, and is documented in the contracts instead.
 

@@ -173,6 +173,9 @@ Explicitly **out of scope** for the Fourier engine: frequency-component selectio
 - Outputs are `ImmutableArray<System.Numerics.Complex>` published with the established builder + `MoveToImmutable` transfer.
 - Result types are `sealed class` with get-only properties, matching `SpectrumResult`; small value types are `readonly record struct`, matching `SpectrumBin`.
 - Options are concrete value types (`FourierNormalization` enum), never bit flags or free-form masks.
+- **Construction accessibility (F33, T6.1-R1):** the result types and every consumer-facing property remain `public` and immutable, but the **constructors** of `FourierTransformResult` and `FourierBackendProvenance` are `internal`, so callers cannot assemble an inconsistent result. The constructor performs O(1) invariant checks only; the O(N) finiteness guarantee comes from the existing production output-validation pass, not from a duplicated pass.
+- **Single internal planning helper (F36, T6.1-R1):** length eligibility, backend-path selection, internal transform length, work estimate and memory estimate live in one allocation-free `FourierTransformPlan.Create(length)` inside the package, consumed by the production operation and tested directly. There is no public planning API and no second copy of the arithmetic.
+- **Provider ownership (F37, T6.1-R1):** the private managed provider instance is **service-owned** (constructed once per `FourierTransform` service and reused), while the working buffer is **operation-owned** (a fresh private copy per call). Nothing is shared between concurrent operations except the stateless provider object.
 
 ## 7. Thread safety and determinism promise (F10)
 

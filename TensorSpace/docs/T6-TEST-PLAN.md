@@ -29,18 +29,19 @@ Rules:
 The constants are **predeclared numbers**, justified from the corrected theoretical model in `T6-NUMERICAL-SPEC.md` §5 (F16) and from an independent reference implementation. They are **not** derived from any production-versus-reference margin, because no production Fourier code exists:
 
 ```
-C₁ = 64      C₂ = 128     C₃ = 256
+C₁ = 64      C₂ = 128     C₃ = 256     C₄ = 256
 ```
 
 Justification (recorded verbatim in the test source): `L(N) ≤ 31` for every supported length (`N ≤ 2²⁹` radix-2, `m ≤ 2³⁰` Bluestein, `T6-IMPLEMENTATION-PLAN.md` §4.3); the constants are powers of two so they are exact binary64 values and cannot round inside the tolerance computation; `C₂ = 2 · C₁` because a round trip composes two transforms and **no assumption is made that either single-transform constant falls below `C₁ / 2`** (F26); `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes, sums `N` terms, and compares two independently computed transforms; the independent compensated reference's own error (`7.8e-15 ≈ 1.1 · u · N` at `N ≤ 64`, `M = 1`) is a **stated component** of the threshold against `E_abs = 64 · u · 7 · 64 ≈ 3.2e-12` at `N = 64` (F29: the earlier `2.9e-12` example used `u = 2⁻⁵³` rounded to `6.5e-17` per factor and is corrected here); and, as corroboration only, measured ratios against the corrected model `u · L(N) · N · M` are at most `0.13` (radix-2) and `17.2` (Bluestein), so `C₁ = 64` keeps a margin of at least `3.7×` at the worst measured length.
 
-With `u = 2⁻⁵³`, `M = max|x[n]|`, `‖x‖₂` the input 2-norm, `m = CeilingToPowerOfTwo(2N − 1)`, and the path-applicable stage-count model `L(N) = ⌈log₂(N + 1)⌉` (radix-2) or `⌈log₂(m + 1)⌉ + 1` (Bluestein):
+With `u = 2⁻⁵³`, `M = max|x[n]|` (**maximum complex modulus**, F35 — the test helper computes an overflow-safe hypotenuse per element, so `‖x‖₂ ≤ √N · M`; the component-wise variant would only support `√(2N) · M`), `‖x‖₂` the input 2-norm, `m = CeilingToPowerOfTwo(2N − 1)`, and the path-applicable stage-count model `L(N) = ⌈log₂(N + 1)⌉` (radix-2) or `⌈log₂(m + 1)⌉ + 1` (Bluestein):
 
 | Comparison | Tolerance |
 |---|---|
 | Per-element transform vs reference | `C₁ · u · L(N) · \|α\| · N · M` |
 | Round trip (per element) | `C₂ · u · L(N) · \|β\| · √N · M`, with `β = α_f · α_i · N` formed from the **reported binary64 `ScaleFactor` values** of the two operations (F26) |
 | Parseval sums (relative) | `C₃ · u · L(N)` |
+| Relative reconstruction error `‖computed − expected‖₂ / ‖expected‖₂` | `C₄ · u · L(N)` — **β-invariant** (F35): the `\|β\|` in the numerator model cancels the `\|β\|` in `‖expected‖₂ = \|β\| · \|x‖₂` |
 | Conjugate-symmetry residual | `2 · C₁ · u · L(N) · \|α\| · N · M` (two independent computations) |
 | 2-norm comparison, only where used | derived as `√N · E_abs` — **no separate constant is claimed** (F16) |
 | Bluestein lengths | the same formulas with `L(N)` already carrying `m`; **no multiplier is measured or asserted** and no ordering law versus radix-2 exists (F02) |
@@ -48,7 +49,9 @@ With `u = 2⁻⁵³`, `M = max|x[n]|`, `‖x‖₂` the input 2-norm, `m = Ceili
 
 The `√N` of the Fourier-matrix norm and the `√N` implicit in `M → ‖x‖₂` both appear in the per-element form as the single factor `N` (F16); the earlier `√N`-only per-element form is removed everywhere. Normal-range assumptions are not extended to subnormal arithmetic: fixtures with subnormal inputs assert only finiteness, the underflow warning, and the reported count.
 
-Three tiers are kept distinct in every test source comment: theoretical model (unspecified `c_bt`, `c_bl`), engineering threshold (`C₁`, `C₂`, `C₃`), measured backend behavior (informational only).
+Three tiers are kept distinct in every test source comment: theoretical model (unspecified `c_bt`, `c_bl`), engineering threshold (`C₁`, `C₂`, `C₃`, `C₄`), measured backend behavior (informational only).
+
+**Provenance of the predeclared policy (F37).** The constants and formulas above were fixed in **this document during the T6.0 design milestone**, before any production Fourier code existed, and were transcribed into the T6.1 test source (`FourierReference.cs`) unchanged. No earlier commit is claimed as their origin, and no T6.1 test result was used to adjust them; the only post-design change is the magnitude-convention correction above, which is mathematical rather than measurement-driven.
 
 **No test asserts bitwise equality between production and the reference.** No test asserts bitwise equality across platforms, runtimes, or providers.
 
@@ -159,7 +162,7 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 - Checked arithmetic asserted: `2N − 1`, `m = CeilingToPowerOfTwo(2N − 1)`, byte sizes, and work estimates are computed with checked arithmetic; asserted at `N = 2²⁹` (accepted) and `N = 2²⁹ + 1` (rejected) **as pure arithmetic tests with no array allocation** (F18). The vendor's own `CeilingToPowerOfTwo` guard at `2³⁰` is asserted by a direct call in the arithmetic test, so the limit is derived rather than asserted as a magic number.
 - Cancellation requested before start, during input copy, during output validation, and during normalization → `fourier.cancellation_requested`, no result published. **Checkpoint coverage asserted (F07):** every linear pass (validation, copy/expansion, output validation, normalization, result collection) has a checkpoint.
 - Deadline exceeded at each checkpoint → `fourier.time_budget_exceeded`, no result published, using `elapsed >= deadline` semantics consistent with the accepted T1–T5 contracts.
-- Cancellation requested **during** the backend call is asserted only as "honored at the next checkpoint", with no latency claim (the backend is uninterruptible). The test uses the completion-checkpoint pattern above: state changes inside the simulated backend, the backend returns normally, and the operation reports `fourier.cancellation_requested` at the backend-completion checkpoint with the invocation count already at `1` and no result published.
+- **Invocation counts are asserted through the adapter itself (F31, F32, T6.1-R1).** Every execution fact obtains its count from the counting adapter that wraps the delegates actually handed to the operation (`CountingAdapter(counter)`), never from a counter attached to a delegate the operation never receives. The matrix covers empty input, invalid normalization, null context, work-only preflight failure, memory-only preflight failure, non-finite input, initial cancellation, initial deadline expiry, cancellation during backend execution, deadline expiry during backend execution, final-publication cancellation, final-publication deadline expiry and successful execution — in **both directions** — asserting zero invocations for every rejection before dispatch, one invocation for every post-dispatch failure and success, and the `3·N + 4` observer-call inventory with per-label counts for success. Deadline fixtures include `elapsed` **exactly equal** to the deadline (`>=` semantics) and one tick past it.
 - The complete `NumericResult` success object is constructed **before** the final publication checkpoint; a cancellation at that checkpoint publishes no result (F07, I-15).
 - **No shared-budget-across-operations test is proposed (F07):** the first draft's cumulative wall-clock assertion across a sequence of transforms is removed, since no shared execution contract exists across independent operations and no new shared-budget framework is authorized.
 
@@ -168,7 +171,7 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 - Caller input array unchanged bitwise after success, after failure, and after cancellation.
 - Two concurrent calls on the same input produce bitwise-identical outputs and identical classification.
 - Two concurrent calls on different inputs produce the same results as sequential calls.
-- **Provider isolation (F01):** the process-global Fourier provider is set to a different value (or the `MathNetNumericsFFTProvider` environment variable is set) before a T6 call, and the T6 result is asserted unchanged with `Backend.ProviderSource == "private-instance"`; a test asserts no T6 code path references `FourierTransformControl`.
+- **Provider isolation (F01, F34):** the behavioral test is implementable because `MathNet.Numerics` is already **transitively** nameable from the test assembly (the `SignalProcessing` production project depends on it and the test project references `SignalProcessing`); no dependency is added merely to satisfy the test. The test reads the current `FourierTransformControl.Provider`, replaces it with a freshly constructed private managed instance, re-runs the same transform, and asserts **bitwise-identical** coefficients, identical backend metadata and agreement with the independent reference; the previous provider value is restored in a `finally` block so the fact cannot leak global state into parallel facts. Native/MKL providers are **not** required or referenced (they are absent in the `netstandard2.0` flavor). A structural test additionally asserts no T6 production path references `FourierTransformControl`.
 - **Result ownership (F08):** "mutating an unrelated copy is not evidence of result ownership." The ownership test mutates the **caller's original input buffer** after the call and asserts the published result is unchanged, and asserts at the type level that the result element type is `ImmutableArray<Complex>` (no writable view is reachable from the result).
 - Sequential-versus-concurrent equivalence asserted for the same fixture set, not only for a single input.
 
@@ -180,9 +183,19 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 - No JSON schema file changes.
 - **Backend dispatch observation (F08):** `BackendPath` and `InternalTransformLength` in the result are asserted for each length class (radix-2 at powers of two, Bluestein elsewhere, with `m` equal to `CeilingToPowerOfTwo(2N − 1)`), and the `N = 1024`/`N = 1023` and `N = 46340/46341/46342` boundaries are observed through metadata rather than through warnings.
 
+### 3.12 T6.1-R1 contract and independence additions
+
+- **Result invariants (F33).** `FourierTransformResult` and `FourierBackendProvenance` constructors are `internal`; the types and all consumer-facing properties remain public and immutable. Contract tests assert that the only reachable construction path is `FourierTransform.Forward`/`Inverse`, that the constructor rejects an unsupported length, an inconsistent backend path/internal length pair, a direction/normalization/scale-factor mismatch and a non-finite coefficient array, and that no additional O(N) validation pass was added to duplicate the production output-validation pass.
+- **Internal planning helper (F36).** `FourierTransformPlan.Create(length)` is asserted directly (no array allocation) at `N = 1`, representative odd/even lengths, representative powers of two, `N = 2²⁹ − 1`, `N = 2²⁹` and `N = 2²⁹ + 1`, checking backend selection, required internal length, internal transform length and the checked work/memory estimates; the production transform is cross-checked against the same helper at the boundary lengths. Independent literal arithmetic fixtures are retained alongside.
+- **Independent mathematical round-trip targets (F35).** Retaining the existing round trips that use the reported `ScaleFactor` values, new facts derive the expected target **mathematically** from the requested modes: matching `Backward`/`Forward`/`Orthonormal` pairs target `x`, the `None` pair targets `N · x`, and mixed pairs use the independently derived composition factor (`Backward`+`Forward` → `N`, `Forward`+`Backward` → `1/N`, `Orthonormal`+`Forward` → `√N`). Expected values are not read from production metadata.
+- **Genuine relative reconstruction error (F35).** The norm-preservation fact is renamed to say what it tests, and a new fact computes `‖computed − expected‖₂ / ‖expected‖₂` against the independent target with the β-invariant threshold `C₄ · u · L(N)`, plus an explicit zero-reference fact.
+- **Concurrency extension (F34).** Sequential-versus-concurrent equivalence is exercised at `N = 256`, `1024`, `1023` and `1025` for both directions on one service instance, comparing coefficients bitwise, metadata, warnings and the caller-input bits.
+
 ## 4. Test-count expectations
 
 Approximate additions per stage, for review only (not a gate): T6.1 ≈ 90–120, T6.2 ≈ 70–90, T6.3 ≈ 50–70, T6.4 ≈ 20–40. Aggregate test counts are not evidence of individual fixture retention; each fixture above is named in the test source.
+
+**T6.1-R1 actual (informational):** 91 Fourier facts across 14 files (64 at T6.1, +27 in T6.1-R1), inside a 679-test regression suite (652 before T6.1-R1). The framework is **xUnit** (`xunit.core` / `xunit.assert` 2.9.3 via `Microsoft.NET.Test.Sdk` 17.14.1), not MSTest.
 
 ## 5. Preservation of existing coverage
 
