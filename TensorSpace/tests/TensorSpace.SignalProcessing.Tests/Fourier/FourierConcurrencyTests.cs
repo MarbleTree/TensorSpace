@@ -1,0 +1,137 @@
+using System.Numerics;
+using TensorSpace.Core.Diagnostics;
+using TensorSpace.Core.Execution;
+using TensorSpace.SignalProcessing.FourierTransforms;
+
+namespace TensorSpace.SignalProcessing.Tests.Fourier;
+
+public sealed class FourierConcurrencyTests
+{
+    private static NumericContext CreateContext()
+    {
+        return new NumericContext(budget: new NumericBudget(8_000_000, 512, null));
+    }
+
+    private static FourierTransformResult Forward(ReadOnlySpan<Complex> input, FourierNormalization normalization)
+    {
+        NumericResult<FourierTransformResult> result = new FourierTransform().Forward(input, normalization, CreateContext());
+        Assert.True(result.IsSuccess);
+        return result.Value;
+    }
+
+    private static long[] CoefficientBits(FourierTransformResult result)
+    {
+        long[] bits = new long[result.Length * 2];
+        for (int index = 0; index < result.Length; index++)
+        {
+            bits[index * 2] = BitConverter.DoubleToInt64Bits(result.Coefficient[index].Real);
+            bits[(index * 2) + 1] = BitConverter.DoubleToInt64Bits(result.Coefficient[index].Imaginary);
+        }
+
+        return bits;
+    }
+
+    [Fact]
+    public void CallerOwnedInputIsNeverMutated()
+    {
+        Complex[] input = FourierReference.Deterministic(64, 64);
+        long[] before = InputBits(input);
+        FourierTransformResult result = Forward(input, FourierNormalization.None);
+        Assert.Equal(before, InputBits(input));
+        Assert.Equal(64, result.Length);
+    }
+
+    [Fact]
+    public void ResultCoefficientsAreIndependentOfTheCallerOwnedArray()
+    {
+        Complex[] input = FourierReference.Deterministic(64, 64);
+        FourierTransformResult result = Forward(input, FourierNormalization.None);
+        long[] resultBits = CoefficientBits(result);
+        for (int index = 0; index < input.Length; index++)
+        {
+            input[index] = new Complex(0d, 0d);
+        }
+
+        Assert.Equal(resultBits, CoefficientBits(result));
+    }
+
+    [Fact]
+    public void ConcurrentTransformsOnOneServiceAreBitwiseDeterministic()
+    {
+        FourierTransform service = new();
+        Complex[] input = FourierReference.Deterministic(256, 256);
+        FourierTransformResult expected = service.Forward(input, FourierNormalization.Orthonormal, CreateContext()).Value;
+        long[] expectedBits = CoefficientBits(expected);
+        FourierTransformResult[] concurrent = new FourierTransformResult[8];
+        Parallel.For(0, concurrent.Length, index => concurrent[index] = service.Forward(input, FourierNormalization.Orthonormal, CreateContext()).Value);
+        Assert.All(concurrent, result => Assert.Equal(expectedBits, CoefficientBits(result)));
+    }
+
+    [Fact]
+    public void ForwardAndInverseTransformsRunConcurrentlyWithoutInterference()
+    {
+        FourierTransform service = new();
+        Complex[] input = FourierReference.Deterministic(128, 128);
+        FourierTransformResult expectedForward = service.Forward(input, FourierNormalization.None, CreateContext()).Value;
+        FourierTransformResult expectedInverse = service.Inverse(input, FourierNormalization.None, CreateContext()).Value;
+        FourierTransformResult[] concurrent = new FourierTransformResult[8];
+        Parallel.For(
+            0,
+            concurrent.Length,
+            index => concurrent[index] = index % 2 == 0
+                ? service.Forward(input, FourierNormalization.None, CreateContext()).Value
+                : service.Inverse(input, FourierNormalization.None, CreateContext()).Value);
+        for (int index = 0; index < concurrent.Length; index++)
+        {
+            long[] expectedBits = CoefficientBits(index % 2 == 0 ? expectedForward : expectedInverse);
+            Assert.Equal(expectedBits, CoefficientBits(concurrent[index]));
+        }
+    }
+
+    [Fact]
+    public void IndependentServiceInstancesProduceIdenticalResults()
+    {
+        Complex[] input = FourierReference.Deterministic(512, 512);
+        FourierTransform first = new();
+        FourierTransform second = new();
+        FourierTransformResult firstResult = first.Forward(input, FourierNormalization.Orthonormal, CreateContext()).Value;
+        FourierTransformResult secondResult = second.Forward(input, FourierNormalization.Orthonormal, CreateContext()).Value;
+        Assert.Equal(CoefficientBits(firstResult), CoefficientBits(secondResult));
+        Assert.Equal(firstResult.InternalTransformLength, secondResult.InternalTransformLength);
+    }
+
+    [Fact]
+    public void BackendProvenanceRecordsThePrivateInstanceSource()
+    {
+        FourierTransformResult result = Forward(FourierReference.Deterministic(16, 16), FourierNormalization.None);
+        Assert.Equal("private-instance", FourierBackendProvenance.ProviderSource);
+        Assert.Equal("ManagedFourierTransformProvider", FourierBackendProvenance.ProviderName);
+        Assert.Equal("MathNet.Numerics 5.0.0", FourierBackendProvenance.DependencyVersion);
+        Assert.Equal("NoScaling", FourierBackendProvenance.ScalingRequested);
+        Assert.Equal(result.BackendPath, result.Backend.BackendPath);
+        Assert.Equal(result.InternalTransformLength, result.Backend.InternalTransformLength);
+    }
+
+    [Fact]
+    public void ConcurrentTransformsDoNotMutateTheCallerInput()
+    {
+        Complex[] input = FourierReference.Deterministic(256, 256);
+        long[] before = InputBits(input);
+        FourierTransform service = new();
+        FourierTransformResult[] concurrent = new FourierTransformResult[8];
+        Parallel.For(0, concurrent.Length, index => concurrent[index] = service.Forward(input, FourierNormalization.None, CreateContext()).Value);
+        Assert.Equal(before, InputBits(input));
+    }
+
+    private static long[] InputBits(Complex[] input)
+    {
+        long[] bits = new long[input.Length * 2];
+        for (int index = 0; index < input.Length; index++)
+        {
+            bits[index * 2] = BitConverter.DoubleToInt64Bits(input[index].Real);
+            bits[(index * 2) + 1] = BitConverter.DoubleToInt64Bits(input[index].Imaginary);
+        }
+
+        return bits;
+    }
+}
