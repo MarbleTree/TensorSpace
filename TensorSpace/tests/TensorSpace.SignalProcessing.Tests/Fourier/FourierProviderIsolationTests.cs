@@ -10,10 +10,13 @@ namespace TensorSpace.SignalProcessing.Tests.Fourier;
 // assembly transitively through the TensorSpace.SignalProcessing project reference, so no new dependency
 // is introduced. The tests never use a native (MKL) provider, because the netstandard2.0 flavour of
 // MathNet.Numerics 5.0.0 has none on this host. Every fact in this file mutates the process-global
-// provider selection, so they all live in this one test class: the xUnit runner executes the facts of a
-// class one at a time in a single process, and each fact restores the previous selection in a finally
-// block. Restoration alone does not prevent interference from a fact running in parallel, so no fact here
-// depends on another fact having left a particular provider installed.
+// provider selection, so they all live in this one test class, and that class is a member of the
+// FourierProviderSelection collection declared below with DisableParallelization = true: the xUnit runner
+// runs such a collection in isolation, one fact at a time, after the parallel collections have finished,
+// so no other fact (for example a T1 spectral fact that dispatches through the global MathNet provider)
+// can observe or be observed by the temporary selection. Each fact still restores the previous selection
+// in a finally block, which is what keeps the process state correct when an observation fails.
+[Collection("FourierProviderSelection")]
 public sealed class FourierProviderIsolationTests
 {
     private static NumericContext CreateContext()
@@ -271,3 +274,10 @@ internal sealed class DiscriminatingFourierTransformProvider : MathNet.Numerics.
         _otherEntryPointCalls++;
     }
 }
+
+// F38: the nonparallel collection that owns every fact mutating the process-global provider selection.
+// DisableParallelization = true segregates this collection from the parallel ones, so its facts run one at
+// a time with no other test in this assembly executing concurrently.
+[CollectionDefinition("FourierProviderSelection", DisableParallelization = true)]
+public sealed class FourierProviderSelectionCollection
+{ }
