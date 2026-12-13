@@ -1,6 +1,6 @@
 # T6 General-Purpose Fourier API — Architecture
 
-**Current status:** T6.0-R2 design refinement; **T6.1 is independently accepted and closed**; **T6.2 (frequency-bin and shift utilities) is implemented and has undergone independent implementation review, with findings F42–F48 resolved as T6.2-R1 and awaiting independent acceptance**. T6.3 (real-input convenience and reconstruction) remains a design proposal and is not implemented.
+**Current status:** T6.0-R2 design refinement; **T6.1 is independently accepted and closed**; **T6.2 (frequency-bin and shift utilities) is implemented, has undergone independent implementation review with findings F42–F48 resolved as T6.2-R1, and its final-closure obligations F49–F50 are resolved and awaiting independent acceptance**. T6.3 (real-input convenience and reconstruction) remains a design proposal and is not implemented.
 
 **Accepted baseline for T6.0-R2:** `d4d84a195bc415e8ec0d87155f36f368efe69632`. T0–T5 are independently accepted and closed and are not reopened by this design. The baseline carries 588 passing Release regression tests on Windows and Ubuntu, three production packages at version `1.0.0` / `net10.0`, an unchanged dependency graph, and validated scientific and isolated package-only external consumers. Earlier baselines in this design set: T6.0 `499e2dff34637386bdea82663d0871fe08fe6392`, T6.0-R1 `689c9a1257f8d29a86c92a114a55e34e71fc938f`, T6.1 implementation `e193613999024015c088989c3e7e089c84dead68`.
 
@@ -278,3 +278,11 @@ Consequences:
 2. **Span-based shift input removes a forced caller allocation.** `ImmutableArray<Complex>.AsSpan()` composes directly with T6.1 coefficients; the operation still owns a fresh immutable output and never mutates the caller's view.
 3. **Estimates are operation-specific and complete.** The admission-control figures count every pass of the operation that performs them, including the immutable-result and `NumericResult` construction and the final publication, so the estimate is no longer described as an incomplete lower bound.
 4. **Coordinate arithmetic is the plain binary64 product.** No exponent rescaling remains in T6.2, which is why the subnormal-resolution coordinate limitation was removed rather than re-derived.
+
+### 6.2 T6.2 final-closure additions (F49, F50)
+
+No new type is introduced. The closure pass revises one estimate and adds direct evidence for the planning helpers:
+
+1. **The axis work estimate admits both sampling-unit scans.** `FourierFrequencyPlan.CreateFrequencyAxis` returns `7N + 19 + 2U`, because the supplied unit string is validated once by `ResolveFrequencyAxis` and once again by the internal `FourierFrequencyAxis` constructor. The redundant validation is retained so the constructor keeps its independent invariants (F46); the cost is charged instead. The contract states that the admitted string scans are not individually checkpointed per character.
+2. **The memory inventory excludes the generated unit string.** `FrequencyUnit` builds its unit string when the property is accessed, so that string is not an allocation performed by `ResolveFrequencyAxis`; the fixed overhead stays conservative for the builder headers and wrappers.
+3. **The planning helpers are tested directly.** Four facts call `CreateFrequencyAxis` and `CreateCoefficientPermutation` with independently calculated literal work and memory figures at `N = 1`, representative lengths, `N = 2^29` and large sampling-unit character counts, without allocating large coefficient or coordinate arrays.
