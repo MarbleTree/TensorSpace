@@ -1,6 +1,6 @@
 # T6 Fourier Contracts — Public API
 
-**Status:** the **T6.1 subset is implemented** (`FourierNormalization`, complex `Forward`/`Inverse`, `FourierTransformResult`, direction/backend-path enums, provenance, descriptors, error and warning codes, resource preflight, checkpoints, internal backend adapter) and the **T6.2 subset is implemented** (`FourierBinCoordinate`, `FourierFrequencyUtility`, `FourierFrequencyAxis`, `FourierShift`, `FourierShiftResult`, the four utility descriptors, the frequency-axis error codes `fourier.frequency_resolution_invalid` and `fourier.invalid_sampling_interval`, and the shift codes `fourier.empty_input`/`fourier.non_finite_input` as producers). `ForwardReal` and `FourierRealReconstructor` remain **proposals** for T6.3 and are not implemented. See §13 for the implementation record and §12 for the T6.2 validation evidence.
+**Status:** the **T6.1 subset is implemented** (`FourierNormalization`, complex `Forward`/`Inverse`, `FourierTransformResult`, direction/backend-path enums, provenance, descriptors, error and warning codes, resource preflight, checkpoints, internal backend adapter) and the **T6.2 subset is implemented including the reviewer-approved T6.2-R1 refinements** (`FourierBinCoordinate`, `FourierFrequencyUtility`, `FourierFrequencyAxis`, `FourierShift`, `FourierShiftResult`, `FourierShiftDirection`, the four utility descriptors, the frequency-axis error codes `fourier.frequency_resolution_invalid` and `fourier.invalid_sampling_interval`, and the shift codes `fourier.empty_input`/`fourier.non_finite_input` as producers). `ForwardReal` and `FourierRealReconstructor` remain **proposals** for T6.3 and are not implemented. See §13 for the implementation record and §12 for the T6.2 validation evidence.
 
 **Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`; R1 baseline `689c9a1257f8d29a86c92a114a55e34e71fc938f`). **T6.1 implementation baseline:** `e193613999024015c088989c3e7e089c84dead68`.
 
@@ -185,10 +185,10 @@ There is **no** `Normalization` field (F03): the frequency axis is independent o
 
 Numerical contract for the axis (F03):
 
-- `FrequencyResolution` is computed by the accepted `SpectralFrequencyResolution.Calculate(length, interval)` — exponent-scaled, so it neither overflows nor underflows prematurely. **Reuse requirement, not reimplementation** (F14: the boundary test is an allow-list that names this single approved reuse).
-- `Frequency[k] = SignedIndex[k] · FrequencyResolution` and `SignedCyclesPerSample[k] = (double)SignedIndex[k] / (double)Length`. Both products are formed with the exponent-scaled multiply so that a large signed index times a large resolution cannot silently produce `±Inf` before validation.
-- **Finite output required.** Any non-finite `Frequency` element fails with `fourier.non_finite_output`; a `FrequencyResolution` that is not representable fails with `fourier.frequency_resolution_invalid`.
-- **Overflow/underflow.** `Length · SampleInterval` can overflow (resolution then underflows toward zero) or underflow (resolution overflows); both are detected by the exponent-scaled computation and classified, never silently wrapped.
+- `FrequencyResolution` is computed by the accepted `SpectralFrequencyResolution.Calculate(length, interval)` — exponent-scaled, so it neither overflows nor underflows prematurely. **Reuse requirement, not reimplementation** (F14: the boundary test is an allow-list that names this single approved reuse). The helper is used **unchanged** in T6.2-R1 (F43).
+- `Frequency[k] = (double)SignedIndex[k] * FrequencyResolution` (an **ordinary binary64 multiply**, F43) and `SignedCyclesPerSample[k] = (double)SignedIndex[k] / (double)Length`. Every supported signed index converts to `double` exactly (`|s(k)| <= 2^28 < 2^53`), so the physical coordinate contract is exactly the binary64 product of the signed index and the stored binary64 resolution. No exponent-scaled product helper exists and none is claimed; no correctly-rounded evaluation of the whole mathematical expression `s/(N·ΔT)` is claimed, because the resolution is itself already rounded.
+- **Finite output required.** Any non-finite `Frequency` element fails with `fourier.non_finite_output`, naming the **first offending bin** in the message; a `FrequencyResolution` that is not finite and positive fails with `fourier.frequency_resolution_invalid` before the coordinate loop. No partial axis is published, and no coordinate is clamped, saturated or substituted.
+- **Overflow/underflow.** `Length · SampleInterval` can overflow (resolution then underflows toward zero) or underflow (resolution overflows); both are detected by the accepted T1 computation and classified, never silently wrapped. A **nonzero coordinate cannot underflow to zero** (F43): for nonzero integer `s` and finite positive representable `df`, `abs(s * df) >= df > 0`, so a subnormal resolution is accepted and yields genuine nonzero coordinates.
 - **Signed-zero policy.** `Frequency[0]` is `+0.0` and `SignedCyclesPerSample[0]` is `+0.0`; no other coordinate is zero, so no negative zero appears on the axis.
 - **Invalid-argument handling.** `sampleInterval` NaN, `±∞`, `0`, or negative fails with `fourier.invalid_sampling_interval` before allocation; a null, blank, or non-`string` unit fails with `fourier.invalid_sampling_interval`; a `length` argument below 1 fails with `fourier.invalid_length`; `length` above `MaxSupportedTransformLength` fails with `fourier.unsupported_length`. All argument rejections precede allocation, matching the accepted T1 rejection-before-allocation ordering.
 
@@ -224,14 +224,16 @@ Exact index permutations; no arithmetic, no rounding, no tolerance.
 public sealed class FourierShift
 {
 	public NumericResult<FourierShiftResult> Shift(
-		Complex[] input,
-		NumericContext context = null);
+		ReadOnlySpan<Complex> input,
+		NumericContext context);
 
 	public NumericResult<FourierShiftResult> InverseShift(
-		Complex[] input,
-		NumericContext context = null);
+		ReadOnlySpan<Complex> input,
+		NumericContext context);
 }
 ```
+
+**F44 (reviewer-approved API refinement).** Both operations take a read-only view and a **required** context, matching the T6.1 `Forward`/`Inverse`/`Shift`-family shape; the array-only signatures and the optional-context behaviour are removed. A `ReadOnlySpan<Complex>` has no distinct null state, so the only argument rejections are a null `context` (`ArgumentNullException`, before any work) and an empty view (`fourier.empty_input`, without reading any element). The operation never writes the caller's elements; the caller must not mutate the viewed elements concurrently with execution. `ImmutableArray<Complex>.AsSpan()` composes directly with T6.1 coefficients, with no caller-side full-array allocation.
 
 Definitions (fixed, and the only definitions):
 
@@ -253,7 +255,9 @@ OriginalIndexAtShiftedPosition :  j ≥ N − h ? j − (N − h) : j + h
 ShiftedPositionOfOriginalIndex :  k ≥ h     ? k − h       : k + (N − h)
 ```
 
-With the adopted `MaxSupportedTransformLength = 2²⁹` (F18) and `h = ⌈N/2⌉`, `j + h ≤ 805_306_367 < INT_MAX`, so plain `int` arithmetic is already in range; the branch form is retained so the utilities stay total if the limit ever changes.
+With the adopted `MaxSupportedTransformLength = 2²⁹` (F18) the branch form below never overflows, and it stays total independently of that limit; the limit itself is retained as an **approved Fourier API consistency policy** (every Fourier operation accepts the same domain, matching T6.1's Bluestein guard), not as a bound required by this scalar arithmetic (F48 removes the earlier integer-overflow justification).
+
+**F47 (shared implementation).** Both mappings live in one internal static helper, `FourierShiftCoordinates`, which `FourierFrequencyUtility`'s public scalar utilities delegate to and `FourierShift`'s permutation calls directly. The public scalar API surface is unchanged and no new public API is introduced; independent literal permutation fixtures still pin both operations.
 
 **The nullable `ImmutableArray<int> SourceIndex` contract is removed (F22).** An optional allocated mapping whose absence was represented by `null` was ambiguous and priced inconsistently; it is replaced by the two utilities above. A caller that wants a materialized table builds one itself, and its cost (`4·N` bytes plus `N` work) is outside the engine's inventory.
 
@@ -266,7 +270,7 @@ Properties that become test obligations:
 - `Shift` is a bijection: the multiset of elements is preserved exactly, element-for-element bitwise.
 - Index arithmetic is overflow-safe as described above; under the adopted length limit no `int` overflow is reachable, and the branch form keeps the utilities total independently of that limit (F22).
 
-`FourierShiftResult` (sealed class): `Length`, `ImmutableArray<Complex> Coefficient`, `int ShiftAmount` (`h`). There is **no** `SourceIndex` field (F22); position-to-bin mapping is obtained from the two utilities above.
+`FourierShiftResult` (sealed class, internal constructor): `Length`, `FourierShiftDirection Direction` (F42), `ImmutableArray<Complex> Coefficient`, `int ShiftAmount` — the **applied source-index offset for that direction**, `⌈N/2⌉` for `Shift` and `⌊N/2⌋` for `InverseShift`. There is **no** `SourceIndex` field (F22); position-to-bin mapping is obtained from the two utilities above. The constructor validates the direction, a positive supported length, the applied offset for that direction and the coefficient count.
 
 ## 7. Transform result type
 
@@ -423,10 +427,22 @@ Implemented at commit `046f748fc2e22958239768aa24bfa62560e408fd` from the accept
 
 Contract refinements made during implementation (each reported rather than silently absorbed):
 
-1. **Supported-length rejection in the scalar utilities.** `ValidateIndexAndLength` additionally rejects `length > FourierTransform.MaxSupportedTransformLength` (`2^29`) with `ArgumentOutOfRangeException`. The drafted contract only required `length >= 1`; without the upper bound the integer forms `index - length` and `length - index` are not total. The same arithmetic-eligibility limit T6.1 already publishes is reused, so no new policy constant appears.
+1. **Supported-length rejection in the scalar utilities.** `ValidateIndexAndLength` additionally rejects `length > FourierTransform.MaxSupportedTransformLength` (`2^29`) with `ArgumentOutOfRangeException`. The drafted contract only required `length >= 1`; the bound is retained as an **approved Fourier API consistency policy** so the scalar utilities accept exactly the lengths the transform path accepts, reusing the limit T6.1 already publishes and introducing no new policy constant. It is **not** an integer-overflow guard: for `0 <= index < length <= 2^29` the forms `index - length` and `length - index` are total, and the branch-form index mappings are overflow-safe independently of the limit (F22). The earlier integer-overflow justification was incorrect and is removed (F48).
 2. **Finite resolution with a non-representable coordinate.** The accepted text requires "representable positive frequency resolution" and "representability of the published physical frequency coordinates" but names no code for the intermediate case. Adopted rule: `fourier.non_finite_output` naming the first offending bin, publication suppressed atomically (no partial axis). No coordinate is clamped, saturated or substituted.
-3. **`FourierShiftResult.ShiftAmount` is `ceil(N/2)` for both directions**, as the contract's `int ShiftAmount` (`h`) wording specifies; for odd lengths the inverse permutation's own offset is `h - 1`, so exact mapping comes from the two coordinate utilities, not from `ShiftAmount`.
+3. **`FourierShiftResult.ShiftAmount` reported `ceil(N/2)` for both directions**, as the original contract's `int ShiftAmount` (`h`) wording specified; for odd lengths the inverse permutation's own offset is `h - 1`, so exact mapping came from the two coordinate utilities, not from `ShiftAmount`. **Resolved in T6.2-R1 (F42, reviewer-approved refinement):** `ShiftAmount` is now the applied source-index offset for the operation's direction and `FourierShiftDirection` distinguishes the directions - see §13.2 below.
+
 4. **Descriptor access is via service accessors** (`FourierFrequencyUtility.BinCoordinateAlgorithmDescriptor`, `FrequencyAxisAlgorithmDescriptor`, `FourierShift.ShiftAlgorithmDescriptor`, `InverseShiftAlgorithmDescriptor`); the approved result types carry no descriptor field and none was added.
 5. **Endpoint invariants in the axis constructor** were corrected during implementation to the actual signed convention: `SignedIndex[0] == 0`, `SignedIndex[N-1] == -1` (`0` for `N = 1`), and the most-negative coordinate at bin `N/2` (even, value `-N/2`) or bin `(N+1)/2` (odd, value `-(N-1)/2`).
 
-Invariant I-12 is satisfied by calling the accepted T1 `SpectralFrequencyResolution.Calculate` and requiring bitwise equality with the published `FrequencyResolution` in the internal constructor; invariant I-11 is asserted against actual T1 one-sided `FrequencyCyclesPerSample` output with T1's positive Nyquist unchanged and no T1 file modified.
+### 13.2 T6.2-R1 reviewer-approved refinements
+
+Recorded against the T6.2 baseline `1c7bad0d749e96940654da8f53c6c910ed3275d5`, independently verified by hosted workflow **#78** (run ID `49063003195`, Windows job `150918770394`, Ubuntu job `150918770050`, **773/773** on both platforms, zero failures/skips/warnings/errors, three `1.0.0` packages, external package-only consumer passed). Mathematical conventions accepted in T6.2 are unchanged; F42 and F44 are reviewer-approved refinements to the original design, not developer implementation defects.
+
+1. **F42 - shift-result direction and applied offset.** `FourierShiftDirection { Shift, InverseShift }` added; `ShiftAmount` is the applied source-index offset (`⌈N/2⌉` for `Shift`, `⌊N/2⌋` for `InverseShift`); the internal constructor validates direction, length, applied offset and coefficient count. Permutation algorithms unchanged.
+2. **F43 - ordinary binary64 coordinate product.** The exponent-scaled product helper is removed; the coordinate is `(double)s(k) * FrequencyResolution` with non-finite results rejected by `fourier.non_finite_output` naming the first offending bin. The coordinate-underflow limitation is removed because `abs(s * df) >= df > 0` for nonzero `s` and finite positive `df`.
+3. **F44 - span-based shift inputs.** `Shift`/`InverseShift` take `ReadOnlySpan<Complex>` and a required `NumericContext`; the array-only and optional-context signatures are removed. Caller ownership and the no-concurrent-mutation requirement are documented; `ImmutableArray<Complex>.AsSpan()` composes directly with T6.1 coefficients.
+4. **F45 - reconciled resource estimates.** Axis `7N + 19 + U` work / `20N + 1024` bytes; permutation `6N + 13` work / `16N + 512` bytes, inventoried in the internal `FourierFrequencyPlan` with checked arithmetic; the blank-unit scan runs after the resource preflight so unit validation cannot spend unbounded work before the budget check.
+5. **F46 - axis constructor invariants.** The internal constructor requires a finite positive `FrequencyResolution` before the T1-consistency comparison (numeric `==`, not bitwise), rejecting the counterexample where the supplied resolution matches the helper's own `+Infinity`.
+6. **F47 - shared shift-coordinate helper.** One internal static `FourierShiftCoordinates` holds both index mappings, used by `FourierFrequencyUtility` and `FourierShift`.
+
+Invariant I-12 is satisfied by calling the accepted T1 `SpectralFrequencyResolution.Calculate` unchanged and requiring the published `FrequencyResolution` to be finite and positive and **numerically equal** (`==`) to the helper's result in the internal constructor; invariant I-11 is asserted against actual T1 one-sided `FrequencyCyclesPerSample` output with T1's positive Nyquist unchanged and no T1 file modified.

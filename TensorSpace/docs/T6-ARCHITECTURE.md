@@ -1,6 +1,6 @@
 # T6 General-Purpose Fourier API — Architecture
 
-**Current status:** T6.0-R2 design refinement; **T6.1 has implemented the complex forward/inverse subset** (see `T6.1-VALIDATION.md`). T6.2 (frequency-bin and shift utilities) and T6.3 (real-input convenience and reconstruction) remain design proposals and are not implemented.
+**Current status:** T6.0-R2 design refinement; **T6.1 is independently accepted and closed**; **T6.2 (frequency-bin and shift utilities) is implemented and has undergone independent implementation review, with findings F42–F48 resolved as T6.2-R1 and awaiting independent acceptance**. T6.3 (real-input convenience and reconstruction) remains a design proposal and is not implemented.
 
 **Accepted baseline for T6.0-R2:** `d4d84a195bc415e8ec0d87155f36f368efe69632`. T0–T5 are independently accepted and closed and are not reopened by this design. The baseline carries 588 passing Release regression tests on Windows and Ubuntu, three production packages at version `1.0.0` / `net10.0`, an unchanged dependency graph, and validated scientific and isolated package-only external consumers. Earlier baselines in this design set: T6.0 `499e2dff34637386bdea82663d0871fe08fe6392`, T6.0-R1 `689c9a1257f8d29a86c92a114a55e34e71fc938f`, T6.1 implementation `e193613999024015c088989c3e7e089c84dead68`.
 
@@ -250,9 +250,9 @@ The T6.2 staging row is implemented as five public types plus one internal descr
 |---|---|
 | `FourierBinCoordinate` | immutable value returned by the utility; carries no length, so a coordinate cannot be paired with the wrong axis |
 | `FourierFrequencyUtility` | the stateless service surface: total O(1) coordinate/partner/shift-position accessors plus the one context-aware operation |
-| `FourierFrequencyAxis` | immutable result; internal constructor is the single place that validates coordinate-count and signed-ordering invariants and re-derives the T1 resolution bitwise |
-| `FourierShift` | permutation operation over caller-owned `Complex[]`; no arithmetic on coefficients |
-| `FourierShiftResult` | immutable permutation result; internal constructor pins `ShiftAmount` to `⌈N/2⌉` for both directions and carries no `SourceIndex` array (F22) |
+| `FourierFrequencyAxis` | immutable result; the internal constructor is the single place that validates coordinate-count and signed-ordering invariants, requires a finite positive resolution independently, and re-derives the T1 resolution for numeric equality (F46) |
+| `FourierShift` | permutation operation over a caller-owned `ReadOnlySpan<Complex>` with a required `NumericContext`; no arithmetic on coefficients (F44) |
+| `FourierShiftResult` | immutable permutation result; internal constructor carries the applied offset per direction plus `FourierShiftDirection` metadata and no `SourceIndex` array (F22, F42) |
 
 Architectural consequences of the implementation:
 
@@ -261,3 +261,20 @@ Architectural consequences of the implementation:
 3. **The T1 one-sided convention is preserved, not reinterpreted (I-11).** T6's signed index is the two-sided ordering; the T1 positive one-sided Nyquist value is reproduced by `abs(s(k))/N` and asserted against real `SpectralEstimator` output. T1 production code is unchanged.
 4. **One documented contract-gap decision.** The accepted design left the "finite resolution, non-representable coordinate" case undefined; the smallest compatible rule (reject with `fourier.non_finite_output` naming the first offending bin, publish nothing) is recorded in `T6-FOURIER-CONTRACTS.md` §13 and `T6.2-VALIDATION.md` §5 for reviewer confirmation, with no clamping or saturation anywhere.
 5. **T6.3 remains blocked by F28** and no real-input convenience, symmetry validation, component selection or reconstruction type exists in this stage.
+
+### 6.1 T6.2-R1 architectural additions
+
+The T6.2-R1 pass adds two small types inside the same namespace and folder, and moves the resource arithmetic out of the operation bodies:
+
+| Type | Boundary role |
+|---|---|
+| `FourierShiftDirection` | public `enum` (`Shift`, `InverseShift`) carried by `FourierShiftResult`, so a result states which rotation it applied |
+| `FourierShiftCoordinates` | internal sealed holder of the two overflow-safe index mappings, shared by `FourierFrequencyUtility`'s scalar helpers and `FourierShift`'s permutations (F47) |
+| `FourierFrequencyPlan` | internal struct returning the engineering work/memory estimates for one operation, computed with checked arithmetic before any allocation (F45) |
+
+Consequences:
+
+1. **The permutation offset is now self-describing.** `FourierShiftResult.ShiftAmount` is the applied source-index offset for the recorded direction, so composing a shift result back through the other direction is readable from the result itself rather than recomputed by the caller.
+2. **Span-based shift input removes a forced caller allocation.** `ImmutableArray<Complex>.AsSpan()` composes directly with T6.1 coefficients; the operation still owns a fresh immutable output and never mutates the caller's view.
+3. **Estimates are operation-specific and complete.** The admission-control figures count every pass of the operation that performs them, including the immutable-result and `NumericResult` construction and the final publication, so the estimate is no longer described as an incomplete lower bound.
+4. **Coordinate arithmetic is the plain binary64 product.** No exponent rescaling remains in T6.2, which is why the subnormal-resolution coordinate limitation was removed rather than re-derived.

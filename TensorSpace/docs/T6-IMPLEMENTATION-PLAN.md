@@ -316,10 +316,13 @@ Files created under `TensorSpace/src/TensorSpace.SignalProcessing/Fourier/`, fol
 |---|---|---|
 | `FourierBinCoordinate.cs` | `public readonly record struct FourierBinCoordinate(int Index, int SignedIndex, double CyclesPerSample, bool IsDc, bool IsNyquist, int ConjugatePartnerIndex)` — no `Length` member | record |
 | `FourierFrequencyUtility.cs` | `public sealed class FourierFrequencyUtility` — total scalar accessors `Resolve`, `SignedIndex`, `ConjugatePartnerIndex`, `IsDcIndex`, `IsNyquistIndex`, `OriginalIndexAtShiftedPosition`, `ShiftedPositionOfOriginalIndex`; context-aware `ResolveFrequencyAxis`; descriptor accessors | public |
-| `FourierFrequencyAxis.cs` | `sealed class` with get-only properties and an **internal** constructor enforcing the coordinate invariants in constant time | result type |
-| `FourierShift.cs` | `public sealed class FourierShift` — `Shift`/`InverseShift` with `NumericContext? context = null`, sharing one private `Permute` | operation |
-| `FourierShiftResult.cs` | `sealed class` with an internal constructor pinning `ShiftAmount == (length / 2) + (length % 2)` | result type |
+| `FourierFrequencyAxis.cs` | `sealed class` with get-only properties and an **internal** constructor enforcing the coordinate invariants in constant time (including the finite-positive resolution rule, F46) | result type |
+| `FourierShift.cs` | `public sealed class FourierShift` — `Shift`/`InverseShift(ReadOnlySpan<Complex>, NumericContext)` (F44), sharing one private `Permute` driven by `FourierShiftDirection` (F42) | operation |
+| `FourierShiftResult.cs` | `sealed class` with an internal constructor validating direction, length, the **applied** offset for that direction and the coefficient count (F42) | result type |
 | `FourierUtilityDescriptors.cs` | `internal sealed class` holding the four `internal static readonly AlgorithmDescriptor` values | internal metadata |
+| `FourierShiftDirection.cs` | `public enum FourierShiftDirection { Shift, InverseShift }` (F42) | direction metadata |
+| `FourierShiftCoordinates.cs` | `internal sealed class` with the two overflow-safe index mappings, shared by `FourierFrequencyUtility` and `FourierShift` (F47) | internal helper |
+| `FourierFrequencyPlan.cs` | `internal struct` with allocation-free, checked work/memory planning for both context-aware operations (F45) | internal planning |
 
 Implementation decisions that refine the plan:
 
@@ -328,5 +331,17 @@ Implementation decisions that refine the plan:
 3. **Descriptor accessors are needed for testability.** `BinCoordinateAlgorithmDescriptor` and `FrequencyAxisAlgorithmDescriptor` are public accessors on the utility (the shift descriptors are reachable through `FourierShiftResult`); without them the axis/bin-coordinate metadata would be unobservable, which the plan did not anticipate.
 4. **No `SourceIndex` array is allocated** for the shift (F22), and no intermediate full-length array is used: the permutation writes directly into the output builder.
 5. **Checkpoint count is `N + 2`** for both context-aware operations (`"initial validation"`, `N ×` per-element phase, `"result publication"`), matching the T6.1 checkpoint-inventory style; the axis loop observes cancellation/deadline once per coordinate, the shift loop once per permuted coefficient.
-6. **Reuse table §10 is satisfied literally:** `SpectralFrequencyResolution.Calculate` is called (not reimplemented) inside `ResolveFrequencyAxis`, and the axis constructor re-derives it and requires bitwise equality before publication (I-12).
+6. **Reuse table §10 is satisfied literally:** `SpectralFrequencyResolution.Calculate` is called (not reimplemented) inside `ResolveFrequencyAxis`, and the axis constructor re-derives it and requires the published resolution to be finite, positive and numerically equal before publication (I-12, F46).
 7. **No MathNet call appears anywhere in T6.2**, so the §3 step order applies to validation/preflight/publication only and the "uninterruptible backend call" caveat is explicitly not inherited.
+
+### 13.2 T6.2-R1 implementation record (reviewer-approved refinements)
+
+Recorded against the T6.2 baseline `1c7bad0d749e96940654da8f53c6c910ed3275d5` (hosted workflow #78, run ID `49063003195`, Windows job `150918770394`, Ubuntu job `150918770050`, 773/773 both platforms). Accepted mathematical conventions are unchanged; F42 and F44 are reviewer-approved refinements to the original design rather than developer implementation defects.
+
+1. **F42** `FourierShiftDirection` added; `ShiftAmount` reports the applied source-index offset per direction (`(length / 2) + (length % 2)` for `Shift`, `length / 2` for `InverseShift`); the internal constructor validates direction, length, applied offset and coefficient count. Permutation algorithms unchanged.
+2. **F43** `TryRepresentableProduct` removed; the coordinate is `(double)signed * frequencyResolution` with non-finite products rejected by `fourier.non_finite_output` naming the first offending bin. The coordinate-underflow limitation is removed (`abs(s * df) >= df > 0`).
+3. **F44** shift inputs are `ReadOnlySpan<Complex>` with a required `NumericContext`; the null-context rule and empty-view rule are the only argument rejections (a span has no null state).
+4. **F45** estimates re-derived from the actual inventory in `FourierFrequencyPlan.cs` (axis `7N + 19 + U` / `20N + 1024`; permutation `6N + 13` / `16N + 512`) with checked arithmetic; the blank-unit scan moved after the resource preflight.
+5. **F46** the axis constructor requires a finite positive resolution before the T1-consistency comparison, rejecting the `+Infinity` counterexample.
+6. **F47** the duplicated index mappings extracted into the internal `FourierShiftCoordinates` helper.
+7. **F48** tests and documentation strengthened (101 facts / 2,378 lines; SignalProcessing 725/725; local total 783/783); the incorrect scalar integer-overflow justification for the `2^29` limit was removed and the limit retained as an approved Fourier API consistency policy.
