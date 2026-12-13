@@ -241,3 +241,23 @@ No stage implicitly authorizes the next. No package publication, release tag, or
 - `T6-TEST-PLAN.md` — independent reference strategy and fixture catalogue.
 - `T6.0-REVIEW-REFINEMENT.md` — F01–F15 traceability table (§2) and F16–F25 traceability table (§9), resolutions, evidence, remaining limitations.
 - `docs/ADR/ADR-T6-001-general-purpose-fourier-api.md` — decision record.
+
+## 12. T6.2 implementation record (actual, at `046f748fc2e22958239768aa24bfa62560e408fd`)
+
+The T6.2 staging row is implemented as five public types plus one internal descriptor holder, all inside `TensorSpace.SignalProcessing.FourierTransforms` and all in the existing `TensorSpace/src/TensorSpace.SignalProcessing/Fourier/` folder:
+
+| Type | Boundary role |
+|---|---|
+| `FourierBinCoordinate` | immutable value returned by the utility; carries no length, so a coordinate cannot be paired with the wrong axis |
+| `FourierFrequencyUtility` | the stateless service surface: total O(1) coordinate/partner/shift-position accessors plus the one context-aware operation |
+| `FourierFrequencyAxis` | immutable result; internal constructor is the single place that validates coordinate-count and signed-ordering invariants and re-derives the T1 resolution bitwise |
+| `FourierShift` | permutation operation over caller-owned `Complex[]`; no arithmetic on coefficients |
+| `FourierShiftResult` | immutable permutation result; internal constructor pins `ShiftAmount` to `⌈N/2⌉` for both directions and carries no `SourceIndex` array (F22) |
+
+Architectural consequences of the implementation:
+
+1. **No transform, no backend, no vendor global.** T6.2 contains no MathNet call, so the provider-isolation and `CommonParallel` caveats recorded for T6.1 do not extend to these operations; the only cross-package dependency is the compile-time T1 `SpectralFrequencyResolution` call inside the same assembly (invariant I-12).
+2. **Frequency coordinates stay normalization-free (F03).** Neither `ResolveFrequencyAxis` nor `FourierFrequencyAxis` accepts or exposes normalization, keeping coefficient scaling and bin geometry orthogonal.
+3. **The T1 one-sided convention is preserved, not reinterpreted (I-11).** T6's signed index is the two-sided ordering; the T1 positive one-sided Nyquist value is reproduced by `abs(s(k))/N` and asserted against real `SpectralEstimator` output. T1 production code is unchanged.
+4. **One documented contract-gap decision.** The accepted design left the "finite resolution, non-representable coordinate" case undefined; the smallest compatible rule (reject with `fourier.non_finite_output` naming the first offending bin, publish nothing) is recorded in `T6-FOURIER-CONTRACTS.md` §13 and `T6.2-VALIDATION.md` §5 for reviewer confirmation, with no clamping or saturation anywhere.
+5. **T6.3 remains blocked by F28** and no real-input convenience, symmetry validation, component selection or reconstruction type exists in this stage.

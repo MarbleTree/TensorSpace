@@ -307,3 +307,26 @@ New production dependency, new assembly, new package version change, release tag
 8. Backend invocation counts observed through the internal adapter (F21) for the preflight-failure, invalid-input, success, and publication-cancellation cases.
 9. Length-limit arithmetic asserted at `N = 2²⁹` (accepted) and `N = 2²⁹ + 1` (rejected) with no array allocation (F18).
 10. Exact-SHA hosted workflow validation on both platforms for each stage commit, with job logs inspected.
+
+## 13. T6.2 implementation record (actual, at `046f748fc2e22958239768aa24bfa62560e408fd`)
+
+Files created under `TensorSpace/src/TensorSpace.SignalProcessing/Fourier/`, following the existing source-folder organization:
+
+| File | Role | Public surface |
+|---|---|---|
+| `FourierBinCoordinate.cs` | `public readonly record struct FourierBinCoordinate(int Index, int SignedIndex, double CyclesPerSample, bool IsDc, bool IsNyquist, int ConjugatePartnerIndex)` — no `Length` member | record |
+| `FourierFrequencyUtility.cs` | `public sealed class FourierFrequencyUtility` — total scalar accessors `Resolve`, `SignedIndex`, `ConjugatePartnerIndex`, `IsDcIndex`, `IsNyquistIndex`, `OriginalIndexAtShiftedPosition`, `ShiftedPositionOfOriginalIndex`; context-aware `ResolveFrequencyAxis`; descriptor accessors | public |
+| `FourierFrequencyAxis.cs` | `sealed class` with get-only properties and an **internal** constructor enforcing the coordinate invariants in constant time | result type |
+| `FourierShift.cs` | `public sealed class FourierShift` — `Shift`/`InverseShift` with `NumericContext? context = null`, sharing one private `Permute` | operation |
+| `FourierShiftResult.cs` | `sealed class` with an internal constructor pinning `ShiftAmount == (length / 2) + (length % 2)` | result type |
+| `FourierUtilityDescriptors.cs` | `internal sealed class` holding the four `internal static readonly AlgorithmDescriptor` values | internal metadata |
+
+Implementation decisions that refine the plan:
+
+1. **Length guard.** Every T6.2 entry point rejects `length > FourierTransform.MaxSupportedTransformLength` with `fourier.unsupported_length` (the plan's §10 table implied but did not state this for the utilities); `length < 1` remains `fourier.invalid_length`, preserving the accepted precedence order.
+2. **Axis endpoint invariants corrected against the plan's prose.** The constructor requires `SignedIndex[0] == 0` and `SignedIndex[length - 1] == (length == 1 ? 0 : -1)`, plus the most-negative-coordinate check at `length / 2` (even) or `(length + 1) / 2` (odd). The earlier draft of the plan implied a most-negative value at index `0`, which is wrong for the signed ordering.
+3. **Descriptor accessors are needed for testability.** `BinCoordinateAlgorithmDescriptor` and `FrequencyAxisAlgorithmDescriptor` are public accessors on the utility (the shift descriptors are reachable through `FourierShiftResult`); without them the axis/bin-coordinate metadata would be unobservable, which the plan did not anticipate.
+4. **No `SourceIndex` array is allocated** for the shift (F22), and no intermediate full-length array is used: the permutation writes directly into the output builder.
+5. **Checkpoint count is `N + 2`** for both context-aware operations (`"initial validation"`, `N ×` per-element phase, `"result publication"`), matching the T6.1 checkpoint-inventory style; the axis loop observes cancellation/deadline once per coordinate, the shift loop once per permuted coefficient.
+6. **Reuse table §10 is satisfied literally:** `SpectralFrequencyResolution.Calculate` is called (not reimplemented) inside `ResolveFrequencyAxis`, and the axis constructor re-derives it and requires bitwise equality before publication (I-12).
+7. **No MathNet call appears anywhere in T6.2**, so the §3 step order applies to validation/preflight/publication only and the "uninterruptible backend call" caveat is explicitly not inherited.

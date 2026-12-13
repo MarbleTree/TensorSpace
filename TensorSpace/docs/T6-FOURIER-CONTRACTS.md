@@ -1,6 +1,6 @@
 # T6 Fourier Contracts — Public API
 
-**Status:** T6.0-R2 design refinement; the **T6.1 subset is implemented** (`FourierNormalization`, complex `Forward`/`Inverse`, `FourierTransformResult`, direction/backend-path enums, provenance, descriptors, error and warning codes, resource preflight, checkpoints, internal backend adapter). `ForwardReal`, `FourierRealReconstructor`, `FourierBinCoordinate`, `FourierFrequencyUtility`, `FourierFrequencyAxis`, `Shift`/`InverseShift` remain **proposals** for T6.2/T6.3 and are not implemented.
+**Status:** the **T6.1 subset is implemented** (`FourierNormalization`, complex `Forward`/`Inverse`, `FourierTransformResult`, direction/backend-path enums, provenance, descriptors, error and warning codes, resource preflight, checkpoints, internal backend adapter) and the **T6.2 subset is implemented** (`FourierBinCoordinate`, `FourierFrequencyUtility`, `FourierFrequencyAxis`, `FourierShift`, `FourierShiftResult`, the four utility descriptors, the frequency-axis error codes `fourier.frequency_resolution_invalid` and `fourier.invalid_sampling_interval`, and the shift codes `fourier.empty_input`/`fourier.non_finite_input` as producers). `ForwardReal` and `FourierRealReconstructor` remain **proposals** for T6.3 and are not implemented. See §13 for the implementation record and §12 for the T6.2 validation evidence.
 
 **Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`; R1 baseline `689c9a1257f8d29a86c92a114a55e34e71fc938f`). **T6.1 implementation baseline:** `e193613999024015c088989c3e7e089c84dead68`.
 
@@ -416,3 +416,17 @@ Direction is also carried as explicit result metadata (`FourierDirection`), so a
 ## 12. Explicit non-API
 
 T6 does **not** provide: frequency-component selection or masking, harmonic ranking, inverse-transform-from-partial-spectrum, chirp or window construction, padding/zero-padding, Bluestein or mixed-radix access, `SampledSeries` transforms, unit conversion, amplitude or PSD derivation (that remains T1's), peak detection (T1's), or any finance/interpretation type.
+
+## 13. T6.2 implementation record
+
+Implemented at commit `046f748fc2e22958239768aa24bfa62560e408fd` from the accepted T6.1 closure baseline `a29f1f7c0c826d608e79664a96a8175a2b046f9a`, with the full evidence record in `T6.2-VALIDATION.md`. The approved signatures above are implemented exactly; no alternative or duplicate public API was introduced.
+
+Contract refinements made during implementation (each reported rather than silently absorbed):
+
+1. **Supported-length rejection in the scalar utilities.** `ValidateIndexAndLength` additionally rejects `length > FourierTransform.MaxSupportedTransformLength` (`2^29`) with `ArgumentOutOfRangeException`. The drafted contract only required `length >= 1`; without the upper bound the integer forms `index - length` and `length - index` are not total. The same arithmetic-eligibility limit T6.1 already publishes is reused, so no new policy constant appears.
+2. **Finite resolution with a non-representable coordinate.** The accepted text requires "representable positive frequency resolution" and "representability of the published physical frequency coordinates" but names no code for the intermediate case. Adopted rule: `fourier.non_finite_output` naming the first offending bin, publication suppressed atomically (no partial axis). No coordinate is clamped, saturated or substituted.
+3. **`FourierShiftResult.ShiftAmount` is `ceil(N/2)` for both directions**, as the contract's `int ShiftAmount` (`h`) wording specifies; for odd lengths the inverse permutation's own offset is `h - 1`, so exact mapping comes from the two coordinate utilities, not from `ShiftAmount`.
+4. **Descriptor access is via service accessors** (`FourierFrequencyUtility.BinCoordinateAlgorithmDescriptor`, `FrequencyAxisAlgorithmDescriptor`, `FourierShift.ShiftAlgorithmDescriptor`, `InverseShiftAlgorithmDescriptor`); the approved result types carry no descriptor field and none was added.
+5. **Endpoint invariants in the axis constructor** were corrected during implementation to the actual signed convention: `SignedIndex[0] == 0`, `SignedIndex[N-1] == -1` (`0` for `N = 1`), and the most-negative coordinate at bin `N/2` (even, value `-N/2`) or bin `(N+1)/2` (odd, value `-(N-1)/2`).
+
+Invariant I-12 is satisfied by calling the accepted T1 `SpectralFrequencyResolution.Calculate` and requiring bitwise equality with the published `FrequencyResolution` in the internal constructor; invariant I-11 is asserted against actual T1 one-sided `FrequencyCyclesPerSample` output with T1's positive Nyquist unchanged and no T1 file modified.
