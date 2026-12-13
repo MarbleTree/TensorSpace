@@ -1,9 +1,10 @@
 # ADR-T2-006: Extended harmonic fit diagnostics and matched-source goodness of fit
 
-- **Status:** T2.6.0 design proposal, **not yet accepted**. T2.0–T2.5 remain accepted and closed; nothing in this ADR reopens them. T2.6.1 and T2.6.2 are not authorized.
-- **Date:** 2026-12-14
+- **Status:** T2.6.0 design proposal refined in T2.6.0-R1, **not yet accepted**. T2.0–T2.5 remain accepted and closed; nothing in this ADR reopens them. T2.6.1, T2.6.2 and T2.6.3 are not authorized.
+- **Date:** 2026-12-14 (T2.6.0 and T2.6.0-R1)
 - **Decision owner:** TensorSpace numerical review
-- **Baseline:** `39138ce67cf58b5090d707cc7d3b89ad481a20ce` (accepted T6.2 closure).
+- **T2.6.0 baseline:** `39138ce67cf58b5090d707cc7d3b89ad481a20ce` (accepted T6.2 closure).
+- **T2.6.0-R1 baseline:** `8ea8dd176e3fc0a28e2dffa549824a59383e675e` (the T2.6.0 design record).
 
 ## Context
 
@@ -26,6 +27,20 @@ The design matrix is column-normalized before factorization, thin QR is taken of
 9. **Singular values are not added to `HarmonicFitProvenance` or `HarmonicModelSnapshot`.** Provenance is defined as a portable projection of every current `HarmonicFitDiagnostics` value and `HarmonicModelSnapshot.ValidateProvenance` depends on it; a variable-length array would change that rule and the T3 JSON schema. A separate, in-memory-only diagnostics carrier is proposed instead so the accepted T3 projection and serialization remain unchanged.
 10. **Nothing is added to the solver.** No regularization, pseudoinverse, column dropping, `AᵀA`, normal equations, full SVD with vectors, `N × N` left-singular-vector workspace or homegrown QR/SVD. Rank deficiency remains always a failure under either `IllConditioningPolicy`.
 
+## T2.6.0-R1 refinements
+
+These refine (not replace) the decision list above; each still requires independent acceptance.
+
+11. **Sequencing is reversed:** T2.6.1 is extended **solver** diagnostics, T2.6.2 is extended **goodness of fit and source verification**, T2.6.3 is scientific validation, package integration and closure.
+12. **Solver diagnostics are an additive immutable in-memory carrier** `HarmonicSolverDiagnostics` (maximum singular value, minimum singular value, optional complete array, explicit `DesignConvention = ColumnNormalized`, and the sample/parameter counts that bind the array to its design), reached through the nullable `HarmonicFitResult.SolverDiagnostics` and enabled by the defaulted `HarmonicFitOptions.SingularValueRetention { None, Extrema, FullArray }`. Default `None` keeps existing default `Fit` behaviour and the accepted version-2 resource estimates. Existing `HarmonicFitDiagnostics` and `HarmonicFitProvenance` contracts are unchanged, and no existing diagnostic is re-projected into the carrier.
+13. **The retained array is a verbatim provider-order copy** with no sorting and no positional/column association implied; the cross-version contract is multiset equality. No second SVD is introduced and the already-computed values are reused.
+14. **Resource estimates are versioned:** `work_v3 = work_v2 + (p + 5)` and `memory_v3 = memory_v2 + (p + 5)·8` for full-array retention (`+96` bytes for extrema-only, `+0` for the default), because the `8p`-byte payload is not the complete allocation inventory and zero additional FLOPs does not imply zero additional work.
+15. **Diagnostics on rejected fits:** the accepted `NumericResult<T>` failure carries no diagnostics payload, so the recommended mechanism is a T2.6.1-owned diagnostics-bearing entry point returning a new `HarmonicFitAttempt` type that is **not** a `HarmonicFitResult`; extending `NumericResult<T>` is deferred pending approval, and re-fitting under `AllowWithWarning` or recomputing singular values are rejected. Rank-deficient and ill-conditioned fits remain failures.
+16. **Source verification has three tiers,** and the predicate alone is never called identity: (0) metadata match plus the bitwise residual-consistency predicate, (1) opt-in retained reference to the consumed immutable `SampledSeries` compared with `===` — the recommended smallest reliable contract, costing at least `8N` retained bytes and default-off, and (2) a deterministic content fingerprint that is specified but not implemented in R1. Source verification is **mandatory** whenever a source-dependent metric is requested, and a verified mismatch is a hard failure `analysis.source_series_mismatch`.
+17. **MAE becomes `MeanAbsoluteValue = 1 << 11`** on `DescriptiveStatisticSelection` with `All = (1 << 11) - 1` left unchanged, so existing selection-flag numeric values and default selection behaviour are preserved. It is computed as `Σ|r[i]|/N` about zero by reusing the exact accumulator and the correctly rounded mean converter, **not** by multiplying each residual by `N` to reuse the centered-deviation path.
+18. **Residual standard error is deferred** from initial public scope, and the claim that published `SSE` always suffices is corrected: `SSE` can overflow while `sqrt(SSE/(N−p))` is representable.
+19. **Unrequested metrics are not evaluated,** so an overflowing unrequested `SSE`/`SST` cannot fail a representable requested `R²`; selected-output overflow is `analysis.numerical_failure` with no partial successful publication.
+
 ## Alternatives
 
 - **Add R²/SSE/MAE fields to `HarmonicFitResult`:** reject. T2.3/T2.5 are closed and asserted by existing tests; the values require data the fit deliberately does not retain; and it would change the T3 provenance projection rule and JSON schema.
@@ -44,5 +59,5 @@ The design matrix is column-normalized before factorization, thin QR is taken of
 - The documented T5 fit-R² exclusion is resolved by defining a source-relationship contract rather than by storing source data; `ADR-T5-005` line 46 remains historically true for T5 and is not rewritten.
 - Existing T2, T3 and T5 behaviour, contracts, error/warning codes, resource estimates, serialization and tests are unchanged by this ADR.
 - A new operation implies a new `AlgorithmDescriptor`, new options/result types, new work and memory estimates with their own version numbers, and new test facts. None is designed to a final form here.
-- Unresolved and requiring review: whether `SourceConsistency` failure is a hard operation failure (recommended, with a candidate code `analysis.source_series_mismatch`) or a `MathematicallyUndefined` metric; whether MAE belongs on the residual statistics surface or on the new result; whether the singular-value carrier is serializable; whether a caller-supplied source reference is ever needed in addition to the predicate.
-- The Aetherion requirement inventory supporting this ADR is **partial**: the hosted repository is private, the MCP file/commit tools fail with a header error, and only code-search index fragments at ref `a9054fb83e7779fdd8049af10600fb136bc973c2` were obtainable. See `T2.6-ARCHITECTURE.md` §5 for the retrieved evidence and its limits.
+- Unresolved and requiring review after R1: whether the diagnostics-bearing entry point for rejected fits is accepted or an additive `NumericResult<T>` failure payload is preferred; whether the fingerprint tier should ever be introduced and which canonicalization is agreed for signed zero and metadata coverage; whether `Retention == Extrema` should be the default instead of `None`; whether `analysis.source_series_mismatch` needs a warning companion for the non-verified predicate tier.
+- The Aetherion requirement inventory is **confirmed for FD5 §10**: the independent reviewer retrieved the complete section at Aetherion ref `a9054fb83e7779fdd8049af10600fb136bc973c2`, so the original attribution in the brief is correct and the T2.6.0 narrowing reported in the draft is reversed. The **developer** could not access the complete repository (private repository, REST 404, MCP `header mismatch`), and no claim is made that it did. See `T2.6.0-REVIEW-REFINEMENT.md` §2 and `T2.6-ARCHITECTURE.md` §5.3.
