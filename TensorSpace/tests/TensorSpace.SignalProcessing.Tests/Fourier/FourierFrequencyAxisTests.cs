@@ -1,0 +1,373 @@
+using System.Collections.Immutable;
+using TensorSpace.Core.Data;
+using TensorSpace.Core.Diagnostics;
+using TensorSpace.Core.Execution;
+using TensorSpace.SignalProcessing.FourierTransforms;
+using TensorSpace.SignalProcessing.Spectral;
+using TensorSpace.SignalProcessing.Tests.Fixtures;
+using TensorSpace.SignalProcessing.Windows;
+
+namespace TensorSpace.SignalProcessing.Tests.Fourier;
+
+// T6.2 frequency-axis evidence. Every expected coordinate is written as a literal value derived
+// independently of the production index formula, and the extreme-interval fixtures were pinned by
+// hand from the IEEE-754 behaviour of the accepted T1 resolution calculation.
+public sealed class FourierFrequencyAxisTests
+{
+    private static FourierFrequencyUtility _utility = new FourierFrequencyUtility();
+
+    private static SpectralEstimator _estimator = new SpectralEstimator();
+
+    [Fact]
+    public void ResolveFrequencyAxis_EightBinsAtHalfSecondMatchesLiteralFixture()
+    {
+        NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(8, 0.5d, "second", new NumericContext());
+        Assert.True(result.IsSuccess);
+        FourierFrequencyAxis axis = result.Value;
+
+        Assert.Equal(8, axis.Length);
+        Assert.Equal(0.5d, axis.SampleInterval);
+        Assert.Equal("second", axis.SampleIntervalUnit);
+        Assert.Equal("cycles per second", axis.FrequencyUnit);
+        Assert.Equal(0.25d, axis.FrequencyResolution);
+
+        int[] signedIndex = [0, 1, 2, 3, -4, -3, -2, -1];
+        double[] cycles = [0d, 0.125d, 0.25d, 0.375d, -0.5d, -0.375d, -0.25d, -0.125d];
+        double[] frequency = [0d, 0.25d, 0.5d, 0.75d, -1d, -0.75d, -0.5d, -0.25d];
+        for (int bin = 0; bin < 8; bin++)
+        {
+            Assert.Equal(signedIndex[bin], axis.SignedIndex[bin]);
+            Assert.Equal(cycles[bin], axis.SignedCyclesPerSample[bin]);
+            Assert.Equal(frequency[bin], axis.Frequency[bin]);
+        }
+
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void ResolveFrequencyAxis_FourBinsAtQuarterSecondMatchesLiteralFixture()
+    {
+        NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(4, 0.25d, "second", new NumericContext());
+        Assert.True(result.IsSuccess);
+        FourierFrequencyAxis axis = result.Value;
+
+        Assert.Equal(4, axis.Length);
+        Assert.Equal(1d, axis.FrequencyResolution);
+
+        int[] signedIndex = [0, 1, -2, -1];
+        double[] cycles = [0d, 0.25d, -0.5d, -0.25d];
+        double[] frequency = [0d, 1d, -2d, -1d];
+        for (int bin = 0; bin < 4; bin++)
+        {
+            Assert.Equal(signedIndex[bin], axis.SignedIndex[bin]);
+            Assert.Equal(cycles[bin], axis.SignedCyclesPerSample[bin]);
+            Assert.Equal(frequency[bin], axis.Frequency[bin]);
+        }
+
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void ResolveFrequencyAxis_SixBinsAtTwoSecondsMatchesLiteralFixture()
+    {
+        NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(6, 2d, "second", new NumericContext());
+        Assert.True(result.IsSuccess);
+        FourierFrequencyAxis axis = result.Value;
+
+        Assert.Equal(6, axis.Length);
+        Assert.Equal(2d, axis.SampleInterval);
+        AssertClose(axis.FrequencyResolution, 1d / 12d, 1e-16);
+
+        int[] signedIndex = [0, 1, 2, -3, -2, -1];
+        double[] cycles = [0d, 1d / 6d, 1d / 3d, -0.5d, -1d / 3d, -1d / 6d];
+        double[] frequency = [0d, 1d / 12d, 1d / 6d, -0.25d, -1d / 6d, -1d / 12d];
+        for (int bin = 0; bin < 6; bin++)
+        {
+            Assert.Equal(signedIndex[bin], axis.SignedIndex[bin]);
+            AssertClose(cycles[bin], axis.SignedCyclesPerSample[bin], 1e-16);
+            AssertClose(frequency[bin], axis.Frequency[bin], 1e-16);
+        }
+
+        Assert.Empty(result.Warnings);
+    }
+
+    // F14 / I-12: the axis must publish exactly the value the accepted T1 calculation derives,
+    // asserted bitwise, and must not reimplement that arithmetic.
+    [Fact]
+    public void FrequencyResolution_MatchesT1SpectralFrequencyResolutionBitwise()
+    {
+        int[] lengths = [8, 16, 8, 1, 8, 1024];
+        double[] intervals = [0.5d, 1e-3d, 1e-3d, 1.7e308d, 2.8e-309d, 1e-300d];
+        for (int entry = 0; entry < lengths.Length; entry++)
+        {
+            NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(lengths[entry], intervals[entry], "second", new NumericContext());
+            Assert.True(result.IsSuccess);
+
+            double expected = SpectralFrequencyResolution.Calculate(lengths[entry], intervals[entry]);
+            Assert.Equal(System.BitConverter.DoubleToInt64Bits(expected), System.BitConverter.DoubleToInt64Bits(result.Value.FrequencyResolution));
+        }
+    }
+
+    // I-11: |s(k)|/N must equal T1's one-sided FrequencyCyclesPerSample for 0 <= k <= N/2.
+    [Fact]
+    public void SignedCyclesPerSample_MatchesT1OneSidedFrequencyCycles()
+    {
+        int[] oneSidedLengths = [8, 16];
+        foreach (int length in oneSidedLengths)
+        {
+            double[] samples = new double[length];
+            for (int n = 0; n < length; n++)
+            {
+                samples[n] = Math.Cos(2d * Math.PI * n / length);
+            }
+
+            SampledSeries series = SeriesFactory.CreateUniformSeries(samples, 0.5d, "second", "unit");
+            WindowDefinition window = WindowFunction.Create(length, WindowType.Rectangular);
+            NumericResult<SpectrumResult> spectrumResult = _estimator.Estimate(series, window, new NumericContext());
+            Assert.True(spectrumResult.IsSuccess);
+            SpectrumResult spectrum = spectrumResult.Value;
+
+            FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(length, 0.5d, "second", new NumericContext()).Value;
+            Assert.Equal(length, spectrum.SampleCount);
+            for (int bin = 0; bin <= length / 2; bin++)
+            {
+                Assert.Equal(Math.Abs(axis.SignedCyclesPerSample[bin]), spectrum.Bins[bin].FrequencyCyclesPerSample);
+            }
+        }
+    }
+
+    // T1 keeps the one-sided Nyquist bin positive (+0.5 cycles/sample); T6 uses the signed index
+    // -N/2. The two conventions are pinned together so the mapping cannot drift silently.
+    [Fact]
+    public void AxisPreservesT1PositiveNyquistConvention()
+    {
+        double[] samples = new double[8];
+        for (int n = 0; n < 8; n++)
+        {
+            samples[n] = (n % 2 == 0) ? 1d : -1d;
+        }
+
+        SampledSeries series = SeriesFactory.CreateUniformSeries(samples, 0.5d, "second", "unit");
+        NumericResult<SpectrumResult> spectrumResult = _estimator.Estimate(series, WindowFunction.Create(8, WindowType.Rectangular), new NumericContext());
+        Assert.True(spectrumResult.IsSuccess);
+        SpectrumResult spectrum = spectrumResult.Value;
+
+        Assert.Equal(0.5d, spectrum.Bins[4].FrequencyCyclesPerSample);
+        Assert.Equal(4d, spectrum.Bins[4].Frequency / spectrum.FrequencyResolution);
+
+        FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(8, 0.5d, "second", new NumericContext()).Value;
+        Assert.Equal(-4, axis.SignedIndex[4]);
+        Assert.Equal(-0.5d, axis.SignedCyclesPerSample[4]);
+        Assert.Equal(-1d, axis.Frequency[4]);
+
+        int[] oddBins = [0, 1, 2, 3, 4, 5, 6];
+        foreach (int bin in oddBins)
+        {
+            Assert.False(_utility.IsNyquistIndex(bin, 7));
+        }
+    }
+
+    [Fact]
+    public void FrequencyUnit_MatchesT1DerivedUnit()
+    {
+        double[] samples = [1d, 2d, 3d, 4d, 5d, 6d, 7d, 8d];
+        SampledSeries series = SeriesFactory.CreateUniformSeries(samples, 1e-3d, "millisecond", "unit");
+        NumericResult<SpectrumResult> spectrumResult = _estimator.Estimate(series, WindowFunction.Create(8, WindowType.Rectangular), new NumericContext());
+        Assert.True(spectrumResult.IsSuccess);
+
+        FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(8, 1e-3d, "millisecond", new NumericContext()).Value;
+        SpectrumResult spectrum = spectrumResult.Value;
+        Assert.Equal(spectrum.FrequencyUnit, axis.FrequencyUnit);
+        Assert.Equal("cycles per millisecond", axis.FrequencyUnit);
+    }
+
+    // The axis accepts and reports no normalization: the call below takes only length, interval,
+    // unit and context (a normalization argument would not compile), and the published coordinates
+    // are reproduced from the signed indices and resolution alone, with no normalization warning.
+    [Fact]
+    public void AxisExposesNoNormalizationInputOrOutput()
+    {
+        FourierFrequencyAxis first = _utility.ResolveFrequencyAxis(8, 0.5d, "second", new NumericContext()).Value;
+        FourierFrequencyAxis second = _utility.ResolveFrequencyAxis(8, 0.5d, "second", new NumericContext()).Value;
+
+        for (int bin = 0; bin < 8; bin++)
+        {
+            Assert.Equal(System.BitConverter.DoubleToInt64Bits(first.Frequency[bin]), System.BitConverter.DoubleToInt64Bits(second.Frequency[bin]));
+            Assert.Equal(first.SignedIndex[bin] * first.FrequencyResolution, first.Frequency[bin]);
+        }
+
+        Assert.Equal(first.FrequencyResolution, second.FrequencyResolution);
+    }
+
+    [Fact]
+    public void DcPhysicalCoordinateIsPositiveZero()
+    {
+        int[] lengths = [1, 2, 8, 1, 1024];
+        double[] intervals = [1d, 0.5d, 2.8e-309d, 1.7e308d, 1e-300d];
+        for (int entry = 0; entry < lengths.Length; entry++)
+        {
+            FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(lengths[entry], intervals[entry], "second", new NumericContext()).Value;
+            Assert.Equal(0L, System.BitConverter.DoubleToInt64Bits(axis.Frequency[0]));
+        }
+    }
+
+    [Fact]
+    public void AxisCoordinateCountsAndEndpointsMatchLength()
+    {
+        int[] endpointLengths = [1, 2, 5, 6, 7, 8, 16, 17];
+        int[] expectedLastSigned = [0, -1, -1, -1, -1, -1, -1, -1];
+        int[] mostNegativeBin = [0, 1, 3, 3, 4, 4, 8, 9];
+        int[] expectedMostNegative = [0, -1, -2, -3, -3, -4, -8, -8];
+        for (int entry = 0; entry < endpointLengths.Length; entry++)
+        {
+            int length = endpointLengths[entry];
+            FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(length, 0.5d, "second", new NumericContext()).Value;
+            Assert.Equal(length, axis.SignedIndex.Length);
+            Assert.Equal(length, axis.SignedCyclesPerSample.Length);
+            Assert.Equal(length, axis.Frequency.Length);
+            Assert.Equal(0, axis.SignedIndex[0]);
+            Assert.Equal(expectedLastSigned[entry], axis.SignedIndex[length - 1]);
+            Assert.Equal(expectedMostNegative[entry], axis.SignedIndex[mostNegativeBin[entry]]);
+        }
+    }
+
+    [Fact]
+    public void SignedCyclesPerSampleEqualsSignedIndexDividedByLength()
+    {
+        int[] quotientLengths = [1, 2, 3, 5, 6, 7, 8, 16, 17];
+        foreach (int length in quotientLengths)
+        {
+            FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(length, 1d, "second", new NumericContext()).Value;
+            for (int bin = 0; bin < length; bin++)
+            {
+                double expected = (double)axis.SignedIndex[bin] / (double)length;
+                Assert.Equal(System.BitConverter.DoubleToInt64Bits(expected), System.BitConverter.DoubleToInt64Bits(axis.SignedCyclesPerSample[bin]));
+            }
+        }
+    }
+
+    [Fact]
+    public void ExtremeSmallIntervalKeepsEveryCoordinateFinite()
+    {
+        FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(8, 2.8e-309d, "second", new NumericContext()).Value;
+
+        Assert.True(double.IsFinite(axis.FrequencyResolution));
+        Assert.True(axis.FrequencyResolution > 0d);
+        AssertClose(axis.FrequencyResolution, 1d / (8d * 2.8e-309d), 1e-15);
+
+        for (int bin = 0; bin < 8; bin++)
+        {
+            Assert.True(double.IsFinite(axis.Frequency[bin]));
+        }
+
+        // A power-of-two signed index scales the resolution's mantissa exactly.
+        Assert.Equal(-4d * axis.FrequencyResolution, axis.Frequency[4]);
+        Assert.Equal(3d * axis.FrequencyResolution, axis.Frequency[3]);
+    }
+
+    [Fact]
+    public void NonRepresentableCoordinateIsRejectedWithoutPartialAxis()
+    {
+        NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(8, 2.7e-309d, "second", new NumericContext());
+        Assert.False(result.IsSuccess);
+        Assert.Equal(FourierErrorCodes.NonFiniteOutput, result.ErrorCode);
+        Assert.Contains("bin 4", result.ErrorMessage);
+        Assert.False(result.TryGetValue(out FourierFrequencyAxis? axis));
+        Assert.Null(axis);
+    }
+
+    [Fact]
+    public void FrequencyResolutionInvalidWhenResolutionIsNotRepresentable()
+    {
+        double[] unrepresentableIntervals = [5e-310d, 1e-311d, double.Epsilon];
+        int[] shortLengths = [1, 2, 8];
+        foreach (double interval in unrepresentableIntervals)
+        {
+            foreach (int length in shortLengths)
+            {
+                NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(length, interval, "second", new NumericContext());
+                AssertFailure(result, FourierErrorCodes.FrequencyResolutionInvalid);
+            }
+        }
+    }
+
+    [Fact]
+    public void SubnormalResolutionIsAcceptedWhenCoordinatesAreRepresentable()
+    {
+        FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(1, 1.7e308d, "second", new NumericContext()).Value;
+
+        Assert.True(axis.FrequencyResolution > 0d);
+        Assert.True(double.IsFinite(axis.FrequencyResolution));
+        Assert.True(Math.ILogB(axis.FrequencyResolution) < -1022);
+        AssertClose(axis.FrequencyResolution, 1d / 1.7e308d, 1e-15);
+        Assert.Single(axis.Frequency);
+        Assert.Equal(0L, System.BitConverter.DoubleToInt64Bits(axis.Frequency[0]));
+    }
+
+    [Fact]
+    public void InvalidLengthIsRejectedBeforeSamplingInterval()
+    {
+        NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(0, double.NaN, "", new NumericContext());
+        AssertFailure(result, FourierErrorCodes.InvalidLength);
+
+        AssertFailure(_utility.ResolveFrequencyAxis(-3, 1d, "second", new NumericContext()), FourierErrorCodes.InvalidLength);
+    }
+
+    [Fact]
+    public void UnsupportedLengthIsRejected()
+    {
+        int limit = FourierTransform.MaxSupportedTransformLength;
+        NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(limit + 1, 1d, "second", new NumericContext());
+        AssertFailure(result, FourierErrorCodes.UnsupportedLength);
+        Assert.Contains(limit.ToString(), result.ErrorMessage);
+
+        NumericResult<FourierFrequencyAxis> atLimit = _utility.ResolveFrequencyAxis(limit, 1d, "second", new NumericContext(budget: new NumericBudget(1_000_000, 1, null)));
+        Assert.False(atLimit.IsSuccess);
+        Assert.Equal(FourierErrorCodes.ResourceBudgetExceeded, atLimit.ErrorCode);
+        Assert.Contains("10737419264", atLimit.ErrorMessage);
+    }
+
+    [Fact]
+    public void NonFiniteOrNonPositiveSamplingIntervalIsRejected()
+    {
+        double[] invalidIntervals = [double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0d, -0d, -1d];
+        foreach (double interval in invalidIntervals)
+        {
+            NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(8, interval, "second", new NumericContext());
+            AssertFailure(result, FourierErrorCodes.InvalidSamplingInterval);
+        }
+    }
+
+    [Fact]
+    public void BlankSamplingIntervalUnitIsRejected()
+    {
+        string[] blankUnits = ["", "   ", "\t"];
+        foreach (string unit in blankUnits)
+        {
+            NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(8, 1d, unit, new NumericContext());
+            AssertFailure(result, FourierErrorCodes.InvalidSamplingInterval);
+        }
+    }
+
+    [Fact]
+    public void NullContextIsRejectedBeforeAnyWork()
+    {
+        Assert.Throws<ArgumentNullException>(() => _utility.ResolveFrequencyAxis(8, 0.5d, "second", null!));
+    }
+
+    private static void AssertFailure(NumericResult<FourierFrequencyAxis> result, string expectedErrorCode)
+    {
+        Assert.False(result.IsSuccess);
+        Assert.Equal(expectedErrorCode, result.ErrorCode);
+        Assert.False(result.TryGetValue(out FourierFrequencyAxis? axis));
+        Assert.Null(axis);
+        Assert.Empty(result.Warnings);
+    }
+
+    private static void AssertClose(double expected, double actual, double relativeTolerance)
+    {
+        double bound = relativeTolerance * Math.Max(1d, Math.Abs(expected));
+        Assert.True(Math.Abs(actual - expected) <= bound,
+            "Expected " + expected + " plus/minus " + bound + ", got " + actual + ".");
+    }
+}

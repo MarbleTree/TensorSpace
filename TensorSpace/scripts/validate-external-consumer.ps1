@@ -455,6 +455,85 @@ if (maximumReconstructionError > 1e-12 || reconstructed.ScaleFactor != 0.25 || r
 }
 Console.WriteLine($"T6.1 Fourier inverse: scale={reconstructed.ScaleFactor}; max complex reconstruction error={maximumReconstructionError:E}; provider={FourierBackendProvenance.ProviderName}");
 
+// T6.2 general-purpose frequency coordinates and coefficient permutations, reached through package references only.
+FourierFrequencyUtility frequencyUtility = new();
+FourierBinCoordinate nyquistBin = frequencyUtility.Resolve(4, 8);
+if (nyquistBin.Index != 4
+	|| nyquistBin.SignedIndex != -4
+	|| nyquistBin.CyclesPerSample != -0.5d
+	|| !nyquistBin.IsNyquist
+	|| nyquistBin.IsDc
+	|| nyquistBin.ConjugatePartnerIndex != 4
+	|| frequencyUtility.SignedIndex(1, 8) != 1
+	|| frequencyUtility.SignedIndex(7, 8) != -1
+	|| frequencyUtility.SignedIndex(3, 7) != 3
+	|| frequencyUtility.SignedIndex(4, 7) != -3
+	|| frequencyUtility.IsNyquistIndex(3, 7)
+	|| frequencyUtility.ConjugatePartnerIndex(3, 8) != 5
+	|| frequencyUtility.ConjugatePartnerIndex(5, 8) != 3
+	|| frequencyUtility.ConjugatePartnerIndex(frequencyUtility.ConjugatePartnerIndex(3, 8), 8) != 3
+	|| !frequencyUtility.IsDcIndex(0, 8)
+	|| frequencyUtility.IsDcIndex(1, 8))
+{
+	throw new InvalidOperationException("T6.2 signed bin-coordinate package contract mismatch.");
+}
+Console.WriteLine($"T6.2 bin coordinate: N=8 k=4 signed={nyquistBin.SignedIndex}; cycles={nyquistBin.CyclesPerSample}; partner={nyquistBin.ConjugatePartnerIndex}; Nyquist=true");
+FourierFrequencyAxis axis = Require(frequencyUtility.ResolveFrequencyAxis(8, 0.5d, "seconds", context));
+int[] expectedSignedIndex = [0, 1, 2, 3, -4, -3, -2, -1];
+double[] expectedFrequency = [0d, 0.25d, 0.5d, 0.75d, -1d, -0.75d, -0.5d, -0.25d];
+if (axis.Length != 8
+	|| axis.SampleInterval != 0.5d
+	|| axis.SampleIntervalUnit != "seconds"
+	|| axis.FrequencyUnit != "cycles per seconds"
+	|| axis.FrequencyResolution != 0.25d
+	|| axis.SignedCyclesPerSample[4] != -0.5d)
+{
+	throw new InvalidOperationException("T6.2 physical frequency-axis metadata mismatch.");
+}
+for (int bin = 0; bin < 8; bin = bin + 1)
+{
+	if (axis.SignedIndex[bin] != expectedSignedIndex[bin] || axis.Frequency[bin] != expectedFrequency[bin])
+	{
+		throw new InvalidOperationException("T6.2 physical frequency-axis coordinate mismatch.");
+	}
+}
+Console.WriteLine($"T6.2 frequency axis: N={axis.Length}; resolution={axis.FrequencyResolution}; unit={axis.FrequencyUnit}; F[4]={axis.Frequency[4]}");
+FourierShift shift = new();
+Complex[] tagged = [Complex.One, new Complex(2d, 0d), new Complex(3d, 0d), new Complex(4d, 0d), new Complex(5d, 0d), new Complex(6d, 0d), new Complex(7d, 0d), new Complex(8d, 0d)];
+FourierShiftResult shifted = Require(shift.Shift(tagged, context));
+int[] expectedShiftOrder = [4, 5, 6, 7, 0, 1, 2, 3];
+if (shifted.Length != 8 || shifted.ShiftAmount != 4)
+{
+	throw new InvalidOperationException("T6.2 FFT-shift metadata mismatch.");
+}
+for (int position = 0; position < 8; position = position + 1)
+{
+	int sourceIndex = expectedShiftOrder[position];
+	if (shifted.Coefficient[position].Real != tagged[sourceIndex].Real || shifted.Coefficient[position].Imaginary != tagged[sourceIndex].Imaginary)
+	{
+		throw new InvalidOperationException("T6.2 FFT-shift permutation mismatch.");
+	}
+	if (frequencyUtility.ShiftedPositionOfOriginalIndex(sourceIndex, 8) != position || frequencyUtility.OriginalIndexAtShiftedPosition(position, 8) != sourceIndex)
+	{
+		throw new InvalidOperationException("T6.2 shift coordinate helpers disagree with the published permutation.");
+	}
+}
+Complex[] shiftedCoefficients = new Complex[8];
+for (int position = 0; position < 8; position = position + 1)
+{
+	shiftedCoefficients[position] = shifted.Coefficient[position];
+}
+FourierShiftResult restoredShift = Require(shift.InverseShift(shiftedCoefficients, context));
+for (int original = 0; original < 8; original = original + 1)
+{
+	if (System.BitConverter.DoubleToInt64Bits(restoredShift.Coefficient[original].Real) != System.BitConverter.DoubleToInt64Bits(tagged[original].Real)
+		|| System.BitConverter.DoubleToInt64Bits(restoredShift.Coefficient[original].Imaginary) != System.BitConverter.DoubleToInt64Bits(tagged[original].Imaginary))
+	{
+		throw new InvalidOperationException("T6.2 inverse-shift bitwise restoration mismatch.");
+	}
+}
+Console.WriteLine($"T6.2 shift: amount={shifted.ShiftAmount}; order={string.Join(",", expectedShiftOrder)}; inverse-shift restoration bitwise-identical");
+
 Console.WriteLine("External package consumer passed using package references only.");
 
 static T Require<T>(NumericResult<T> result)
