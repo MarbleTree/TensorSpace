@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Numerics;
 using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
@@ -213,6 +214,29 @@ public sealed class FourierFrequencyAxisTests
         }
 
         Assert.Equal(first.FrequencyResolution, second.FrequencyResolution);
+
+        // F50: the independence is asserted at the API level, not only by the shape of the call. The four
+        // arguments above are the whole public signature of ResolveFrequencyAxis, and FourierFrequencyAxis
+        // exposes no normalization property; resolving the same axis next to a T6.1 transform in every
+        // FourierNormalization mode shows the published coordinates never depend on the mode, and the axis
+        // never reports a normalization warning.
+        Complex[] signal = [new Complex(1d, 0d), new Complex(2d, -1d), new Complex(-3d, 4d), new Complex(0d, -0.5d)];
+        FourierNormalization[] modes = [FourierNormalization.Backward, FourierNormalization.Forward, FourierNormalization.Orthonormal, FourierNormalization.None];
+        FourierFrequencyAxis reference = _utility.ResolveFrequencyAxis(4, 0.5d, "second", new NumericContext()).Value;
+        foreach (FourierNormalization mode in modes)
+        {
+            NumericResult<FourierTransformResult> forward = new FourierTransform().Forward(signal, mode, new NumericContext());
+            Assert.True(forward.IsSuccess);
+            NumericResult<FourierFrequencyAxis> axisResult = _utility.ResolveFrequencyAxis(4, 0.5d, "second", new NumericContext());
+            Assert.Empty(axisResult.Warnings);
+            FourierFrequencyAxis axis = axisResult.Value;
+            Assert.Equal(reference.FrequencyResolution, axis.FrequencyResolution);
+            for (int bin = 0; bin < 4; bin++)
+            {
+                Assert.Equal(reference.SignedIndex[bin], axis.SignedIndex[bin]);
+                Assert.Equal(System.BitConverter.DoubleToInt64Bits(reference.Frequency[bin]), System.BitConverter.DoubleToInt64Bits(axis.Frequency[bin]));
+            }
+        }
     }
 
     [Fact]

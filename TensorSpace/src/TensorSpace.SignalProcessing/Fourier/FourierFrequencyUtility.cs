@@ -133,7 +133,9 @@ public sealed class FourierFrequencyUtility
         }
 
         // Step 3: checked work and memory preflight, before any allocation. The estimate covers the
-        // documented operation inventory (F45), including one work unit per supplied sampling-unit character.
+        // documented operation inventory (F45, F49), including one work unit per supplied sampling-unit
+        // character for each of the two admitted-string scans: this blankness scan and the scan the internal
+        // FourierFrequencyAxis constructor performs on the same string.
         FourierFrequencyPlan plan = FourierFrequencyPlan.CreateFrequencyAxis(length, sampleIntervalUnit.Length);
         long estimatedWorkUnits = plan.WorkUnits;
         long estimatedAdditionalMemoryBytes = plan.MemoryBytes;
@@ -146,7 +148,9 @@ public sealed class FourierFrequencyUtility
         }
 
         // Step 4: the admitted unit string is scanned for blankness here rather than in step 1, because the
-        // scan costs one step per character (F45). No coordinate or coordinate array exists yet.
+        // scan costs one step per character (F45). The scan is not checkpointed per character: cancellation
+        // and the deadline are observed at the surrounding checkpoints only (F49). No coordinate or
+        // coordinate array exists yet.
         if (string.IsNullOrWhiteSpace(sampleIntervalUnit))
         {
             return NumericResult<FourierFrequencyAxis>.Failure(

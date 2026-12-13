@@ -22,14 +22,20 @@ internal struct FourierFrequencyPlan
     // Frequency-axis inventory: seven units per bin (checkpoint, signed-coordinate calculation, signed-index
     // store, normalized-frequency division, normalized-frequency store, physical multiply plus finiteness
     // check, physical store), nineteen constant-time units (context check, length lower bound, length upper
-    // bound, sampling-interval check, unit null/empty check, stopwatch start, initial checkpoint, plan
-    // creation, work comparison, memory comparison, unit-scan entry, T1 resolution calculation, resolution
-    // check, three builder allocations, result construction, NumericResult construction, publication
-    // checkpoint) and one unit per supplied sampling-unit character for the whitespace scan. Memory is one
-    // signed index (4 bytes) plus two coordinates (8 bytes each) per bin, plus 1024 bytes of fixed overhead.
+    // bound, sampling-interval check, stopwatch start, initial checkpoint, plan creation, work comparison,
+    // memory comparison, two sampling-unit scan entries, T1 resolution calculation, resolution check, three
+    // builder allocations, result construction, NumericResult construction, publication checkpoint) and one
+    // unit per supplied sampling-unit character for EACH of the two scans (F49): ResolveFrequencyAxis scans
+    // the admitted unit for blankness and the internal FourierFrequencyAxis constructor scans it again, so
+    // the admitted string contributes 2U work units. The null/empty guard is folded into the first scan entry.
+    // Neither scan is checkpointed per character, so the counted character work is observed only at the
+    // surrounding checkpoints. Memory is one signed index (4 bytes) plus two coordinates (8 bytes each) per
+    // bin, plus 1024 bytes of conservative fixed overhead for the three builder headers, the stored unit
+    // reference and the result/NumericResult wrappers. FourierFrequencyAxis.FrequencyUnit is a computed
+    // property, so the string it generates on access is not an allocation made by this operation.
     internal static FourierFrequencyPlan CreateFrequencyAxis(int length, int samplingUnitCharacters)
     {
-        long workUnits = checked(checked(7L * (long)length) + checked(19L + (long)samplingUnitCharacters));
+        long workUnits = checked(checked(7L * (long)length) + checked(19L + checked(2L * (long)samplingUnitCharacters)));
         long memoryBytes = checked(checked(20L * (long)length) + 1024L);
 
         return new FourierFrequencyPlan(workUnits, memoryBytes);

@@ -131,9 +131,10 @@ public sealed class FourierFrequencyExecutionTests
     {
         const int length = 16;
 
-        // Revised T6.2-R1 axis model: 7 units per bin plus 19 fixed units plus one unit per
-        // sampling-unit character ("second" has six). See T6.2-VALIDATION.md for the inventory.
-        const int estimatedWorkUnits = (7 * length) + 19 + 6;
+        // Revised T6.2-R1 axis model (F49): 7 units per bin plus 19 fixed units plus one unit per
+        // sampling-unit character for EACH of the two admitted-string scans ("second" has six, so 2U = 12).
+        // See T6.2-VALIDATION.md for the inventory.
+        const int estimatedWorkUnits = (7 * length) + 19 + (2 * 6);
         NumericContext accepted = new(budget: new NumericBudget(estimatedWorkUnits, 1, null));
         NumericContext rejected = new(budget: new NumericBudget(estimatedWorkUnits - 1, 1, null));
         NumericResult<FourierFrequencyAxis> result = ResolveAxis(length, 0.5d, "second", accepted);
@@ -466,9 +467,65 @@ public sealed class FourierFrequencyExecutionTests
         NumericResult<FourierFrequencyAxis> result = utility.ResolveFrequencyAxis(1024, 0.5d, "second", tooSmall);
         Assert.False(result.IsSuccess);
         Assert.Equal(FourierErrorCodes.ResourceBudgetExceeded, result.ErrorCode);
-        Assert.Contains("7193", result.ErrorMessage);
+        Assert.Contains("7199", result.ErrorMessage);
         Assert.Contains("21504", result.ErrorMessage);
         Assert.Equal(1, count[0]);
         Assert.Equal("initial validation", observed[0]);
+    }
+
+    // F50: direct evidence for the internal planning helpers themselves. Every expected figure below is an
+    // independently calculated literal from W_axis = 7N + 19 + 2U and M_axis = 20N + 1024, and from W_permute
+    // = 6N + 13 and M_permute = 16N + 512. Planning is pure arithmetic, so no coordinate or coefficient array
+    // is allocated by any of these facts.
+    [Fact]
+    public void FrequencyAxisPlanMatchesIndependentlyCalculatedLiteralFigures()
+    {
+        int[] lengths = [1, 2, 7, 8, 16, 1024];
+        int[] unitCharacters = [6, 6, 6, 6, 6, 6];
+        long[] expectedWork = [38, 45, 80, 87, 143, 7199];
+        long[] expectedMemory = [1044, 1064, 1164, 1184, 1344, 21504];
+        for (int entry = 0; entry < lengths.Length; entry++)
+        {
+            FourierFrequencyPlan plan = FourierFrequencyPlan.CreateFrequencyAxis(lengths[entry], unitCharacters[entry]);
+            Assert.Equal(expectedWork[entry], plan.WorkUnits);
+            Assert.Equal(expectedMemory[entry], plan.MemoryBytes);
+        }
+    }
+
+    [Fact]
+    public void FrequencyAxisPlanAtTheSupportedLengthBoundaryStaysRepresentable()
+    {
+        FourierFrequencyPlan plan = FourierFrequencyPlan.CreateFrequencyAxis(FourierTransform.MaxSupportedTransformLength, 6);
+        Assert.Equal(3_758_096_415L, plan.WorkUnits);
+        Assert.Equal(10_737_419_264L, plan.MemoryBytes);
+    }
+
+    [Fact]
+    public void FrequencyAxisPlanScalesWithLargeSamplingUnitCharacterCounts()
+    {
+        int[] lengths = [1, 1, 1, 8, 16];
+        int[] unitCharacters = [1, 6, 1_000, 4_096, 1_000_000];
+        long[] expectedWork = [28, 38, 2026, 8267, 2_000_131];
+        long[] expectedMemory = [1044, 1044, 1044, 1184, 1344];
+        for (int entry = 0; entry < lengths.Length; entry++)
+        {
+            FourierFrequencyPlan plan = FourierFrequencyPlan.CreateFrequencyAxis(lengths[entry], unitCharacters[entry]);
+            Assert.Equal(expectedWork[entry], plan.WorkUnits);
+            Assert.Equal(expectedMemory[entry], plan.MemoryBytes);
+        }
+    }
+
+    [Fact]
+    public void CoefficientPermutationPlanMatchesIndependentlyCalculatedLiteralFigures()
+    {
+        int[] lengths = [1, 8, 16, 200_000, FourierTransform.MaxSupportedTransformLength];
+        long[] expectedWork = [19, 61, 109, 1_200_013, 3_221_225_485];
+        long[] expectedMemory = [528, 640, 768, 3_200_512, 8_589_935_104];
+        for (int entry = 0; entry < lengths.Length; entry++)
+        {
+            FourierFrequencyPlan plan = FourierFrequencyPlan.CreateCoefficientPermutation(lengths[entry]);
+            Assert.Equal(expectedWork[entry], plan.WorkUnits);
+            Assert.Equal(expectedMemory[entry], plan.MemoryBytes);
+        }
     }
 }
