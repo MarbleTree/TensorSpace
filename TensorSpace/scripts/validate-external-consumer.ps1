@@ -502,7 +502,7 @@ FourierShift shift = new();
 Complex[] tagged = [Complex.One, new Complex(2d, 0d), new Complex(3d, 0d), new Complex(4d, 0d), new Complex(5d, 0d), new Complex(6d, 0d), new Complex(7d, 0d), new Complex(8d, 0d)];
 FourierShiftResult shifted = Require(shift.Shift(tagged, context));
 int[] expectedShiftOrder = [4, 5, 6, 7, 0, 1, 2, 3];
-if (shifted.Length != 8 || shifted.ShiftAmount != 4)
+if (shifted.Length != 8 || shifted.ShiftAmount != 4 || shifted.Direction != FourierShiftDirection.Shift)
 {
 	throw new InvalidOperationException("T6.2 FFT-shift metadata mismatch.");
 }
@@ -518,12 +518,13 @@ for (int position = 0; position < 8; position = position + 1)
 		throw new InvalidOperationException("T6.2 shift coordinate helpers disagree with the published permutation.");
 	}
 }
-Complex[] shiftedCoefficients = new Complex[8];
-for (int position = 0; position < 8; position = position + 1)
+// F44: the inverse shift consumes the published immutable coefficients through AsSpan(), with no
+// caller-side full-array copy, and restores the original input bitwise.
+FourierShiftResult restoredShift = Require(shift.InverseShift(shifted.Coefficient.AsSpan(), context));
+if (restoredShift.Length != 8 || restoredShift.ShiftAmount != 4 || restoredShift.Direction != FourierShiftDirection.InverseShift)
 {
-	shiftedCoefficients[position] = shifted.Coefficient[position];
+	throw new InvalidOperationException("T6.2 inverse-shift metadata mismatch.");
 }
-FourierShiftResult restoredShift = Require(shift.InverseShift(shiftedCoefficients, context));
 for (int original = 0; original < 8; original = original + 1)
 {
 	if (System.BitConverter.DoubleToInt64Bits(restoredShift.Coefficient[original].Real) != System.BitConverter.DoubleToInt64Bits(tagged[original].Real)
@@ -532,7 +533,32 @@ for (int original = 0; original < 8; original = original + 1)
 		throw new InvalidOperationException("T6.2 inverse-shift bitwise restoration mismatch.");
 	}
 }
-Console.WriteLine($"T6.2 shift: amount={shifted.ShiftAmount}; order={string.Join(",", expectedShiftOrder)}; inverse-shift restoration bitwise-identical");
+
+// Direct T6.1 -> T6.2 composition: the forward coefficients are permuted straight out of the
+// immutable FourierTransformResult, then restored, with no intermediate array built by the caller.
+FourierShiftResult shiftedFourier = Require(shift.Shift(coefficients.Coefficient.AsSpan(), context));
+FourierShiftResult restoredFourier = Require(shift.InverseShift(shiftedFourier.Coefficient.AsSpan(), context));
+if (shiftedFourier.Length != 4 || shiftedFourier.ShiftAmount != 2 || restoredFourier.ShiftAmount != 2)
+{
+	throw new InvalidOperationException("T6.2 composed shift metadata mismatch.");
+}
+int[] expectedFourierOrder = [2, 3, 0, 1];
+for (int position = 0; position < 4; position = position + 1)
+{
+	Complex moved = shiftedFourier.Coefficient[position];
+	Complex source = coefficients.Coefficient[expectedFourierOrder[position]];
+	if (System.BitConverter.DoubleToInt64Bits(moved.Real) != System.BitConverter.DoubleToInt64Bits(source.Real)
+		|| System.BitConverter.DoubleToInt64Bits(moved.Imaginary) != System.BitConverter.DoubleToInt64Bits(source.Imaginary))
+	{
+		throw new InvalidOperationException("T6.2 composed shift of T6.1 coefficients mismatch.");
+	}
+	if (System.BitConverter.DoubleToInt64Bits(restoredFourier.Coefficient[position].Real) != System.BitConverter.DoubleToInt64Bits(coefficients.Coefficient[position].Real)
+		|| System.BitConverter.DoubleToInt64Bits(restoredFourier.Coefficient[position].Imaginary) != System.BitConverter.DoubleToInt64Bits(coefficients.Coefficient[position].Imaginary))
+	{
+		throw new InvalidOperationException("T6.2 composed inverse-shift restoration mismatch.");
+	}
+}
+Console.WriteLine($"T6.2 shift: amount={shifted.ShiftAmount}; direction={shifted.Direction}; order={string.Join(",", expectedShiftOrder)}; inverse-shift restoration bitwise-identical; T6.1 coefficients composed via AsSpan with amount={shiftedFourier.ShiftAmount}");
 
 Console.WriteLine("External package consumer passed using package references only.");
 

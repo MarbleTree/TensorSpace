@@ -91,11 +91,11 @@ public sealed class FourierShiftTests
             Complex[] input = TaggedInput(length);
 
             FourierShiftResult forward = _shift.Shift(input, new NumericContext()).Value;
-            Complex[] restored = _shift.InverseShift(forward.Coefficient.ToArray(), new NumericContext()).Value.Coefficient.ToArray();
+            Complex[] restored = _shift.InverseShift(forward.Coefficient.AsSpan(), new NumericContext()).Value.Coefficient.ToArray();
             AssertRestoredBitwise(input, restored);
 
             FourierShiftResult inverseFirst = _shift.InverseShift(input, new NumericContext()).Value;
-            Complex[] restoredSecond = _shift.Shift(inverseFirst.Coefficient.ToArray(), new NumericContext()).Value.Coefficient.ToArray();
+            Complex[] restoredSecond = _shift.Shift(inverseFirst.Coefficient.AsSpan(), new NumericContext()).Value.Coefficient.ToArray();
             AssertRestoredBitwise(input, restoredSecond);
         }
     }
@@ -109,7 +109,7 @@ public sealed class FourierShiftTests
         {
             Complex[] input = TaggedInput(length);
             FourierShiftResult once = _shift.Shift(input, new NumericContext()).Value;
-            Complex[] twice = _shift.Shift(once.Coefficient.ToArray(), new NumericContext()).Value.Coefficient.ToArray();
+            Complex[] twice = _shift.Shift(once.Coefficient.AsSpan(), new NumericContext()).Value.Coefficient.ToArray();
             AssertRestoredBitwise(input, twice);
         }
     }
@@ -153,21 +153,44 @@ public sealed class FourierShiftTests
         Assert.Equal(8, result.Length);
     }
 
+    // F42: ShiftAmount is the applied source-index offset, which is ceil(N/2) for Shift and
+    // floor(N/2) for InverseShift. Both tables are hand-derived from those definitions.
     [Fact]
-    public void ShiftResultMetadataMatchesLength()
+    public void ShiftResultMetadataMatchesLengthAndDirection()
     {
         int[] lengths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-        int[] expectedShiftAmount = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6];
+        int[] expectedForwardOffset = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6];
+        int[] expectedInverseOffset = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6];
+        FourierShiftDirection[] expectedDirection = [
+            FourierShiftDirection.Shift, FourierShiftDirection.Shift, FourierShiftDirection.Shift, FourierShiftDirection.Shift,
+            FourierShiftDirection.Shift, FourierShiftDirection.Shift, FourierShiftDirection.Shift, FourierShiftDirection.Shift,
+            FourierShiftDirection.Shift, FourierShiftDirection.Shift, FourierShiftDirection.Shift, FourierShiftDirection.Shift,
+        ];
+
         for (int entry = 0; entry < lengths.Length; entry++)
         {
             int length = lengths[entry];
             FourierShiftResult forward = _shift.Shift(TaggedInput(length), new NumericContext()).Value;
             FourierShiftResult inverse = _shift.InverseShift(TaggedInput(length), new NumericContext()).Value;
+
             Assert.Equal(length, forward.Length);
-            Assert.Equal(expectedShiftAmount[entry], forward.ShiftAmount);
-            Assert.Equal(expectedShiftAmount[entry], inverse.ShiftAmount);
             Assert.Equal(length, forward.Coefficient.Length);
+            Assert.Equal(FourierShiftDirection.Shift, forward.Direction);
+            Assert.Equal(expectedForwardOffset[entry], forward.ShiftAmount);
+
+            Assert.Equal(length, inverse.Length);
+            Assert.Equal(length, inverse.Coefficient.Length);
+            Assert.Equal(FourierShiftDirection.InverseShift, inverse.Direction);
+            Assert.Equal(expectedInverseOffset[entry], inverse.ShiftAmount);
         }
+
+        // The literal fixtures required by the T6.2-R1 contract.
+        Assert.Equal(4, _shift.Shift(TaggedInput(7), new NumericContext()).Value.ShiftAmount);
+        Assert.Equal(3, _shift.InverseShift(TaggedInput(7), new NumericContext()).Value.ShiftAmount);
+        Assert.Equal(4, _shift.Shift(TaggedInput(8), new NumericContext()).Value.ShiftAmount);
+        Assert.Equal(4, _shift.InverseShift(TaggedInput(8), new NumericContext()).Value.ShiftAmount);
+        Assert.Equal(1, _shift.Shift(TaggedInput(1), new NumericContext()).Value.ShiftAmount);
+        Assert.Equal(0, _shift.InverseShift(TaggedInput(1), new NumericContext()).Value.ShiftAmount);
     }
 
     // Coordinates follow coefficients, not positions: after Shift, position j holds the bin whose
@@ -210,11 +233,14 @@ public sealed class FourierShiftTests
         Assert.Equal(FourierErrorCodes.EmptyInput, inverse.ErrorCode);
     }
 
+    // F44: the input parameter is a ReadOnlySpan<Complex>, which cannot carry a distinct null-array
+    // state, so the argument rejections are the null context and the empty view.
     [Fact]
-    public void NullInputIsRejectedBeforeAnyWork()
+    public void NullContextIsRejectedBeforeAnyWork()
     {
-        Assert.Throws<ArgumentNullException>(() => _shift.Shift(null!, new NumericContext()));
-        Assert.Throws<ArgumentNullException>(() => _shift.InverseShift(null!, new NumericContext()));
+        Complex[] input = TaggedInput(8);
+        Assert.Throws<ArgumentNullException>(() => _shift.Shift(input, null!));
+        Assert.Throws<ArgumentNullException>(() => _shift.InverseShift(input, null!));
     }
 
     [Fact]
@@ -260,6 +286,54 @@ public sealed class FourierShiftTests
 
             int back = _utility.ShiftedPositionOfOriginalIndex(original, limit);
             Assert.Equal(position, back);
+        }
+    }
+
+    // F44: T6.1 coefficients are consumed directly through ImmutableArray<Complex>.AsSpan(), so no
+    // caller-side full-array copy is needed to compose the two milestones.
+    [Fact]
+    public void T6PointOneCoefficientsComposeDirectlyThroughASpan()
+    {
+        Complex[] signal = [new Complex(1d, 0d), new Complex(2d, 1d), new Complex(-3d, 2d), new Complex(0.5d, -1.25d)];
+        NumericResult<FourierTransformResult> forward = new FourierTransform().Forward(signal, FourierNormalization.None, new NumericContext());
+        Assert.True(forward.IsSuccess);
+        FourierTransformResult coefficients = forward.Value;
+
+        NumericResult<FourierShiftResult> shifted = _shift.Shift(coefficients.Coefficient.AsSpan(), new NumericContext());
+        Assert.True(shifted.IsSuccess);
+        FourierShiftResult shiftResult = shifted.Value;
+        Assert.Equal(4, shiftResult.Length);
+        Assert.Equal(2, shiftResult.ShiftAmount);
+        Assert.Equal(FourierShiftDirection.Shift, shiftResult.Direction);
+
+        int[] expectedSources = ExpectedShiftSources(4);
+        for (int position = 0; position < 4; position++)
+        {
+            Complex moved = shiftResult.Coefficient[position];
+            Complex original = coefficients.Coefficient[expectedSources[position]];
+            Assert.Equal(System.BitConverter.DoubleToInt64Bits(moved.Real), System.BitConverter.DoubleToInt64Bits(original.Real));
+            Assert.Equal(System.BitConverter.DoubleToInt64Bits(moved.Imaginary), System.BitConverter.DoubleToInt64Bits(original.Imaginary));
+        }
+
+        // The published result is independently owned: mutating the caller's array afterwards cannot
+        // change any coefficient bit.
+        long[] realBitsBefore = new long[4];
+        long[] imaginaryBitsBefore = new long[4];
+        for (int position = 0; position < 4; position++)
+        {
+            realBitsBefore[position] = System.BitConverter.DoubleToInt64Bits(shiftResult.Coefficient[position].Real);
+            imaginaryBitsBefore[position] = System.BitConverter.DoubleToInt64Bits(shiftResult.Coefficient[position].Imaginary);
+        }
+
+        for (int bin = 0; bin < signal.Length; bin++)
+        {
+            signal[bin] = new Complex(99d, 99d);
+        }
+
+        for (int position = 0; position < 4; position++)
+        {
+            Assert.Equal(realBitsBefore[position], System.BitConverter.DoubleToInt64Bits(shiftResult.Coefficient[position].Real));
+            Assert.Equal(imaginaryBitsBefore[position], System.BitConverter.DoubleToInt64Bits(shiftResult.Coefficient[position].Imaginary));
         }
     }
 

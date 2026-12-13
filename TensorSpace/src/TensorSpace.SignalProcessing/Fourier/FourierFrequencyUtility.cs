@@ -77,14 +77,14 @@ public sealed class FourierFrequencyUtility
     {
         ValidateIndexAndLength(shiftedPosition, length);
 
-        return OriginalIndexAtShiftedPositionUnchecked(shiftedPosition, length);
+        return FourierShiftCoordinates.OriginalIndexAtShiftedPosition(shiftedPosition, length);
     }
 
     public int ShiftedPositionOfOriginalIndex(int originalIndex, int length)
     {
         ValidateIndexAndLength(originalIndex, length);
 
-        return ShiftedPositionOfOriginalIndexUnchecked(originalIndex, length);
+        return FourierShiftCoordinates.ShiftedPositionOfOriginalIndex(originalIndex, length);
     }
 
     public NumericResult<FourierFrequencyAxis> ResolveFrequencyAxis(
@@ -117,7 +117,7 @@ public sealed class FourierFrequencyUtility
                 $"A sampling interval of {sampleInterval} is not a finite positive value.");
         }
 
-        if (string.IsNullOrWhiteSpace(sampleIntervalUnit))
+        if (sampleIntervalUnit is null || sampleIntervalUnit.Length == 0)
         {
             return NumericResult<FourierFrequencyAxis>.Failure(
                 FourierErrorCodes.InvalidSamplingInterval,
@@ -132,9 +132,11 @@ public sealed class FourierFrequencyUtility
             return Fail(failure);
         }
 
-        // Step 3: checked work and memory preflight, before any allocation.
-        long estimatedWorkUnits = (4L * (long)length) + 8L;
-        long estimatedAdditionalMemoryBytes = (20L * (long)length) + 1024L;
+        // Step 3: checked work and memory preflight, before any allocation. The estimate covers the
+        // documented operation inventory (F45), including one work unit per supplied sampling-unit character.
+        FourierFrequencyPlan plan = FourierFrequencyPlan.CreateFrequencyAxis(length, sampleIntervalUnit.Length);
+        long estimatedWorkUnits = plan.WorkUnits;
+        long estimatedAdditionalMemoryBytes = plan.MemoryBytes;
         long memoryBudgetBytes = (long)context.Budget.MaxMemoryMegabytes * 1024L * 1024L;
         if (estimatedWorkUnits > context.Budget.MaxIterations || estimatedAdditionalMemoryBytes > memoryBudgetBytes)
         {
@@ -143,7 +145,16 @@ public sealed class FourierFrequencyUtility
                 $"A length-{length} frequency axis requires an estimated {estimatedWorkUnits} work units and {estimatedAdditionalMemoryBytes} additional bytes, exceeding the configured work or memory budget.");
         }
 
-        // Step 4: frequency resolution, reusing the accepted T1 calculation (F14, I-12).
+        // Step 4: the admitted unit string is scanned for blankness here rather than in step 1, because the
+        // scan costs one step per character (F45). No coordinate or coordinate array exists yet.
+        if (string.IsNullOrWhiteSpace(sampleIntervalUnit))
+        {
+            return NumericResult<FourierFrequencyAxis>.Failure(
+                FourierErrorCodes.InvalidSamplingInterval,
+                "A frequency axis requires a non-blank sampling interval unit.");
+        }
+
+        // Step 5: frequency resolution, reusing the accepted T1 calculation (F14, I-12).
         double frequencyResolution = TensorSpace.SignalProcessing.Spectral.SpectralFrequencyResolution.Calculate(length, sampleInterval);
         if (!double.IsFinite(frequencyResolution) || frequencyResolution <= 0d)
         {
@@ -156,7 +167,7 @@ public sealed class FourierFrequencyUtility
         ImmutableArray<double>.Builder signedCyclesPerSample = ImmutableArray.CreateBuilder<double>(length);
         ImmutableArray<double>.Builder frequency = ImmutableArray.CreateBuilder<double>(length);
 
-        // Step 5: checkpointed coordinate construction.
+        // Step 6: checkpointed coordinate construction.
         for (int index = 0; index < length; index++)
         {
             failure = CheckExecution(context, stopwatch, "frequency coordinate construction");
@@ -169,7 +180,12 @@ public sealed class FourierFrequencyUtility
             signedIndex.Add(signed);
             signedCyclesPerSample.Add((double)signed / (double)length);
 
-            if (!TryRepresentableProduct(signed, frequencyResolution, out double coordinate))
+            // F43: the published physical coordinate is the binary64 product of the signed index and the
+            // stored resolution. Every supported signed index converts to double exactly, so an ordinary
+            // multiply is the whole contract; a nonfinite product names the first offending bin and no
+            // partial axis is published. No clamping or saturation is applied.
+            double coordinate = (double)signed * frequencyResolution;
+            if (!double.IsFinite(coordinate))
             {
                 return NumericResult<FourierFrequencyAxis>.Failure(
                     FourierErrorCodes.NonFiniteOutput,
@@ -179,7 +195,7 @@ public sealed class FourierFrequencyUtility
             frequency.Add(coordinate);
         }
 
-        // Step 6: complete immutable result construction.
+        // Step 7: complete immutable result construction.
         FourierFrequencyAxis axis = new(
             length,
             sampleInterval,
@@ -189,10 +205,10 @@ public sealed class FourierFrequencyUtility
             signedCyclesPerSample.MoveToImmutable(),
             frequency.MoveToImmutable());
 
-        // Step 7: complete NumericResult success construction.
+        // Step 8: complete NumericResult success construction.
         NumericResult<FourierFrequencyAxis> published = NumericResult<FourierFrequencyAxis>.Success(axis);
 
-        // Step 8: final publication checkpoint.
+        // Step 9: final publication checkpoint.
         failure = CheckExecution(context, stopwatch, "result publication");
         return failure is null ? published : Fail(failure);
     }
@@ -262,59 +278,5 @@ public sealed class FourierFrequencyUtility
     private static bool IsNyquistIndexUnchecked(int index, int length)
     {
         return length % 2 == 0 && index == length / 2;
-    }
-
-    // (j + h) mod N with h = ceil(N/2), written as overflow-safe branch arithmetic (F22).
-    private static int OriginalIndexAtShiftedPositionUnchecked(int shiftedPosition, int length)
-    {
-        int lowerHalf = length / 2;
-
-        return shiftedPosition >= lowerHalf
-            ? shiftedPosition - lowerHalf
-            : shiftedPosition + (length - lowerHalf);
-    }
-
-    // (k - h) mod N with h = ceil(N/2), the exact inverse of the mapping above (F22).
-    private static int ShiftedPositionOfOriginalIndexUnchecked(int originalIndex, int length)
-    {
-        int shiftAmount = (length / 2) + (length % 2);
-
-        return originalIndex >= shiftAmount
-            ? originalIndex - shiftAmount
-            : originalIndex + (length - shiftAmount);
-    }
-
-    // Exponent-scaled multiply: a large signed index times a large resolution cannot silently
-    // produce +/-Inf. Returns false when the exact product is not representable as a finite value.
-    private static bool TryRepresentableProduct(int left, double right, out double result)
-    {
-        if (left == 0)
-        {
-            result = 0d;
-            return true;
-        }
-
-        int leftExponent = Math.ILogB(left);
-        double leftMantissa = Math.ScaleB(left, -leftExponent);
-        int rightExponent = Math.ILogB(right);
-        double rightMantissa = Math.ScaleB(right, -rightExponent);
-
-        double mantissa = leftMantissa * rightMantissa;
-        if (!double.IsFinite(mantissa))
-        {
-            result = 0d;
-            return false;
-        }
-
-        long combinedExponent = (long)leftExponent + (long)rightExponent;
-        if (combinedExponent > 1023L)
-        {
-            result = 0d;
-            return false;
-        }
-
-        result = Math.ScaleB(mantissa, (int)combinedExponent);
-
-        return double.IsFinite(result);
     }
 }

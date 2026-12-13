@@ -141,6 +141,7 @@ public sealed class FourierFrequencyConcurrencyTests
             {
                 Assert.Equal(expectedShiftBits, CoefficientBits(shifts[index]));
                 Assert.Equal(expectedShift.ShiftAmount, shifts[index].ShiftAmount);
+                Assert.Equal(expectedShift.Direction, shifts[index].Direction);
             }
         }
     }
@@ -157,6 +158,7 @@ public sealed class FourierFrequencyConcurrencyTests
         Parallel.For(0, concurrent.Length, index => concurrent[index] = service.InverseShift(input, CreateContext()).Value);
         Assert.Equal(before, InputBits(input));
         Assert.All(concurrent, result => Assert.Equal(expectedBits, CoefficientBits(result)));
+        Assert.All(concurrent, result => Assert.Equal(FourierShiftDirection.InverseShift, result.Direction));
     }
 
     [Fact]

@@ -4,11 +4,14 @@ using System.Numerics;
 namespace TensorSpace.SignalProcessing.FourierTransforms;
 
 // Immutable coefficient permutation produced by FourierShift.Shift and FourierShift.InverseShift. The
-// constructor is internal (T6.1 precedent) and validates metadata consistency in constant time only.
+// constructor is internal (T6.1 precedent) and validates metadata consistency in constant time only. F42:
+// ShiftAmount is the source-index offset the operation actually applied, so it is ceil(length/2) for Shift
+// and floor(length/2) for InverseShift, and the direction is published alongside it.
 public sealed class FourierShiftResult
 {
     internal FourierShiftResult(
         int length,
+        FourierShiftDirection direction,
         int shiftAmount,
         ImmutableArray<Complex> coefficient)
     {
@@ -17,9 +20,18 @@ public sealed class FourierShiftResult
             throw new ArgumentOutOfRangeException(nameof(length), length, "Shift length must be a supported transform length.");
         }
 
-        if (shiftAmount != (length / 2) + (length % 2))
+        if (!Enum.IsDefined(direction))
         {
-            throw new ArgumentOutOfRangeException(nameof(shiftAmount), shiftAmount, "Shift amount must be ceil(length/2) for the reported length.");
+            throw new ArgumentOutOfRangeException(nameof(direction), direction, "Shift direction must be a defined FourierShiftDirection value.");
+        }
+
+        int appliedOffset = direction == FourierShiftDirection.Shift ? (length / 2) + (length % 2) : length / 2;
+        if (shiftAmount != appliedOffset)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(shiftAmount),
+                shiftAmount,
+                "Shift amount must be the applied source-index offset: ceil(length/2) for Shift and floor(length/2) for InverseShift.");
         }
 
         if (coefficient.Length != length)
@@ -28,11 +40,14 @@ public sealed class FourierShiftResult
         }
 
         Length = length;
+        Direction = direction;
         ShiftAmount = shiftAmount;
         Coefficient = coefficient;
     }
 
     public int Length { get; }
+
+    public FourierShiftDirection Direction { get; }
 
     public ImmutableArray<Complex> Coefficient { get; }
 

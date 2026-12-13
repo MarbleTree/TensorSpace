@@ -30,29 +30,33 @@ public sealed class FourierShift
 
     public AlgorithmDescriptor InverseShiftAlgorithmDescriptor => FourierUtilityDescriptors.InverseShift;
 
+    // F44: the input is a read-only view, so FourierTransformResult.Coefficient.AsSpan() composes directly
+    // with T6.1 coefficients without a caller-side full-array copy. The caller owns the viewed memory and
+    // must not mutate it concurrently with execution; the operation never writes through the view.
     public NumericResult<FourierShiftResult> Shift(
-        Complex[] input,
-        NumericContext? context = null)
+        ReadOnlySpan<Complex> input,
+        NumericContext context)
     {
-        return Permute(input, context ?? new NumericContext(), forward: true);
+        return Permute(input, context, FourierShiftDirection.Shift);
     }
 
     public NumericResult<FourierShiftResult> InverseShift(
-        Complex[] input,
-        NumericContext? context = null)
+        ReadOnlySpan<Complex> input,
+        NumericContext context)
     {
-        return Permute(input, context ?? new NumericContext(), forward: false);
+        return Permute(input, context, FourierShiftDirection.InverseShift);
     }
 
     private NumericResult<FourierShiftResult> Permute(
-        Complex[] input,
+        ReadOnlySpan<Complex> input,
         NumericContext context,
-        bool forward)
+        FourierShiftDirection direction)
     {
         ArgumentNullException.ThrowIfNull(context);
 
         // Step 1: constant-time argument validation. No element of the input is read here.
-        ArgumentNullException.ThrowIfNull(input);
+        // A ReadOnlySpan<Complex> parameter cannot carry a distinct null-array state (F44), so
+        // the null-context rule and the empty-input rule are the only argument rejections.
         if (input.Length == 0)
         {
             return NumericResult<FourierShiftResult>.Failure(
@@ -75,11 +79,11 @@ public sealed class FourierShift
             return Fail(failure);
         }
 
-        // Step 3: checked work and memory preflight, before any allocation.
+        // Step 3: checked work and memory preflight, before any allocation (F45).
         int length = input.Length;
-        int shiftAmount = (length / 2) + (length % 2);
-        long estimatedWorkUnits = 2L * (long)length;
-        long estimatedAdditionalMemoryBytes = (16L * (long)length) + 512L;
+        FourierFrequencyPlan plan = FourierFrequencyPlan.CreateCoefficientPermutation(length);
+        long estimatedWorkUnits = plan.WorkUnits;
+        long estimatedAdditionalMemoryBytes = plan.MemoryBytes;
         long memoryBudgetBytes = (long)context.Budget.MaxMemoryMegabytes * 1024L * 1024L;
         if (estimatedWorkUnits > context.Budget.MaxIterations || estimatedAdditionalMemoryBytes > memoryBudgetBytes)
         {
@@ -87,6 +91,10 @@ public sealed class FourierShift
                 FourierErrorCodes.ResourceBudgetExceeded,
                 $"A length-{length} coefficient permutation requires an estimated {estimatedWorkUnits} work units and {estimatedAdditionalMemoryBytes} additional bytes, exceeding the configured work or memory budget.");
         }
+
+        // F42: ShiftAmount is the source-index offset this direction actually applies, not a canonical
+        // forward offset shared by both operations.
+        int shiftAmount = direction == FourierShiftDirection.Shift ? (length / 2) + (length % 2) : length / 2;
 
         ImmutableArray<Complex>.Builder coefficient = ImmutableArray.CreateBuilder<Complex>(length);
 
@@ -100,9 +108,9 @@ public sealed class FourierShift
                 return Fail(failure);
             }
 
-            int sourceIndex = forward
-                ? OriginalIndexAtShiftedPositionUnchecked(position, length)
-                : ShiftedPositionOfOriginalIndexUnchecked(position, length);
+            int sourceIndex = direction == FourierShiftDirection.Shift
+                ? FourierShiftCoordinates.OriginalIndexAtShiftedPosition(position, length)
+                : FourierShiftCoordinates.ShiftedPositionOfOriginalIndex(position, length);
 
             Complex element = input[sourceIndex];
             if (!double.IsFinite(element.Real) || !double.IsFinite(element.Imaginary))
@@ -116,7 +124,7 @@ public sealed class FourierShift
         }
 
         // Step 5: complete immutable result construction.
-        FourierShiftResult result = new(length, shiftAmount, coefficient.MoveToImmutable());
+        FourierShiftResult result = new(length, direction, shiftAmount, coefficient.MoveToImmutable());
 
         // Step 6: complete NumericResult success construction.
         NumericResult<FourierShiftResult> published = NumericResult<FourierShiftResult>.Success(result);
@@ -154,25 +162,5 @@ public sealed class FourierShift
     private static NumericResult<FourierShiftResult> Fail(NumericResult<bool> failure)
     {
         return NumericResult<FourierShiftResult>.Failure(failure.ErrorCode, failure.ErrorMessage, failure.Warnings);
-    }
-
-    // (j + h) mod N with h = ceil(N/2), in overflow-safe branch arithmetic (F22).
-    private static int OriginalIndexAtShiftedPositionUnchecked(int shiftedPosition, int length)
-    {
-        int lowerHalf = length / 2;
-
-        return shiftedPosition >= lowerHalf
-            ? shiftedPosition - lowerHalf
-            : shiftedPosition + (length - lowerHalf);
-    }
-
-    // (k - h) mod N with h = ceil(N/2), the exact inverse of the mapping above (F22).
-    private static int ShiftedPositionOfOriginalIndexUnchecked(int originalIndex, int length)
-    {
-        int shiftAmount = (length / 2) + (length % 2);
-
-        return originalIndex >= shiftAmount
-            ? originalIndex - shiftAmount
-            : originalIndex + (length - shiftAmount);
     }
 }

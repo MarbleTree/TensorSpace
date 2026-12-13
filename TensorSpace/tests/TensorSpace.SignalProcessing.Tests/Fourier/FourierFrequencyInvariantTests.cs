@@ -132,8 +132,9 @@ public sealed class FourierFrequencyInvariantTests
         Assert.True(produced.IsSuccess);
         FourierShiftResult production = produced.Value;
 
-        FourierShiftResult rebuilt = new FourierShiftResult(production.Length, production.ShiftAmount, production.Coefficient);
+        FourierShiftResult rebuilt = new FourierShiftResult(production.Length, production.Direction, production.ShiftAmount, production.Coefficient);
         Assert.Equal(production.Length, rebuilt.Length);
+        Assert.Equal(production.Direction, rebuilt.Direction);
         Assert.Equal(production.ShiftAmount, rebuilt.ShiftAmount);
         Assert.Equal(production.Coefficient.Length, rebuilt.Coefficient.Length);
         for (int index = 0; index < production.Coefficient.Length; index++)
@@ -303,25 +304,73 @@ public sealed class FourierFrequencyInvariantTests
     public void ShiftResultRejectsInconsistentMetadata()
     {
         ArgumentOutOfRangeException zero = Assert.Throws<ArgumentOutOfRangeException>(
-            () => new FourierShiftResult(0, 0, ImmutableArray<Complex>.Empty));
+            () => new FourierShiftResult(0, FourierShiftDirection.Shift, 0, ImmutableArray<Complex>.Empty));
         AssertRejectedArgument(zero, "length");
 
         ArgumentOutOfRangeException tooLarge = Assert.Throws<ArgumentOutOfRangeException>(
-            () => new FourierShiftResult(FourierTransform.MaxSupportedTransformLength + 1, 0, ImmutableArray<Complex>.Empty));
+            () => new FourierShiftResult(FourierTransform.MaxSupportedTransformLength + 1, FourierShiftDirection.Shift, 0, ImmutableArray<Complex>.Empty));
         AssertRejectedArgument(tooLarge, "length");
 
-        // N = 8 permutes by ceil(8/2) = 4, so three is inconsistent.
+        // N = 8 permutes by ceil(8/2) = 4 in the forward direction, so three is inconsistent.
         ArgumentOutOfRangeException wrongAmount = Assert.Throws<ArgumentOutOfRangeException>(
-            () => new FourierShiftResult(8, 3, TaggedCoefficients(8)));
+            () => new FourierShiftResult(8, FourierShiftDirection.Shift, 3, TaggedCoefficients(8)));
         AssertRejectedArgument(wrongAmount, "shiftAmount");
 
-        // N = 7 permutes by ceil(7/2) = 4, so the floor value three is inconsistent.
-        ArgumentOutOfRangeException floorAmount = Assert.Throws<ArgumentOutOfRangeException>(
-            () => new FourierShiftResult(7, 3, TaggedCoefficients(7)));
-        AssertRejectedArgument(floorAmount, "shiftAmount");
+        // N = 7 permutes by ceil(7/2) = 4 forward and floor(7/2) = 3 inverse, so the offsets are
+        // direction-specific: three is inconsistent for Shift and four is inconsistent for InverseShift.
+        ArgumentOutOfRangeException forwardFloor = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierShiftResult(7, FourierShiftDirection.Shift, 3, TaggedCoefficients(7)));
+        AssertRejectedArgument(forwardFloor, "shiftAmount");
+
+        ArgumentOutOfRangeException inverseCeil = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierShiftResult(7, FourierShiftDirection.InverseShift, 4, TaggedCoefficients(7)));
+        AssertRejectedArgument(inverseCeil, "shiftAmount");
 
         ArgumentOutOfRangeException countMismatch = Assert.Throws<ArgumentOutOfRangeException>(
-            () => new FourierShiftResult(8, 4, TaggedCoefficients(7)));
+            () => new FourierShiftResult(8, FourierShiftDirection.Shift, 4, TaggedCoefficients(7)));
         AssertRejectedArgument(countMismatch, "coefficient");
+
+        // An undefined enum value is not a direction the contract defines.
+        ArgumentOutOfRangeException undefinedDirection = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierShiftResult(4, (FourierShiftDirection)7, 2, TaggedCoefficients(4)));
+        AssertRejectedArgument(undefinedDirection, "direction");
+
+        // The matching direction/offset pair is accepted, which is what makes the direction metadata
+        // part of the invariant rather than decorative.
+        FourierShiftResult acceptedInverse = new FourierShiftResult(7, FourierShiftDirection.InverseShift, 3, TaggedCoefficients(7));
+        Assert.Equal(7, acceptedInverse.Length);
+        Assert.Equal(FourierShiftDirection.InverseShift, acceptedInverse.Direction);
+        Assert.Equal(3, acceptedInverse.ShiftAmount);
+    }
+
+    [Fact]
+    public void AxisConstructorRejectsResolutionsThatContradictTheFinitePositiveRuleOrTheT1Derivation()
+    {
+        // The accepted T1 helper itself overflows for this interval, so the value it derives is infinite.
+        // Passing that derived value back in must be rejected rather than published (F46).
+        double infiniteResolution = SpectralFrequencyResolution.Calculate(1, 5e-324d);
+        Assert.Equal(double.PositiveInfinity, infiniteResolution);
+
+        ArgumentOutOfRangeException infinite = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierFrequencyAxis(1, 5e-324d, "second", infiniteResolution, ImmutableArray<int>.Empty, ImmutableArray<double>.Empty, ImmutableArray<double>.Empty));
+        AssertRejectedArgument(infinite, "frequencyResolution");
+
+        ArgumentOutOfRangeException zeroResolution = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierFrequencyAxis(1, 0.5d, "second", 0d, ImmutableArray<int>.Empty, ImmutableArray<double>.Empty, ImmutableArray<double>.Empty));
+        AssertRejectedArgument(zeroResolution, "frequencyResolution");
+
+        ArgumentOutOfRangeException negativeResolution = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierFrequencyAxis(1, 0.5d, "second", -1d, ImmutableArray<int>.Empty, ImmutableArray<double>.Empty, ImmutableArray<double>.Empty));
+        AssertRejectedArgument(negativeResolution, "frequencyResolution");
+
+        // NaN never compares equal to the derived value, so it is rejected by the consistency rule.
+        ArgumentOutOfRangeException notANumber = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierFrequencyAxis(1, 0.5d, "second", double.NaN, ImmutableArray<int>.Empty, ImmutableArray<double>.Empty, ImmutableArray<double>.Empty));
+        AssertRejectedArgument(notANumber, "frequencyResolution");
+
+        // A drifted but finite positive resolution is rejected by the T1-consistency rule.
+        ArgumentOutOfRangeException drifted = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new FourierFrequencyAxis(8, 0.5d, "second", 0.26d, ImmutableArray<int>.Empty, ImmutableArray<double>.Empty, ImmutableArray<double>.Empty));
+        AssertRejectedArgument(drifted, "frequencyResolution");
     }
 }

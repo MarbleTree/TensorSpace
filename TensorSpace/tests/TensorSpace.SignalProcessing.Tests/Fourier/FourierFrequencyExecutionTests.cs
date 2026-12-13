@@ -130,7 +130,10 @@ public sealed class FourierFrequencyExecutionTests
     public void AxisWorkBudgetBoundaryIsExact()
     {
         const int length = 16;
-        const int estimatedWorkUnits = (4 * length) + 8;
+
+        // Revised T6.2-R1 axis model: 7 units per bin plus 19 fixed units plus one unit per
+        // sampling-unit character ("second" has six). See T6.2-VALIDATION.md for the inventory.
+        const int estimatedWorkUnits = (7 * length) + 19 + 6;
         NumericContext accepted = new(budget: new NumericBudget(estimatedWorkUnits, 1, null));
         NumericContext rejected = new(budget: new NumericBudget(estimatedWorkUnits - 1, 1, null));
         NumericResult<FourierFrequencyAxis> result = ResolveAxis(length, 0.5d, "second", accepted);
@@ -157,7 +160,9 @@ public sealed class FourierFrequencyExecutionTests
     public void ShiftWorkBudgetBoundaryIsExact()
     {
         const int length = 16;
-        const int estimatedWorkUnits = 2 * length;
+
+        // Revised T6.2-R1 permutation model: 6 units per element plus 13 fixed units.
+        const int estimatedWorkUnits = (6 * length) + 13;
         NumericContext accepted = new(budget: new NumericBudget(estimatedWorkUnits, 1, null));
         NumericContext rejected = new(budget: new NumericBudget(estimatedWorkUnits - 1, 1, null));
         NumericResult<FourierShiftResult> result = new FourierShift().Shift(TaggedInput(length), accepted);
@@ -172,8 +177,8 @@ public sealed class FourierFrequencyExecutionTests
         const int length = 200_000;
         const long estimatedBytes = (16L * length) + 512L;
         const int rejectedMegabytes = (int)(estimatedBytes / (1024L * 1024L));
-        NumericContext rejected = new(budget: new NumericBudget(1_000_000, rejectedMegabytes, null));
-        NumericContext accepted = new(budget: new NumericBudget(1_000_000, rejectedMegabytes + 1, null));
+        NumericContext rejected = new(budget: new NumericBudget(10_000_000, rejectedMegabytes, null));
+        NumericContext accepted = new(budget: new NumericBudget(10_000_000, rejectedMegabytes + 1, null));
         AssertShiftFailure(new FourierShift().Shift(TaggedInput(length), rejected), FourierErrorCodes.ResourceBudgetExceeded, "coefficient permutation");
         NumericResult<FourierShiftResult> result = new FourierShift().Shift(TaggedInput(length), accepted);
         Assert.True(result.IsSuccess);
@@ -354,7 +359,101 @@ public sealed class FourierFrequencyExecutionTests
         Assert.Equal(8, shifted.Length);
         Assert.Equal(8, shifted.Coefficient.Length);
         Assert.Equal(4, shifted.ShiftAmount);
+        Assert.Equal(FourierShiftDirection.Shift, shifted.Direction);
         Assert.Empty(shiftResult.Warnings);
+
+        NumericResult<FourierShiftResult> inverseResult = new FourierShift().InverseShift(TaggedInput(7), new NumericContext());
+        Assert.True(inverseResult.IsSuccess);
+        FourierShiftResult inverse = inverseResult.Value;
+        Assert.Equal(7, inverse.Length);
+        Assert.Equal(7, inverse.Coefficient.Length);
+        Assert.Equal(3, inverse.ShiftAmount);
+        Assert.Equal(FourierShiftDirection.InverseShift, inverse.Direction);
+        Assert.Empty(inverseResult.Warnings);
+    }
+
+    [Fact]
+    public void InverseShiftCancellationStopsBeforeAnyAllocation()
+    {
+        using CancellationTokenSource cancellation = new();
+        cancellation.Cancel();
+        NumericContext context = new(cancellationToken: cancellation.Token);
+        AssertShiftFailure(
+            new FourierShift().InverseShift(TaggedInput(1024), context),
+            FourierErrorCodes.CancellationRequested,
+            "initial validation");
+    }
+
+    [Fact]
+    public void InverseShiftWorkBudgetRejectionStopsBeforeAnyAllocation()
+    {
+        const int length = 16;
+        const int estimatedWorkUnits = (6 * length) + 13;
+        NumericContext rejected = new(budget: new NumericBudget(estimatedWorkUnits - 1, 1, null));
+        NumericResult<FourierShiftResult> result = new FourierShift().InverseShift(TaggedInput(length), rejected);
+        AssertShiftFailure(result, FourierErrorCodes.ResourceBudgetExceeded, "coefficient permutation");
+        Assert.Contains("109", result.ErrorMessage);
+        Assert.Contains("768", result.ErrorMessage);
+    }
+
+    [Fact]
+    public void InverseShiftMemoryBudgetRejectionStopsBeforeAnyAllocation()
+    {
+        const int length = 200_000;
+        const long estimatedBytes = (16L * length) + 512L;
+        const int rejectedMegabytes = (int)(estimatedBytes / (1024L * 1024L));
+        NumericContext rejected = new(budget: new NumericBudget(10_000_000, rejectedMegabytes, null));
+        AssertShiftFailure(
+            new FourierShift().InverseShift(TaggedInput(length), rejected),
+            FourierErrorCodes.ResourceBudgetExceeded,
+            "coefficient permutation");
+    }
+
+    [Fact]
+    public void DeadlineExpiryDuringInversePermutationPublishesNoResult()
+    {
+        const int length = 8;
+        int[] calls = [0];
+        FourierShift shift = new(checkpointObserver: _ => { }, elapsedTimeProvider: _ => (++calls[0] == 4) ? TimeSpan.FromSeconds(10) : TimeSpan.Zero);
+        NumericResult<FourierShiftResult> result = shift.InverseShift(TaggedInput(length), new NumericContext(budget: new NumericBudget(1_000_000, 512, TimeSpan.FromSeconds(10))));
+        AssertShiftFailure(result, FourierErrorCodes.TimeBudgetExceeded, "coefficient permutation");
+        Assert.Equal(4, calls[0]);
+    }
+
+    [Fact]
+    public void ExactDeadlineEqualityAtPublicationStopsInverseShiftPublication()
+    {
+        const int length = 4;
+        string[] observed = new string[length + 2];
+        int[] count = [0];
+        FourierShift shift = new(
+            checkpointObserver: phase => observed[count[0]++] = phase,
+            elapsedTimeProvider: phase => phase == "result publication" ? TimeSpan.FromSeconds(10) : TimeSpan.Zero);
+        NumericResult<FourierShiftResult> result = shift.InverseShift(TaggedInput(length), new NumericContext(budget: new NumericBudget(1_000_000, 512, TimeSpan.FromSeconds(10))));
+        AssertShiftFailure(result, FourierErrorCodes.TimeBudgetExceeded, "result publication");
+        Assert.Equal(length + 2, count[0]);
+        Assert.Equal("result publication", observed[count[0] - 1]);
+    }
+
+    [Fact]
+    public void CancellationAtTheFinalPublicationCheckpointStopsInverseShiftPublication()
+    {
+        const int length = 5;
+        string[] observed = new string[length + 2];
+        int[] count = [0];
+        using CancellationTokenSource cancellation = new();
+        FourierShift shift = new(checkpointObserver: phase =>
+        {
+            observed[count[0]++] = phase;
+            if (count[0] == length + 2)
+            {
+                cancellation.Cancel();
+            }
+        });
+        NumericResult<FourierShiftResult> result = shift.InverseShift(TaggedInput(length), new NumericContext(cancellationToken: cancellation.Token));
+        AssertShiftFailure(result, FourierErrorCodes.CancellationRequested, "result publication");
+        Assert.Equal(length + 2, count[0]);
+        Assert.Equal("result publication", observed[count[0] - 1]);
     }
 
     [Fact]
@@ -367,7 +466,7 @@ public sealed class FourierFrequencyExecutionTests
         NumericResult<FourierFrequencyAxis> result = utility.ResolveFrequencyAxis(1024, 0.5d, "second", tooSmall);
         Assert.False(result.IsSuccess);
         Assert.Equal(FourierErrorCodes.ResourceBudgetExceeded, result.ErrorCode);
-        Assert.Contains("4104", result.ErrorMessage);
+        Assert.Contains("7193", result.ErrorMessage);
         Assert.Contains("21504", result.ErrorMessage);
         Assert.Equal(1, count[0]);
         Assert.Equal("initial validation", observed[0]);

@@ -196,6 +196,22 @@ public sealed class FourierFrequencyAxisTests
             Assert.Equal(first.SignedIndex[bin] * first.FrequencyResolution, first.Frequency[bin]);
         }
 
+        // The same consistency holds for non-dyadic and extreme resolutions, which is what makes the
+        // published coordinate the binary64 product of the signed index and the stored resolution.
+        double[] intervals = [0.5d, 0.25d, 2d, 1d / 3d, 2.8e-309d, 1.7e308d];
+        int[] lengths = [2, 3, 4, 6, 8, 12];
+        foreach (double interval in intervals)
+        {
+            foreach (int length in lengths)
+            {
+                FourierFrequencyAxis axis = _utility.ResolveFrequencyAxis(length, interval, "second", new NumericContext()).Value;
+                for (int bin = 0; bin < length; bin++)
+                {
+                    Assert.Equal((double)axis.SignedIndex[bin] * axis.FrequencyResolution, axis.Frequency[bin]);
+                }
+            }
+        }
+
         Assert.Equal(first.FrequencyResolution, second.FrequencyResolution);
     }
 
@@ -253,16 +269,19 @@ public sealed class FourierFrequencyAxisTests
 
         Assert.True(double.IsFinite(axis.FrequencyResolution));
         Assert.True(axis.FrequencyResolution > 0d);
-        AssertClose(axis.FrequencyResolution, 1d / (8d * 2.8e-309d), 1e-15);
+
+        // The resolution is the accepted T1 value, asserted literally rather than re-derived here.
+        Assert.Equal(4.464285714285712e307d, axis.FrequencyResolution);
 
         for (int bin = 0; bin < 8; bin++)
         {
             Assert.True(double.IsFinite(axis.Frequency[bin]));
         }
 
-        // A power-of-two signed index scales the resolution's mantissa exactly.
-        Assert.Equal(-4d * axis.FrequencyResolution, axis.Frequency[4]);
-        Assert.Equal(3d * axis.FrequencyResolution, axis.Frequency[3]);
+        // Ordinary binary64 multiplication of the signed index by the stored resolution (F43).
+        Assert.Equal(-1.7857142857142848e308d, axis.Frequency[4]);
+        Assert.Equal(1.3392857142857136e308d, axis.Frequency[3]);
+        Assert.Equal(8.928571428571424e307d, axis.Frequency[2]);
     }
 
     [Fact]
@@ -302,6 +321,52 @@ public sealed class FourierFrequencyAxisTests
         AssertClose(axis.FrequencyResolution, 1d / 1.7e308d, 1e-15);
         Assert.Single(axis.Frequency);
         Assert.Equal(0L, System.BitConverter.DoubleToInt64Bits(axis.Frequency[0]));
+    }
+
+    // A second overflow fixture: the resolution is finite but the first offending bin is the second
+    // one, so the reported bin index is not always the Nyquist bin.
+    [Fact]
+    public void NonRepresentableCoordinateNamesTheFirstOffendingBin()
+    {
+        NumericResult<FourierFrequencyAxis> result = _utility.ResolveFrequencyAxis(8, 1e-309d, "second", new NumericContext());
+        Assert.False(result.IsSuccess);
+        Assert.Equal(FourierErrorCodes.NonFiniteOutput, result.ErrorCode);
+        Assert.Contains("bin 2", result.ErrorMessage);
+        Assert.False(result.TryGetValue(out FourierFrequencyAxis? axis));
+        Assert.Null(axis);
+    }
+
+    // F43: for a nonzero integer signed index s and a finite positive representable resolution df,
+    // abs(s * df) >= df > 0, so a nonzero coordinate cannot underflow to zero. These fixtures use a
+    // subnormal resolution and assert actual positive and negative nonzero coordinates.
+    [Fact]
+    public void SubnormalResolutionYieldsNonzeroSignedCoordinatesForLengthsAboveOne()
+    {
+        FourierFrequencyAxis two = _utility.ResolveFrequencyAxis(2, 1.7e308d, "second", new NumericContext()).Value;
+        Assert.Equal(2, two.Length);
+        Assert.Equal(2.941176470588236e-309d, two.FrequencyResolution);
+        Assert.True(Math.ILogB(two.FrequencyResolution) < -1022);
+        Assert.Equal(0L, System.BitConverter.DoubleToInt64Bits(two.Frequency[0]));
+        Assert.Equal(-2.941176470588236e-309d, two.Frequency[1]);
+        Assert.True(Math.ILogB(Math.Abs(two.Frequency[1])) < -1022);
+
+        FourierFrequencyAxis three = _utility.ResolveFrequencyAxis(3, 1.7e308d, "second", new NumericContext()).Value;
+        Assert.Equal(3, three.Length);
+        Assert.Equal(1.96078431372549e-309d, three.FrequencyResolution);
+        Assert.Equal(1.96078431372549e-309d, three.Frequency[1]);
+        Assert.Equal(-1.96078431372549e-309d, three.Frequency[2]);
+
+        // No nonzero signed index produces a zero coordinate, which is the underflow claim F43
+        // replaces: abs(s * df) >= df > 0 for every nonzero integer s.
+        FourierFrequencyAxis[] subnormalAxes = [two, three];
+        foreach (FourierFrequencyAxis axis in subnormalAxes)
+        {
+            for (int bin = 1; bin < axis.Length; bin++)
+            {
+                Assert.True(axis.Frequency[bin] != 0d, "A nonzero signed index cannot produce a zero coordinate.");
+                Assert.True(double.IsFinite(axis.Frequency[bin]));
+            }
+        }
     }
 
     [Fact]

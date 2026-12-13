@@ -31,6 +31,15 @@ public sealed class FourierFrequencyAxis
             throw new ArgumentOutOfRangeException(nameof(sampleIntervalUnit), sampleIntervalUnit, "Sampling interval unit must be a non-blank string.");
         }
 
+        // F46: the resolution must be a finite positive value on its own, so an interval whose T1 result
+        // overflows cannot pass the consistency comparison below.
+        if (!double.IsFinite(frequencyResolution) || frequencyResolution <= 0d)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frequencyResolution), frequencyResolution, "Frequency resolution must be a finite positive value.");
+        }
+
+        // Consistency is numeric equality with the accepted T1 calculation, not bitwise identity: -0.0 and
+        // 0.0 compare equal, while NaN never does.
         double expectedResolution = TensorSpace.SignalProcessing.Spectral.SpectralFrequencyResolution.Calculate(length, sampleInterval);
         if (frequencyResolution != expectedResolution)
         {
