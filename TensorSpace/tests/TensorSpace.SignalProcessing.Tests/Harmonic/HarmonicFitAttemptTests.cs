@@ -17,11 +17,13 @@ public class HarmonicFitAttemptTests
     private const int LegacyWork = 2540;
 
     // Version-3 charges: Extrema adds 4 work units and 64 bytes; FullArray adds
-    // p + 5 work units and 8p + 96 bytes; the Attempt wrapper adds 1 work unit and
-    // 64 bytes (T2.6-NUMERICAL-SPEC.md section 4.1).
+    // p + 5 work units and 8p + 96 bytes; the Attempt wrapper adds 3 work units and
+    // 192 bytes, covering the HarmonicFitTrace, the HarmonicFitAttempt record and
+    // the replacement HarmonicFitAttempt built after an interrupted publication
+    // (T2.6-NUMERICAL-SPEC.md section 4.1).
     private const int ExtremaWork = 2544;
     private const int FullArrayWork = 2548;
-    private const int AttemptWork = 2541;
+    private const int AttemptWork = 2543;
 
     // Intercept-only fixture used for the memory-boundary tests: p = 1, so the
     // version-2 byte count is 72N + 1232.

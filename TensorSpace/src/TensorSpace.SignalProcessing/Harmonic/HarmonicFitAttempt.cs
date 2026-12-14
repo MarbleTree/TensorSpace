@@ -14,7 +14,12 @@ public sealed record HarmonicFitAttempt
         ImmutableArray<NumericWarning> warnings,
         HarmonicFitFailureDiagnostics? diagnostics)
     {
-        if (warnings.Length < 0)
+        if (fit is null)
+        {
+            throw new ArgumentNullException(nameof(fit), "A fit attempt wraps a numeric result.");
+        }
+
+        if (warnings.IsDefault)
         {
             throw new ArgumentNullException(nameof(warnings), "Fit attempts require a materialized warning array.");
         }
@@ -22,6 +27,16 @@ public sealed record HarmonicFitAttempt
         if (!Enum.IsDefined(outcome))
         {
             throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Unsupported fit outcome.");
+        }
+
+        if (failureStage is HarmonicFitFailureStage declaredStage && !Enum.IsDefined(declaredStage))
+        {
+            throw new ArgumentOutOfRangeException(nameof(failureStage), failureStage, "Unsupported fit failure stage.");
+        }
+
+        if (warnings.Length != fit.Warnings.Length)
+        {
+            throw new ArgumentException("A fit attempt carries the warnings of its underlying numeric result.");
         }
 
         if (outcome == HarmonicFitOutcome.Succeeded)
@@ -35,9 +50,25 @@ public sealed record HarmonicFitAttempt
                 throw new ArgumentException("A succeeded fit attempt carries a successful fit result and no failure stage, code, message or failure diagnostics.");
             }
         }
-        else if (fit.IsSuccess || failureStage is null || failureCode is null || failureMessage is null)
+        else
         {
-            throw new ArgumentException("A rejected fit attempt carries the ordinary failure result and a populated failure stage, code and message.");
+            if (fit.IsSuccess || failureStage is null || failureCode is null || failureMessage is null)
+            {
+                throw new ArgumentException("A rejected fit attempt carries the ordinary failure result and a populated failure stage, code and message.");
+            }
+
+            if (failureCode != fit.ErrorCode || failureMessage != fit.ErrorMessage)
+            {
+                throw new ArgumentException("A rejected fit attempt reports the failure code and message of its underlying numeric result.");
+            }
+
+            if (diagnostics is not null
+                && (failureStage == HarmonicFitFailureStage.Cancellation
+                    || failureStage == HarmonicFitFailureStage.TimeBudget
+                    || failureStage == HarmonicFitFailureStage.ResourceBudget))
+            {
+                throw new ArgumentException("An execution-control rejection never carries diagnostic payload.");
+            }
         }
 
         Outcome = outcome;

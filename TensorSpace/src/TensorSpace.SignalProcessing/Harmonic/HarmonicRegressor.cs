@@ -16,6 +16,15 @@ public sealed class HarmonicRegressor
 
     private const int ExtendedResourceEstimateVersion = 3;
 
+    // The Attempt wrapper owns three distinct allocations that the version-2
+    // reservation never sees: the HarmonicFitTrace, the HarmonicFitAttempt
+    // record, and the replacement HarmonicFitAttempt built when the final
+    // publication checkpoint interrupts an otherwise completed operation. Each
+    // is charged with one work unit and one 64-byte conservative object.
+    private const long AttemptWrapperWorkUnits = 3;
+
+    private const long AttemptWrapperMemoryBytes = 192;
+
     private readonly Func<string, TimeSpan>? _elapsedTimeProvider;
 
     public HarmonicRegressor()
@@ -62,7 +71,7 @@ public sealed class HarmonicRegressor
         trace.Retention = options.SingularValueRetention;
         trace.SingularValues = ImmutableArray<double>.Empty;
         NumericResult<HarmonicFitResult> fit = FitShared(observations, options, context, stopwatch, trace);
-        if (!fit.IsSuccess)
+        if (!fit.IsSuccess && IsExecutionControlFailure(fit.ErrorCode))
         {
             return BuildAttempt(fit, trace);
         }
@@ -86,7 +95,8 @@ public sealed class HarmonicRegressor
         ArgumentNullException.ThrowIfNull(context);
 
         bool attemptWrapper = trace is not null;
-        int estimateVersion = attemptWrapper || options.SingularValueRetention != HarmonicSingularValueRetention.None
+        bool retentionRequested = options.SingularValueRetention != HarmonicSingularValueRetention.None;
+        int estimateVersion = attemptWrapper || retentionRequested
             ? ExtendedResourceEstimateVersion
             : ResourceEstimateVersion;
         MarkStage(trace, HarmonicFitFailureStage.InputValidation);
@@ -135,6 +145,7 @@ public sealed class HarmonicRegressor
                 $"Estimated fit memory v{estimateVersion} {estimatedMemoryBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
         }
 
+        MarkStage(trace, HarmonicFitFailureStage.InputValidation);
         double[] observations = new double[sampleCount];
         double maximumAbsoluteObservation = 0;
         for (int i = 0; i < sampleCount; i++)
@@ -236,8 +247,7 @@ public sealed class HarmonicRegressor
                 }
             }
 
-            double columnNorm = scale == 0 ? 0 : scale * Math.Sqrt(sumSquares);
-            if (columnNorm == 0 || !double.IsFinite(columnNorm))
+            if (!HarmonicFitPolicy.TryNormalizedDesignColumnNorm(scale, sumSquares, out double columnNorm))
             {
                 return Failure(
                     HarmonicFitErrorCodes.RankDeficient,
@@ -359,8 +369,10 @@ public sealed class HarmonicRegressor
 
         ImmutableArray<double> singularValueArray = retainedSingularValues is null
             ? ImmutableArray<double>.Empty
-            : retainedSingularValues.ToImmutable();
-        executionFailure = CheckExecution(context, stopwatch, "solver diagnostics publication");
+            : retainedSingularValues.MoveToImmutable();
+        executionFailure = retentionRequested
+            ? CheckExecution(context, stopwatch, "solver diagnostics publication")
+            : null;
         if (executionFailure is not null)
         {
             return Fail(executionFailure);
@@ -550,7 +562,6 @@ public sealed class HarmonicRegressor
             }
         }
 
-        MarkStage(trace, HarmonicFitFailureStage.Reconstruction);
         double[] reconstructedValues = new double[sampleCount];
         double[] residualValues = new double[sampleCount];
         ScaledTerm[] modelTerms = new ScaledTerm[parameterCount];
@@ -558,6 +569,7 @@ public sealed class HarmonicRegressor
         double residualSumSquares = 0;
         for (int i = 0; i < sampleCount; i++)
         {
+            MarkStage(trace, HarmonicFitFailureStage.Reconstruction);
             executionFailure = CheckExecution(context, stopwatch, "reconstruction and residual evaluation");
             if (executionFailure is not null)
             {
@@ -949,7 +961,7 @@ public sealed class HarmonicRegressor
                 + (4L * parameterCount * parameterCount * parameterCount)
                 + (14L * sampleCount)
                 + RetentionWorkUnits(retention, parameterCount)
-                + (attemptWrapper ? 1L : 0L));
+                + (attemptWrapper ? AttemptWrapperWorkUnits : 0L));
         }
         catch (OverflowException)
         {
@@ -985,7 +997,7 @@ public sealed class HarmonicRegressor
             return checked(
                 (doubles * sizeof(double))
                 + RetentionMemoryBytes(retention, parameterCount)
-                + (attemptWrapper ? 64L : 0L));
+                + (attemptWrapper ? AttemptWrapperMemoryBytes : 0L));
         }
         catch (OverflowException)
         {
@@ -1078,6 +1090,13 @@ public sealed class HarmonicRegressor
             errorMessage,
             fit.Warnings,
             diagnostics);
+    }
+
+    private static bool IsExecutionControlFailure(string errorCode)
+    {
+        return errorCode == HarmonicFitErrorCodes.CancellationRequested
+            || errorCode == HarmonicFitErrorCodes.TimeBudgetExceeded
+            || errorCode == HarmonicFitErrorCodes.ResourceBudgetExceeded;
     }
 
     private static HarmonicFitFailureStage ResolveExecutionStage(string errorCode, HarmonicFitFailureStage currentStage)

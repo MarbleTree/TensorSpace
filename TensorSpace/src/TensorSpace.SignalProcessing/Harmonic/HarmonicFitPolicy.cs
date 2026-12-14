@@ -28,4 +28,11 @@ internal static class HarmonicFitPolicy
     {
         return conditionNumber > illConditioningThreshold;
     }
+
+    // A normalized design column can only be divided by a positive finite norm.
+    internal static bool TryNormalizedDesignColumnNorm(double scale, double sumSquares, out double columnNorm)
+    {
+        columnNorm = scale == 0 ? 0 : scale * Math.Sqrt(sumSquares);
+        return columnNorm != 0 && double.IsFinite(columnNorm);
+    }
 }

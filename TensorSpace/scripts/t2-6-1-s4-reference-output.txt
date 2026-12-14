@@ -1,0 +1,65 @@
+T2.6.1 S4 independent reference (mpmath, dps = 120, one-sided Jacobi)
+fixture: N = 128, p = 5, includeLinearTrend = false, frequencies = {1/16, 1/16 + 2^-36}
+centring: t = j - 63.5, j = 0..127
+
+raw design column norms (before normalization):
+  column 0 = 11.31370849898476039041350979367758462856
+  column 1 = 8.0
+  column 2 = 8.0
+  column 3 = 8.000000000955697291241234198157663443656
+  column 4 = 7.999999999044302708644596137767968548955
+
+normalized design column norms (must be 1):
+  column 0 = 1.0
+  column 1 = 1.0
+  column 2 = 1.0
+  column 3 = 1.0
+  column 4 = 1.0
+
+intercept column inner products with every harmonic column (must vanish):
+  <c0, c1> = 6.3534711102996627913e-122
+  <c0, c2> = -2.2690968251070224255e-122
+  <c0, c3> = 3.3139755573170090181e-10
+  <c0, c4> = -9.0763873004280897019e-123
+
+Jacobi sweeps = 569, rotations = 654, final off-diagonal cosine/sine residual = 8.7872e-111
+trace identity sum(sigma^2) = 5.0 (equals p = 5)
+
+Gram symmetric-eigensolver cross-check (independent second route):
+  Gram off-diagonal maximum = 1.0
+  sigma[0] = 1.414213562373095046810677376207248683336
+  sigma[1] = 1.414213562373095046781939874476278669704
+  sigma[2] = 1.0
+  sigma[3] = 0.000000002390128120365291257358764368144001138927
+  sigma[4] = 0.000000002373063526829318582548363242744266660801
+
+Gram matrix of the normalized design (unit diagonal, off-diagonal entries):
+  g[0,1] = 6.3534711102996627913e-122
+  g[0,2] = -2.2690968251070224255e-122
+  g[0,3] = 3.3139755573170090181e-10
+  g[0,4] = -9.0763873004280897019e-123
+  g[1,2] = -2.6472796292915261631e-123
+  g[1,3] = 0.99999999999999999431
+  g[1,4] = 6.4291076711365635389e-123
+  g[2,3] = 1.0210935712981600915e-122
+  g[2,4] = 0.99999999999999999429
+  g[3,4] = 3.4036452376605336382e-123
+
+singular values of the column-normalized design (provider order, descending):
+  sigma[0] = 1.414213562373095046810677376207248683336
+  sigma[1] = 1.414213562373095046781939874476278669704
+  sigma[2] = 1.0
+  sigma[3] = 0.000000002390128120365291257358764368144001138927
+  sigma[4] = 0.000000002373063526829318582548363242744266660801
+maximum disagreement between the two independent routes = 1.2186e-112
+
+derived policy quantities:
+  machineEpsilon  = 2.2204460492503131e-16
+  rankTolerance   = max(N,p) * epsilon * sigma_max = 4.019436694230464181058421003231869070352e-14
+  conditionNumber = sigma_max / sigma_min = 595944249.4414148298641353001487497397211
+
+margins (fixture evidence, recorded before implementation):
+  sigma_min / rankTolerance = 59039.704 = 2^15.8494
+  acceptance tolerance tau = 2^-44 * sigma_max = 8.038873388e-14
+  sigma_min / tau = 29519.852 = 2^14.8494
+  conditionNumber / 2^26 = 8.88026132347
