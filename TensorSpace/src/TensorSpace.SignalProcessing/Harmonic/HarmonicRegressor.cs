@@ -16,14 +16,32 @@ public sealed class HarmonicRegressor
 
     private const int ExtendedResourceEstimateVersion = 3;
 
-    // The Attempt wrapper owns three distinct allocations that the version-2
-    // reservation never sees: the HarmonicFitTrace, the HarmonicFitAttempt
-    // record, and the replacement HarmonicFitAttempt built when the final
-    // publication checkpoint interrupts an otherwise completed operation. Each
-    // is charged with one work unit and one 64-byte conservative object.
-    private const long AttemptWrapperWorkUnits = 3;
+    // F81 inventory for the version-3 reservation. No object size is claimed to be
+    // runtime-independent: every object is charged with a conservative allowance of
+    // a 32-byte object-header allowance plus up to eight pointer-sized fields, and
+    // an immutable array is charged with a separate 32-byte header allowance on top
+    // of its 8-byte-per-element payload.
+    private const int ObjectAllowanceBytes = 96;
 
-    private const long AttemptWrapperMemoryBytes = 192;
+    private const int ArrayHeaderAllowanceBytes = 32;
+
+    // Five wrapper objects are simultaneously live when the final publication
+    // checkpoint interrupts an otherwise completed operation: the HarmonicFitTrace,
+    // the HarmonicFitAttempt record, the replacement HarmonicFitAttempt, the
+    // replacement NumericResult<HarmonicFitResult> that carries the execution-control
+    // failure, and the NumericResult<bool> execution-control failure itself. The
+    // work charge is those five object constructions plus the fourteen MarkStage
+    // stores outside the per-sample loop; the two per-sample MarkStage stores are
+    // charged separately (see TraceStageWorkPerSample).
+    private const int AttemptWrapperObjects = 5;
+
+    private const long AttemptWrapperWorkUnits = 19;
+
+    private const long AttemptWrapperMemoryBytes = AttemptWrapperObjects * ObjectAllowanceBytes;
+
+    // The reconstruction and residual-assembly loop marks the trace stage twice per
+    // sample, so the wrapper charges two work units per sample.
+    private const long TraceStageWorkPerSample = 2;
 
     private readonly Func<string, TimeSpan>? _elapsedTimeProvider;
 
@@ -961,7 +979,9 @@ public sealed class HarmonicRegressor
                 + (4L * parameterCount * parameterCount * parameterCount)
                 + (14L * sampleCount)
                 + RetentionWorkUnits(retention, parameterCount)
-                + (attemptWrapper ? AttemptWrapperWorkUnits : 0L));
+                + (attemptWrapper
+                    ? AttemptWrapperWorkUnits + (TraceStageWorkPerSample * sampleCount)
+                    : 0L));
         }
         catch (OverflowException)
         {
@@ -973,9 +993,14 @@ public sealed class HarmonicRegressor
     {
         return retention switch
         {
+            // Extrema: one diagnostics carrier plus the seven trace stores (numerical
+            // rank, rank tolerance, both extrema, the singular-value array slot, the
+            // condition-number availability flag and the condition number). FullArray
+            // adds the p element moves, the builder construction and the move to
+            // immutable on top of those same eight units.
             HarmonicSingularValueRetention.None => 0,
-            HarmonicSingularValueRetention.Extrema => 4,
-            HarmonicSingularValueRetention.FullArray => (long)parameterCount + 5,
+            HarmonicSingularValueRetention.Extrema => 8,
+            HarmonicSingularValueRetention.FullArray => (long)parameterCount + 10,
             _ => 0,
         };
     }
@@ -1009,9 +1034,15 @@ public sealed class HarmonicRegressor
     {
         return retention switch
         {
+            // Extrema owns only the diagnostics carrier. FullArray owns the carrier,
+            // the ImmutableArray<double>.Builder that produces the retained buffer,
+            // and the retained buffer itself (8p payload plus a 32-byte header
+            // allowance). The builder's transient p-element storage is already inside
+            // the legacy 18p-double allowance, and no second retained array exists.
             HarmonicSingularValueRetention.None => 0,
-            HarmonicSingularValueRetention.Extrema => 64,
-            HarmonicSingularValueRetention.FullArray => (8L * parameterCount) + 96,
+            HarmonicSingularValueRetention.Extrema => ObjectAllowanceBytes,
+            HarmonicSingularValueRetention.FullArray =>
+                (8L * parameterCount) + ArrayHeaderAllowanceBytes + (2 * ObjectAllowanceBytes),
             _ => 0,
         };
     }
@@ -1062,7 +1093,6 @@ public sealed class HarmonicRegressor
                 null,
                 null,
                 null,
-                fit.Warnings,
                 null);
         }
 
@@ -1088,7 +1118,6 @@ public sealed class HarmonicRegressor
             stage,
             errorCode,
             errorMessage,
-            fit.Warnings,
             diagnostics);
     }
 

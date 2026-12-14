@@ -16,13 +16,18 @@ normalized design column norms (must be 1):
   column 3 = 1.0
   column 4 = 1.0
 
-intercept column inner products with every harmonic column (must vanish):
+intercept column inner products with every harmonic column:
   <c0, c1> = 6.3534711102996627913e-122
   <c0, c2> = -2.2690968251070224255e-122
   <c0, c3> = 3.3139755573170090181e-10
   <c0, c4> = -9.0763873004280897019e-123
+  exactness: <c0, c1>, <c0, c2> and <c0, c4> are rounding artefacts of sums that
+  vanish exactly (odd symmetry of the centred t set for the sine columns, and a
+  full-period geometric series for the 1/16 cosine column); <c0, c3> = 3.314e-10
+  does not vanish, because the perturbed frequency 1/16 + 2^-36 breaks the
+  intercept/cosine orthogonality. See the exactness notes at the end of the script.
 
-Jacobi sweeps = 569, rotations = 654, final off-diagonal cosine/sine residual = 8.7872e-111
+Jacobi sweeps = 7, rotations = 70, final off-diagonal cosine/sine residual = 2.034e-121
 trace identity sum(sigma^2) = 5.0 (equals p = 5)
 
 Gram symmetric-eigensolver cross-check (independent second route):
@@ -58,7 +63,7 @@ derived policy quantities:
   rankTolerance   = max(N,p) * epsilon * sigma_max = 4.019436694230464181058421003231869070352e-14
   conditionNumber = sigma_max / sigma_min = 595944249.4414148298641353001487497397211
 
-margins (fixture evidence, recorded before implementation):
+margins (recomputed by this script on every run, not transcribed):
   sigma_min / rankTolerance = 59039.704 = 2^15.8494
   acceptance tolerance tau = 2^-44 * sigma_max = 8.038873388e-14
   sigma_min / tau = 29519.852 = 2^14.8494

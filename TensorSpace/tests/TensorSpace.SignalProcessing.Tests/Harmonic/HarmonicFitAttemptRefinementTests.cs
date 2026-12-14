@@ -17,14 +17,16 @@ public class HarmonicFitAttemptRefinementTests
     // Version-2 work estimate for the N = 64, p = 3 fixture (T2.6-NUMERICAL-SPEC.md section 4.1).
     private const int LegacyWork = 2540;
 
-    // Refined version-3 charges: Extrema adds 4 work units, FullArray adds p + 5,
-    // and the Attempt wrapper adds 3 work units and 192 bytes because it owns the
-    // HarmonicFitTrace, the HarmonicFitAttempt record and the replacement attempt
-    // wrapper built when the final publication checkpoint interrupts an operation.
-    private const int AttemptWork = 2543;
+    // Refined version-3 charges: Extrema adds 8 work units, FullArray adds p + 10,
+    // and the Attempt wrapper adds 19 fixed work units plus 2 per sample and five
+    // 96-byte object allowances, because it owns the HarmonicFitTrace, the HarmonicFitAttempt
+    // record, the replacement attempt record, the replacement numeric result built
+    // when the final publication checkpoint interrupts an operation, and the
+    // execution-control result returned alongside it.
+    private const int AttemptWork = 2687;
 
-    private const int WideSampleCount = 131_054;
-    private const int WideMiB = 9;
+    private const int WideSampleCount = 116_490;
+    private const int WideMiB = 8;
 
     // The close-frequency fixture has one intercept plus two frequencies, so the
     // numerical-rank classification checkpoint runs five times.
@@ -160,7 +162,7 @@ public class HarmonicFitAttemptRefinementTests
         Assert.True(rejected.Diagnostics is null, "the wrapper reservation is checked before numerical processing");
         Assert.Equal(HarmonicFitOutcome.Succeeded, accepted.Outcome);
         Assert.True(accepted.Fit.IsSuccess,
-            "the refined 192-byte wrapper charge still fits inside the next whole-megabyte budget");
+            "the refined 480-byte wrapper charge still fits inside the next whole-megabyte budget");
     }
 
     [Fact]

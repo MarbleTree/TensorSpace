@@ -16,19 +16,22 @@ public class HarmonicFitAttemptTests
     private const int ParameterCount = 3;
     private const int LegacyWork = 2540;
 
-    // Version-3 charges: Extrema adds 4 work units and 64 bytes; FullArray adds
-    // p + 5 work units and 8p + 96 bytes; the Attempt wrapper adds 3 work units and
-    // 192 bytes, covering the HarmonicFitTrace, the HarmonicFitAttempt record and
-    // the replacement HarmonicFitAttempt built after an interrupted publication
-    // (T2.6-NUMERICAL-SPEC.md section 4.1).
-    private const int ExtremaWork = 2544;
-    private const int FullArrayWork = 2548;
-    private const int AttemptWork = 2543;
+    // Version-3 charges: Extrema adds 8 work units and one 96-byte object allowance;
+    // FullArray adds p + 10 work units and 8p + 224 bytes (the ImmutableArray builder
+    // that produces the retained buffer, the retained buffer with its 32-byte header
+    // allowance and the diagnostics carrier); the Attempt wrapper adds 19 fixed work
+    // units plus 2 per sample (the two per-sample stage updates) and five 96-byte
+    // object allowances, covering the HarmonicFitTrace, the HarmonicFitAttempt record,
+    // the replacement attempt and numeric result built after an interrupted publication
+    // and the execution-control result (T2.6-NUMERICAL-SPEC.md section 4.1).
+    private const int ExtremaWork = 2548;
+    private const int FullArrayWork = 2553;
+    private const int AttemptWork = 2687;
 
     // Intercept-only fixture used for the memory-boundary tests: p = 1, so the
     // version-2 byte count is 72N + 1232.
-    private const int WideSampleCount = 131_054;
-    private const int WideMiB = 9;
+    private const int WideSampleCount = 116_490;
+    private const int WideMiB = 8;
 
     [Fact]
     public void Attempt_ExtendedWorkEstimateChargesRetentionAndWrapper()
@@ -57,7 +60,7 @@ public class HarmonicFitAttemptTests
             Options(frequencies: new double[] { 7d / SampleCount }, retention: HarmonicSingularValueRetention.Extrema),
             Context(maxIterations: ExtremaWork - 1));
 
-        Assert.True(extremaAtBoundary.IsSuccess, "extrema retention charges exactly four additional work units");
+        Assert.True(extremaAtBoundary.IsSuccess, "extrema retention charges exactly eight additional work units");
         AssertFailure(extremaBelowBoundary, HarmonicFitErrorCodes.ResourceBudgetExceeded);
         Assert.Contains("work v3", extremaBelowBoundary.ErrorMessage, StringComparison.OrdinalIgnoreCase);
 
@@ -70,7 +73,7 @@ public class HarmonicFitAttemptTests
             Options(frequencies: new double[] { 7d / SampleCount }, retention: HarmonicSingularValueRetention.FullArray),
             Context(maxIterations: FullArrayWork - 1));
 
-        Assert.True(fullArrayAtBoundary.IsSuccess, "full-array retention charges p + 5 additional work units");
+        Assert.True(fullArrayAtBoundary.IsSuccess, "full-array retention charges p + 10 additional work units");
         AssertFailure(fullArrayBelowBoundary, HarmonicFitErrorCodes.ResourceBudgetExceeded);
         Assert.Contains("work v3", fullArrayBelowBoundary.ErrorMessage, StringComparison.OrdinalIgnoreCase);
 
@@ -115,7 +118,7 @@ public class HarmonicFitAttemptTests
             Options(retention: HarmonicSingularValueRetention.Extrema),
             Context(maxIterations: 3_000_000, maxMemoryMegabytes: WideMiB));
 
-        Assert.True(legacy.IsSuccess, "the version-2 reservation is 64 bytes below the 9 MiB boundary");
+        Assert.True(legacy.IsSuccess, "the version-2 reservation is 96 bytes below the 8 MiB boundary");
         Assert.True(extrema.IsSuccess, "exact equality against the memory budget is accepted");
         AssertFailure(fullArray, HarmonicFitErrorCodes.ResourceBudgetExceeded);
         Assert.Contains("memory v3", fullArray.ErrorMessage, StringComparison.OrdinalIgnoreCase);

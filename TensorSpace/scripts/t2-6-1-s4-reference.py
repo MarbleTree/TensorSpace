@@ -47,12 +47,14 @@ raw_norms = [mp.sqrt(dot(c, c)) for c in columns]
 design = [[columns[k][j] / raw_norms[k] for j in range(N)] for k in range(p)]
 unit_norms = [mp.sqrt(dot(c, c)) for c in design]
 
-# Intercept orthogonality: the exact sums vanish for these frequencies.
+# Intercept orthogonality. Only some of these inner products vanish exactly; see
+# the exactness notes at the bottom of the script.
 intercept_products = [dot(design[0], design[k]) for k in range(1, p)]
 
 # One-sided Jacobi orthogonalization: the final column norms are the singular values.
 work = [list(c) for c in design]
 tolerance = mp.mpf("1e-110")
+max_sweeps = 200
 sweeps = 0
 rotations = 0
 residual = mp.mpf(0)
@@ -64,13 +66,16 @@ while True:
 			alpha = dot(work[a_index], work[b_index])
 			beta = dot(work[a_index], work[a_index])
 			gamma = dot(work[b_index], work[b_index])
-			ratio = alpha / mp.sqrt(beta * gamma)
-			residual = max(residual, abs(ratio))
-			if abs(ratio) <= tolerance:
+			residual = max(residual, abs(alpha) / mp.sqrt(beta * gamma))
+			if alpha == 0:
+				# Already orthogonal (a zero-norm column also has alpha == 0 here); a
+				# rotation would only add rounding, so the pair is left untouched.
 				continue
-			# One-sided Jacobi: choose the angle that makes the two columns orthogonal,
-			# i.e. sin(2 * phi) * (beta + gamma) / 2 == alpha.
-			phi = mp.asin(2 * alpha / (beta + gamma)) / 2
+			# With the column convention a' = c*a - s*b, b' = s*a + c*b, the rotated
+			# pair is orthogonal exactly when tan(2 * phi) = 2 * alpha / (gamma - beta),
+			# so phi = atan2(2 * alpha, gamma - beta) / 2 is the stable form of that
+			# angle and also covers the gamma == beta case.
+			phi = mp.atan2(2 * alpha, gamma - beta) / 2
 			cosine = mp.cos(phi)
 			sine = mp.sin(phi)
 			a_column = work[a_index]
@@ -81,8 +86,11 @@ while True:
 				a_column[row] = cosine * left - sine * right
 				b_column[row] = sine * left + cosine * right
 			rotations += 1
-	if residual <= tolerance or sweeps > 2000:
+	if residual <= tolerance:
 		break
+	if sweeps >= max_sweeps:
+		raise SystemExit("one-sided Jacobi did not reach the 1e-110 orthogonality "
+			"residual within " + str(max_sweeps) + " sweeps; no reference is emitted.")
 
 singular_values = sorted((mp.sqrt(dot(c, c)) for c in work), reverse=True)
 
@@ -107,9 +115,14 @@ print("normalized design column norms (must be 1):")
 for index, norm in enumerate(unit_norms):
 	print("  column %d = %s" % (index, mp.nstr(norm, 40)))
 print("")
-print("intercept column inner products with every harmonic column (must vanish):")
+print("intercept column inner products with every harmonic column:")
 for index, value in enumerate(intercept_products, start=1):
 	print("  <c0, c%d> = %s" % (index, mp.nstr(value, 20)))
+print("  exactness: <c0, c1>, <c0, c2> and <c0, c4> are rounding artefacts of sums that")
+print("  vanish exactly (odd symmetry of the centred t set for the sine columns, and a")
+print("  full-period geometric series for the 1/16 cosine column); <c0, c3> = 3.314e-10")
+print("  does not vanish, because the perturbed frequency 1/16 + 2^-36 breaks the")
+print("  intercept/cosine orthogonality. See the exactness notes at the end of the script.")
 print("")
 print("Jacobi sweeps = %d, rotations = %d, final off-diagonal cosine/sine residual = %s"
 	  % (sweeps, rotations, mp.nstr(residual, 5)))
@@ -144,7 +157,7 @@ print("  machineEpsilon  = %s" % mp.nstr(machine_epsilon, 25))
 print("  rankTolerance   = max(N,p) * epsilon * sigma_max = %s" % mp.nstr(rank_tolerance, 40))
 print("  conditionNumber = sigma_max / sigma_min = %s" % mp.nstr(condition_number, 40))
 print("")
-print("margins (fixture evidence, recorded before implementation):")
+print("margins (recomputed by this script on every run, not transcribed):")
 print("  sigma_min / rankTolerance = %s = 2^%s"
 	  % (mp.nstr(sigma_min / rank_tolerance, 10), mp.nstr(mp.log(sigma_min / rank_tolerance, 2), 6)))
 absoluteTolerance = mp.mpf(2) ** -44 * sigma_max
@@ -152,3 +165,28 @@ print("  acceptance tolerance tau = 2^-44 * sigma_max = %s" % mp.nstr(absoluteTo
 print("  sigma_min / tau = %s = 2^%s"
 	  % (mp.nstr(sigma_min / absoluteTolerance, 10), mp.nstr(mp.log(sigma_min / absoluteTolerance, 2), 6)))
 print("  conditionNumber / 2^26 = %s" % mp.nstr(condition_number / mp.mpf(2) ** 26, 12))
+
+# Exactness notes.
+#
+# 1. Intercept orthogonality is only partly exact. With t = j - 63.5 (j = 0..127) the
+#    centred t set is symmetric about zero, so sum(sin(f * t)) == 0 exactly for every
+#    frequency; the printed <c0, c2> and <c0, c4> values (~1e-122) are rounding noise
+#    of that exact zero, not small non-zero numbers. For the 1/16 cosine column the
+#    terms are one period of a geometric series with ratio exp(i * pi / 8) and ratio^128
+#    == 1, so sum(cos(t / 16)) == 0 exactly as well; the printed <c0, c1> (~6e-122) is
+#    rounding noise. The perturbed frequency 1/16 + 2^-36 has ratio^128 == exp(2 * pi *i
+#    * 2^-29) != 1, so sum(cos((1/16 + 2^-36) * t)) does not vanish: the printed <c0, c3>
+#    = 3.3139755573170090181e-10 is a genuine non-zero value (raw sum 2.9994682752e-8
+#    divided by the column norm 8.0000000009556972912e0).
+#
+# 2. Agreement to a finite number of displayed digits is not mathematical exactness.
+#    The two independent routes (one-sided column Jacobi and mpmath's symmetric
+#    Gram eigensolver) agree to about 1e-112, which is the printed maximum
+#    disagreement; the 40 displayed digits of each sigma are truncated, not exact.
+#    Only the third sigma is a value the fixture pins exactly: sigma[2] == 1 is what
+#    the 120-digit arithmetic reports for a column that is already unit length, and
+#    sum(sigma^2) == p == 5 is likewise reported to 120-digit precision, not proof.
+#
+# 3. The sweep guard is explicit: if the 1e-110 relative off-diagonal residual is not
+#    reached within max_sweeps sweeps the script raises and emits no reference, so a
+#    committed output file can never come from a non-converged run.

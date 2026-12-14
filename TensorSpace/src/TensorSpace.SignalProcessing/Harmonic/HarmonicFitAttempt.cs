@@ -11,17 +11,11 @@ public sealed record HarmonicFitAttempt
         HarmonicFitFailureStage? failureStage,
         string? failureCode,
         string? failureMessage,
-        ImmutableArray<NumericWarning> warnings,
         HarmonicFitFailureDiagnostics? diagnostics)
     {
         if (fit is null)
         {
             throw new ArgumentNullException(nameof(fit), "A fit attempt wraps a numeric result.");
-        }
-
-        if (warnings.IsDefault)
-        {
-            throw new ArgumentNullException(nameof(warnings), "Fit attempts require a materialized warning array.");
         }
 
         if (!Enum.IsDefined(outcome))
@@ -32,11 +26,6 @@ public sealed record HarmonicFitAttempt
         if (failureStage is HarmonicFitFailureStage declaredStage && !Enum.IsDefined(declaredStage))
         {
             throw new ArgumentOutOfRangeException(nameof(failureStage), failureStage, "Unsupported fit failure stage.");
-        }
-
-        if (warnings.Length != fit.Warnings.Length)
-        {
-            throw new ArgumentException("A fit attempt carries the warnings of its underlying numeric result.");
         }
 
         if (outcome == HarmonicFitOutcome.Succeeded)
@@ -62,12 +51,31 @@ public sealed record HarmonicFitAttempt
                 throw new ArgumentException("A rejected fit attempt reports the failure code and message of its underlying numeric result.");
             }
 
-            if (diagnostics is not null
+            if (failureCode == HarmonicFitErrorCodes.CancellationRequested
+                || failureCode == HarmonicFitErrorCodes.TimeBudgetExceeded
+                || failureCode == HarmonicFitErrorCodes.ResourceBudgetExceeded)
+            {
+                if (diagnostics is not null)
+                {
+                    throw new ArgumentException("An execution-control rejection never carries diagnostic payload, whatever failure stage is supplied.");
+                }
+
+                HarmonicFitFailureStage requiredStage = failureCode == HarmonicFitErrorCodes.CancellationRequested
+                    ? HarmonicFitFailureStage.Cancellation
+                    : failureCode == HarmonicFitErrorCodes.TimeBudgetExceeded
+                        ? HarmonicFitFailureStage.TimeBudget
+                        : HarmonicFitFailureStage.ResourceBudget;
+                if (failureStage != requiredStage)
+                {
+                    throw new ArgumentException("An execution-control rejection reports the failure stage required by its failure code.");
+                }
+            }
+            else if (diagnostics is not null
                 && (failureStage == HarmonicFitFailureStage.Cancellation
                     || failureStage == HarmonicFitFailureStage.TimeBudget
                     || failureStage == HarmonicFitFailureStage.ResourceBudget))
             {
-                throw new ArgumentException("An execution-control rejection never carries diagnostic payload.");
+                throw new ArgumentException("An execution-control stage never carries diagnostic payload.");
             }
         }
 
@@ -76,7 +84,7 @@ public sealed record HarmonicFitAttempt
         FailureStage = failureStage;
         FailureCode = failureCode;
         FailureMessage = failureMessage;
-        Warnings = warnings;
+        Warnings = fit.Warnings;
         Diagnostics = diagnostics;
     }
 
