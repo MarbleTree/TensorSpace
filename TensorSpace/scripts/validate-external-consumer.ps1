@@ -560,8 +560,113 @@ for (int position = 0; position < 4; position = position + 1)
 }
 Console.WriteLine($"T6.2 shift: amount={shifted.ShiftAmount}; direction={shifted.Direction}; order={string.Join(",", expectedShiftOrder)}; inverse-shift restoration bitwise-identical; T6.1 coefficients composed via AsSpan with amount={shiftedFourier.ShiftAmount}");
 
-Console.WriteLine("External package consumer passed using package references only.");
+// T2.6.1 extended harmonic solver diagnostics, reached through package references only.
+HarmonicFitOptions extendedOptions = new(
+	[0.25d],
+	includeLinearTrend: false,
+	illConditioningPolicy: IllConditioningPolicy.Reject,
+	singularValueRetention: HarmonicSingularValueRetention.FullArray);
+if (extendedOptions.SingularValueRetention != HarmonicSingularValueRetention.FullArray
+	|| extendedOptions.IncludeLinearTrend
+	|| extendedOptions.FrequenciesCyclesPerSample.Length != 1)
+{
+	throw new InvalidOperationException("T2.6.1 retention selection mismatch.");
+}
+double[] extendedObservations = new double[64];
+for (int sample = 0; sample < 64; sample = sample + 1)
+{
+	extendedObservations[sample] = Math.Cos(2d * Math.PI * 0.25d * sample);
+}
+SampledSeries extendedInput = new(extendedObservations, TimeAxis.CreateUniform(64, 0.5, "seconds"), "V");
+NumericContext extendedContext = new(budget: new NumericBudget(1_000_000, 16, TimeSpan.FromSeconds(30)));
+HarmonicRegressor extendedRegressor = new();
+HarmonicFitAttempt extendedAttempt = extendedRegressor.Attempt(extendedInput, extendedOptions, extendedContext);
+if (extendedAttempt.Outcome != HarmonicFitOutcome.Succeeded
+	|| !extendedAttempt.Fit.IsSuccess
+	|| extendedAttempt.FailureStage is not null
+	|| extendedAttempt.Diagnostics is not null
+	|| extendedAttempt.Warnings.Length != 0)
+{
+	throw new InvalidOperationException("T2.6.1 successful fit attempt mismatch.");
+}
+HarmonicFitResult extendedFit = extendedAttempt.Fit.Value;
+HarmonicSolverDiagnostics? carrier = extendedFit.SolverDiagnostics;
+if (carrier is null
+	|| carrier.Retention != HarmonicSingularValueRetention.FullArray
+	|| carrier.DesignConvention != HarmonicDesignConvention.ColumnNormalized
+	|| carrier.SampleCount != 64
+	|| carrier.ParameterCount != 3
+	|| carrier.SingularValues.Length != 3
+	|| !double.IsFinite(carrier.MaximumSingularValue)
+	|| !double.IsFinite(carrier.MinimumSingularValue))
+{
+	throw new InvalidOperationException("T2.6.1 FullArray carrier invariants mismatch.");
+}
+double retainedMaximum = carrier.SingularValues[0];
+double retainedMinimum = carrier.SingularValues[0];
+for (int index = 0; index < carrier.SingularValues.Length; index = index + 1)
+{
+	// The published extrema must agree with the same-operation retained array, independent of provider order.
+	retainedMaximum = Math.Max(retainedMaximum, carrier.SingularValues[index]);
+	retainedMinimum = Math.Min(retainedMinimum, carrier.SingularValues[index]);
+}
+if (retainedMaximum != carrier.MaximumSingularValue
+	|| retainedMinimum != carrier.MinimumSingularValue
+	|| extendedFit.Diagnostics.NumericalRank != 3)
+{
+	throw new InvalidOperationException("T2.6.1 retained extrema disagree with the retained array.");
+}
+Console.WriteLine($"T2.6.1 attempt: outcome={extendedAttempt.Outcome}; retention={carrier.Retention}; convention={carrier.DesignConvention}; sigma=[{string.Join(",", carrier.SingularValues)}]; max={carrier.MaximumSingularValue:R}; min={carrier.MinimumSingularValue:R}");
+HarmonicFitAttempt rejectedAttempt = extendedRegressor.Attempt(
+	extendedInput,
+	new HarmonicFitOptions(
+		[0.25d, Math.BitIncrement(0.25d)],
+		includeLinearTrend: false,
+		illConditioningPolicy: IllConditioningPolicy.Reject,
+		singularValueRetention: HarmonicSingularValueRetention.FullArray),
+	extendedContext);
+if (rejectedAttempt.Outcome != HarmonicFitOutcome.Rejected
+	|| rejectedAttempt.Fit.IsSuccess
+	|| rejectedAttempt.FailureCode != HarmonicFitErrorCodes.RankDeficient
+	|| rejectedAttempt.FailureStage != HarmonicFitFailureStage.RankRejection)
+{
+	throw new InvalidOperationException("T2.6.1 rejected attempt classification mismatch.");
+}
+HarmonicFitFailureDiagnostics? rejectedDiagnostics = rejectedAttempt.Diagnostics;
+if (rejectedDiagnostics is null
+	|| rejectedDiagnostics.SingularValues.Length != 5
+	|| rejectedDiagnostics.NumericalRank >= 5
+	|| rejectedDiagnostics.ConditionNumberAvailable
+	|| rejectedDiagnostics.ConditionNumber != 0d
+	|| !(rejectedDiagnostics.RankTolerance > 0d)
+	|| !double.IsFinite(rejectedDiagnostics.RankTolerance))
+{
+	throw new InvalidOperationException("T2.6.1 rejected attempt diagnostics mismatch.");
+}
+Console.WriteLine($"T2.6.1 rejected attempt: stage={rejectedAttempt.FailureStage}; code={rejectedAttempt.FailureCode}; rank={rejectedDiagnostics.NumericalRank}; rankTolerance={rejectedDiagnostics.RankTolerance:E}; condition available={rejectedDiagnostics.ConditionNumberAvailable}");
+NumericResult<HarmonicFitResult> extendedLegacy = extendedRegressor.Fit(extendedInput, extendedOptions, extendedContext);
+if (!extendedLegacy.IsSuccess)
+{
+	throw new InvalidOperationException($"T2.6.1 legacy Fit API failed: {extendedLegacy.ErrorCode}: {extendedLegacy.ErrorMessage}");
+}
+HarmonicFitResult extendedLegacyResult = extendedLegacy.Value;
+if (BitConverter.DoubleToInt64Bits(extendedLegacyResult.ResidualRootMeanSquare)
+		!= BitConverter.DoubleToInt64Bits(extendedFit.ResidualRootMeanSquare)
+	|| extendedLegacyResult.Diagnostics.NumericalRank != extendedFit.Diagnostics.NumericalRank
+	|| BitConverter.DoubleToInt64Bits(extendedLegacyResult.Diagnostics.ConditionNumber)
+		!= BitConverter.DoubleToInt64Bits(extendedFit.Diagnostics.ConditionNumber))
+{
+	throw new InvalidOperationException("T2.6.1 Fit and Attempt numerical equivalence mismatch.");
+}
+string extendedAttemptJson = Require(HarmonicModelJson.Serialize(extendedFit.ToModelSnapshot()));
+string extendedFitJson = Require(HarmonicModelJson.Serialize(extendedLegacyResult.ToModelSnapshot()));
+if (extendedAttemptJson != extendedFitJson)
+{
+	throw new InvalidOperationException("T2.6.1 portable snapshot JSON differs between Fit and Attempt.");
+}
+Console.WriteLine($"T2.6.1 Fit/Attempt equivalence: identical portable snapshot JSON ({extendedAttemptJson.Length} characters); diagnostics remain in-memory only");
 
+Console.WriteLine("External package consumer passed using package references only.");
 static T Require<T>(NumericResult<T> result)
 {
 	if (!result.IsSuccess)

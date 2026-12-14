@@ -14,7 +14,8 @@ public sealed class HarmonicFitResult
         SampledSeries residualSeries,
         double residualRootMeanSquare,
         int residualDegreesOfFreedom,
-        HarmonicFitDiagnostics diagnostics)
+        HarmonicFitDiagnostics diagnostics,
+        HarmonicSolverDiagnostics? solverDiagnostics = null)
     {
         Options = options;
         InterceptAtCenter = interceptAtCenter;
@@ -25,6 +26,7 @@ public sealed class HarmonicFitResult
         ResidualRootMeanSquare = residualRootMeanSquare;
         ResidualDegreesOfFreedom = residualDegreesOfFreedom;
         Diagnostics = diagnostics;
+        SolverDiagnostics = solverDiagnostics;
     }
 
     public HarmonicFitOptions Options { get; }
@@ -44,4 +46,6 @@ public sealed class HarmonicFitResult
     public int ResidualDegreesOfFreedom { get; }
 
     public HarmonicFitDiagnostics Diagnostics { get; }
+
+    public HarmonicSolverDiagnostics? SolverDiagnostics { get; }
 }
