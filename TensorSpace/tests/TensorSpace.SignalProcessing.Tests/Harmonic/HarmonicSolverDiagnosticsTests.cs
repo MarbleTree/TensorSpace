@@ -308,7 +308,7 @@ public class HarmonicSolverDiagnosticsTests
         Assert.Equal(HarmonicFitErrorCodes.IllConditioned, attempt.Warnings[0].Code);
         Assert.True(attempt.Warnings[0].Message.Contains(attempt.Fit.Value.Diagnostics.NumericalRank.ToString()),
             "the warning message must quote the numerical rank that the diagnostics report");
-        Assert.True(attempt.Warnings[0].Message.Contains(attempt.Fit.Value.Diagnostics.ConditionNumber.ToString()),
+        Assert.True(MessageQuotesNumber(attempt.Warnings[0].Message, attempt.Fit.Value.Diagnostics.ConditionNumber),
             "the warning message must quote the condition number that the diagnostics report");
         Assert.True(attempt.Fit.Value.Diagnostics.ConditionNumber == diagnostics.MaximumSingularValue / diagnostics.MinimumSingularValue,
             "the published condition number must be the ratio of the retained extrema");
@@ -723,6 +723,66 @@ public class HarmonicSolverDiagnosticsTests
         }
 
         return count;
+    }
+
+    // The warning message quotes the condition number using the production
+    // formatting convention, whose exact digit layout is not part of the public
+    // contract. Comparing rendered strings would couple the assertion to that
+    // convention (and to a platform-specific value), so the numeric tokens are
+    // parsed out of the message and compared instead.
+    private static bool MessageQuotesNumber(string message, double value)
+    {
+        // The message renders the value to full double precision, so a faithful
+        // quotation agrees far better than one part in 10^15. This allowance
+        // covers the rendering of the last digit only; it is not a fitting
+        // tolerance.
+        const double quotationTolerance = 1e-15;
+        var index = 0;
+        while (index < message.Length)
+        {
+            if (!IsDigit(message[index]))
+            {
+                index++;
+                continue;
+            }
+
+            var start = index;
+            while (index < message.Length
+                && (IsDigit(message[index])
+                    || message[index] == '.'
+                    || message[index] == 'e'
+                    || message[index] == 'E'
+                    || ((message[index] == '+' || message[index] == '-')
+                        && (message[index - 1] == 'e' || message[index - 1] == 'E'))))
+            {
+                index++;
+            }
+
+            var token = message.Substring(start, index - start);
+            if (double.TryParse(token, out var parsed) && RelativeDifference(parsed, value) <= quotationTolerance)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsDigit(char character)
+    {
+        return character >= '0' && character <= '9';
+    }
+
+    // Relative comparison so the check does not depend on the magnitude of the
+    // value that happens to be quoted in the message.
+    private static double RelativeDifference(double observed, double expected)
+    {
+        if (expected == 0d)
+        {
+            return Math.Abs(observed);
+        }
+
+        return Math.Abs(observed - expected) / Math.Abs(expected);
     }
 
     // Order-independent comparison against an independent reference multiset:
