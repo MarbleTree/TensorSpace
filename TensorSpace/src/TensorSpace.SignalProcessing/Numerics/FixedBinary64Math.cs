@@ -61,6 +61,29 @@ internal static class FixedBinary64Math
         return SetShiftedWords(destination, words, shift);
     }
 
+    // T2.6.2 (Q3): exact absolute-value accumulation about zero. The decoded
+    // magnitude significand * 2^shift is |value| expressed in 2^-1074 units, so
+    // a SumLimbCount accumulator holds M = sum(|v[i]|) exactly and the mean is
+    // (M / N) * 2^-1074. This is deliberately distinct from the centered
+    // deviation accumulator below, which is about the arithmetic mean.
+    internal static bool TryAddAbsoluteValue(Span<ulong> total, double value)
+    {
+        if (total.Length != SumLimbCount || !double.IsFinite(value))
+        {
+            return false;
+        }
+
+        GetComponents(value, out ulong significand, out int shift, out _);
+        if (significand == 0)
+        {
+            return true;
+        }
+
+        Span<ulong> words = stackalloc ulong[1];
+        words[0] = significand;
+        return AddShiftedWords(total, words, shift);
+    }
+
     internal static bool TryAddCenteredAbsoluteDeviation(
         Span<ulong> total,
         Span<ulong> term,

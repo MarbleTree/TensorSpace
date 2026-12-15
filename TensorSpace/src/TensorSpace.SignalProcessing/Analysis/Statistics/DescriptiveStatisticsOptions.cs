@@ -2,7 +2,10 @@ namespace TensorSpace.SignalProcessing.Analysis.Statistics;
 
 public sealed class DescriptiveStatisticsOptions
 {
-    private const DescriptiveStatisticSelection SupportedMetrics = DescriptiveStatisticSelection.All;
+    // Q3: All (= 2047) remains the documented legacy selection and default; the
+    // complete valid mask adds the additive MeanAbsoluteValue bit separately.
+    private const DescriptiveStatisticSelection SupportedMetrics =
+        DescriptiveStatisticSelection.All | DescriptiveStatisticSelection.MeanAbsoluteValue;
 
     public DescriptiveStatisticsOptions(DescriptiveStatisticSelection metrics = DescriptiveStatisticSelection.All)
     {

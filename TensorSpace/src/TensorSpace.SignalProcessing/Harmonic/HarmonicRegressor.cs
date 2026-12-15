@@ -783,7 +783,8 @@ public sealed class HarmonicRegressor
             residualRootMeanSquare,
             residualDegreesOfFreedom,
             diagnostics,
-            solverDiagnostics);
+            solverDiagnostics,
+            options.RetainSourceSeries ? input : null);
 
         executionFailure = CheckExecution(context, stopwatch, "fit result construction");
         return executionFailure is null

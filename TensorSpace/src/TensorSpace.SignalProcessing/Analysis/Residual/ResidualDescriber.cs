@@ -68,7 +68,8 @@ public sealed class ResidualDescriber
         bool includeEnergy,
         bool adaptAuthoritativeRms)
     {
-        if (observationCount <= 0 || (effectiveSelection & ~DescriptiveStatisticSelection.All) != 0)
+        if (observationCount <= 0
+            || (effectiveSelection & ~(DescriptiveStatisticSelection.All | DescriptiveStatisticSelection.MeanAbsoluteValue)) != 0)
         {
             return long.MaxValue;
         }
@@ -83,13 +84,16 @@ public sealed class ResidualDescriber
         bool needsRms = IsSelected(effectiveSelection, DescriptiveStatisticSelection.RootMeanSquare);
         bool needsMad = IsSelected(effectiveSelection, DescriptiveStatisticSelection.MeanAbsoluteDeviation);
         bool needsNetChange = IsSelected(effectiveSelection, DescriptiveStatisticSelection.NetChange);
-        bool hasAggregatePass = needsMean || needsCentralMoment || needsRms || needsMad;
-        long statisticsWork = DescriptiveStatisticsAnalyzer.EstimateWorkUnits(
-            observationCount,
-            needsExtrema,
-            hasAggregatePass,
-            needsMad,
-            needsNetChange);
+        bool needsMae = IsSelected(effectiveSelection, DescriptiveStatisticSelection.MeanAbsoluteValue);
+        bool hasAggregatePass = needsMean || needsCentralMoment || needsRms || needsMad || needsMae;
+        long statisticsWork = SaturatingAdd(
+            DescriptiveStatisticsAnalyzer.EstimateWorkUnits(
+                observationCount,
+                needsExtrema,
+                hasAggregatePass,
+                needsMad,
+                needsNetChange),
+            DescriptiveStatisticsAnalyzer.EstimateMeanAbsoluteValueWorkUnits(observationCount, needsMae));
 
         long work = SaturatingAdd(statisticsWork, includeEnergy ? observationCount : 0);
         work = SaturatingAdd(work, includeEnergy ? 1 : 0);
@@ -107,7 +111,7 @@ public sealed class ResidualDescriber
         if (observationCount <= 0
             || valueUnitLength < 0
             || fitWarningCount < 0
-            || (effectiveSelection & ~DescriptiveStatisticSelection.All) != 0)
+            || (effectiveSelection & ~(DescriptiveStatisticSelection.All | DescriptiveStatisticSelection.MeanAbsoluteValue)) != 0)
         {
             return long.MaxValue;
         }
@@ -440,13 +444,18 @@ public sealed class ResidualDescriber
         bool needsAggregate = IsSelected(metrics, DescriptiveStatisticSelection.Mean)
             || needsCentralMoment
             || IsSelected(metrics, DescriptiveStatisticSelection.RootMeanSquare)
-            || IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteDeviation);
-        return DescriptiveStatisticsAnalyzer.EstimateWorkUnits(
-            observationCount,
-            needsExtrema,
-            needsAggregate,
-            IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteDeviation),
-            IsSelected(metrics, DescriptiveStatisticSelection.NetChange));
+            || IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteDeviation)
+            || IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteValue);
+        return SaturatingAdd(
+            DescriptiveStatisticsAnalyzer.EstimateWorkUnits(
+                observationCount,
+                needsExtrema,
+                needsAggregate,
+                IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteDeviation),
+                IsSelected(metrics, DescriptiveStatisticSelection.NetChange)),
+            DescriptiveStatisticsAnalyzer.EstimateMeanAbsoluteValueWorkUnits(
+                observationCount,
+                IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteValue)));
     }
 
     private static bool TryConvertEnergy(
@@ -504,7 +513,8 @@ public sealed class ResidualDescriber
             source.SampleStandardDeviation,
             authoritativeRms,
             source.MeanAbsoluteDeviation,
-            source.NetChange);
+            source.NetChange,
+            source.MeanAbsoluteValue);
     }
 
     private static bool HasValidFitResidualAlignment(HarmonicFitResult fit)

@@ -24,7 +24,8 @@ public sealed class DescriptiveStatisticsResult
         AnalysisMetric sampleStandardDeviation,
         AnalysisMetric rootMeanSquare,
         AnalysisMetric meanAbsoluteDeviation,
-        AnalysisMetric netChange)
+        AnalysisMetric netChange,
+        AnalysisMetric meanAbsoluteValue)
     {
         ObservationCount = observationCount;
         InputAxisKind = inputAxisKind;
@@ -44,6 +45,7 @@ public sealed class DescriptiveStatisticsResult
         RootMeanSquare = rootMeanSquare;
         MeanAbsoluteDeviation = meanAbsoluteDeviation;
         NetChange = netChange;
+        MeanAbsoluteValue = meanAbsoluteValue;
     }
 
     public int ObservationCount { get; }
@@ -85,4 +87,9 @@ public sealed class DescriptiveStatisticsResult
     public AnalysisMetric MeanAbsoluteDeviation { get; }
 
     public AnalysisMetric NetChange { get; }
+
+    // T2.6.2 (Q3): (1/N) * sum(|x[i]|) about zero, distinct from MeanAbsoluteDeviation
+    // which is about the arithmetic mean. Not requested unless the additive
+    // MeanAbsoluteValue selection bit is set.
+    public AnalysisMetric MeanAbsoluteValue { get; }
 }

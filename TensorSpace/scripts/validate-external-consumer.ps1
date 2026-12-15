@@ -152,6 +152,7 @@ using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
 using TensorSpace.Serialization.Json;
 using TensorSpace.SignalProcessing.Analysis.Differential;
+using TensorSpace.SignalProcessing.Analysis.FitQuality;
 using TensorSpace.SignalProcessing.Analysis.Residual;
 using TensorSpace.SignalProcessing.Analysis.Spectral;
 using TensorSpace.SignalProcessing.Analysis.Statistics;
@@ -161,6 +162,7 @@ using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Smoothing;
 using TensorSpace.SignalProcessing.Spectral;
 using TensorSpace.SignalProcessing.Windows;
+using TensorSpace.SignalProcessing.Analysis;
 using System.Numerics;
 using TensorSpace.SignalProcessing.FourierTransforms;
 
@@ -665,6 +667,88 @@ if (extendedAttemptJson != extendedFitJson)
 	throw new InvalidOperationException("T2.6.1 portable snapshot JSON differs between Fit and Attempt.");
 }
 Console.WriteLine($"T2.6.1 Fit/Attempt equivalence: identical portable snapshot JSON ({extendedAttemptJson.Length} characters); diagnostics remain in-memory only");
+
+// T2.6.2 goodness of fit and source verification, reached through package references only.
+SampledSeries qualitySource = new(
+	new double[] { 1d, 1d, 2d, 1.5d, 3d },
+	TimeAxis.CreateUniform(5, 1d, "sample"),
+	"unit");
+HarmonicFitOptions qualityOptions26 = new(
+	[0.25d],
+	includeLinearTrend: true,
+	illConditioningPolicy: IllConditioningPolicy.Reject,
+	singularValueRetention: HarmonicSingularValueRetention.Extrema,
+	retainSourceSeries: true);
+if (!qualityOptions26.RetainSourceSeries)
+{
+	throw new InvalidOperationException("T2.6.2 source-retention selection mismatch.");
+}
+NumericResult<HarmonicFitResult> qualityFitResult = extendedRegressor.Fit(qualitySource, qualityOptions26, extendedContext);
+if (!qualityFitResult.IsSuccess)
+{
+	throw new InvalidOperationException($"T2.6.2 retaining fit failed: {qualityFitResult.ErrorCode}: {qualityFitResult.ErrorMessage}");
+}
+HarmonicFitResult qualityFit = qualityFitResult.Value;
+if (qualityFit.SourceSeries is null || qualityFit.SourceSeries != qualitySource)
+{
+	throw new InvalidOperationException("T2.6.2 retained source is not the consumed instance.");
+}
+HarmonicSolverDiagnostics? qualitySolver = qualityFit.SolverDiagnostics;
+if (qualitySolver is null
+	|| qualitySolver.Retention != HarmonicSingularValueRetention.Extrema
+	|| qualitySolver.SingularValues.Length != 0
+	|| !double.IsFinite(qualitySolver.MaximumSingularValue)
+	|| !double.IsFinite(qualitySolver.MinimumSingularValue))
+{
+	throw new InvalidOperationException("T2.6.2 solver-diagnostics API regression.");
+}
+FitQualityOptions identitySelection = new(FitQualitySelection.All, SourceVerificationMode.ReferenceIdentity);
+NumericResult<FitQualityResult> quality = new FitQualityAnalyzer().Analyze(qualitySource, qualityFit, identitySelection, extendedContext);
+if (!quality.IsSuccess)
+{
+	throw new InvalidOperationException($"T2.6.2 identity-verified goodness-of-fit analysis failed: {quality.ErrorCode}: {quality.ErrorMessage}");
+}
+FitQualityResult verified = quality.Value;
+if (verified.SourceVerification != SourceVerificationVerdict.VerifiedByReferenceIdentity
+	|| verified.TotalSumOfSquares.State != AnalysisMetricState.Available
+	|| verified.CoefficientOfDetermination.State != AnalysisMetricState.Available
+	|| verified.TotalSumOfSquaresUnit != "unit^2"
+	|| verified.ObservationCount != 5
+	|| verified.WorkEstimateVersion != 1
+	|| verified.MemoryEstimateVersion != 1)
+{
+	throw new InvalidOperationException("T2.6.2 verified goodness-of-fit carrier mismatch.");
+}
+SampledSeries lookalike = new(
+	new double[] { 1d, 1d, 2d, 1.5d, 3d },
+	TimeAxis.CreateUniform(5, 1d, "sample"),
+	"unit");
+NumericResult<FitQualityResult> mismatch = new FitQualityAnalyzer().Analyze(lookalike, qualityFit, identitySelection, extendedContext);
+if (mismatch.IsSuccess
+	|| mismatch.ErrorCode != AnalysisErrorCodes.SourceSeriesMismatch)
+{
+	throw new InvalidOperationException("T2.6.2 equal-content distinct source was not rejected under reference identity.");
+}
+FitQualityOptions predicateSelection = new(FitQualitySelection.All, SourceVerificationMode.ConsistencyPredicate);
+NumericResult<FitQualityResult> consistent = new FitQualityAnalyzer().Analyze(lookalike, qualityFit, predicateSelection, extendedContext);
+if (!consistent.IsSuccess
+	|| consistent.Value.SourceVerification != SourceVerificationVerdict.ConsistentNotVerified
+	|| !consistent.Warnings.Any(warning => warning.Code == AnalysisWarningCodes.SourceIdentityUnverified))
+{
+	throw new InvalidOperationException("T2.6.2 residual-consistency tier must report ConsistentNotVerified with the unverified-identity warning.");
+}
+ResidualDescriptionOptions qualityResidualOptions = new(
+	new DescriptiveStatisticsOptions(
+		DescriptiveStatisticSelection.Mean | DescriptiveStatisticSelection.MeanAbsoluteValue),
+	includeEnergy: true);
+NumericResult<ResidualDescription> qualityResidual = new ResidualDescriber().Describe(qualityFit, qualityResidualOptions, extendedContext);
+if (!qualityResidual.IsSuccess
+	|| qualityResidual.Value.Energy.State != AnalysisMetricState.Available
+	|| qualityResidual.Value.Statistics.MeanAbsoluteValue.State != AnalysisMetricState.Available)
+{
+	throw new InvalidOperationException($"T2.6.2 residual energy and mean absolute value unavailable: {qualityResidual.ErrorCode}: {qualityResidual.ErrorMessage}");
+}
+Console.WriteLine($"T2.6.2 goodness of fit: source identity verified by reference; SSE={qualityResidual.Value.Energy.Value}; SST={verified.TotalSumOfSquares.Value}; R-squared={verified.CoefficientOfDetermination.Value}; MAE={qualityResidual.Value.Statistics.MeanAbsoluteValue.Value}; equal-content distinct source rejected with {mismatch.ErrorCode}");
 
 Console.WriteLine("External package consumer passed using package references only.");
 static T Require<T>(NumericResult<T> result)

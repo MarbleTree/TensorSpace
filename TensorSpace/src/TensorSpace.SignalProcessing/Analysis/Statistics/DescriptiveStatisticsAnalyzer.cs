@@ -63,14 +63,17 @@ public sealed class DescriptiveStatisticsAnalyzer
         bool needsRms = IsSelected(metrics, DescriptiveStatisticSelection.RootMeanSquare);
         bool needsMad = IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteDeviation);
         bool needsNetChange = IsSelected(metrics, DescriptiveStatisticSelection.NetChange);
+        bool needsMae = IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteValue);
         bool needsRange = IsSelected(metrics, DescriptiveStatisticSelection.Range);
-        bool hasAggregatePass = needsMean || needsCentralMoment || needsRms || needsMad;
-        long estimatedWorkUnits = EstimateWorkUnits(
-            observationCount,
-            needsExtrema,
-            hasAggregatePass,
-            needsMad,
-            needsNetChange);
+        bool hasAggregatePass = needsMean || needsCentralMoment || needsRms || needsMad || needsMae;
+        long estimatedWorkUnits = SaturatingAdd(
+            EstimateWorkUnits(
+                observationCount,
+                needsExtrema,
+                hasAggregatePass,
+                needsMad,
+                needsNetChange),
+            EstimateMeanAbsoluteValueWorkUnits(observationCount, needsMae));
         long estimatedAdditionalMemoryBytes = EstimateAdditionalMemoryBytes(
             metrics,
             observationCount,
@@ -133,7 +136,8 @@ public sealed class DescriptiveStatisticsAnalyzer
             : Array.Empty<ulong>();
         ulong[] absoluteDeviationSum = needsMad ? new ulong[FixedBinary64Math.SumLimbCount] : Array.Empty<ulong>();
         ulong[] exactTerm = needsMad ? new ulong[FixedBinary64Math.SumLimbCount] : Array.Empty<ulong>();
-        bool needsRationalConversion = needsCentralMoment || needsRms || needsMad;
+        ulong[] absoluteValueSum = needsMae ? new ulong[FixedBinary64Math.SumLimbCount] : Array.Empty<ulong>();
+        bool needsRationalConversion = needsCentralMoment || needsRms || needsMad || needsMae;
         ulong[] conversionWorkspace = needsRationalConversion
             ? new ulong[FixedBinary64Math.MomentLimbCount]
             : Array.Empty<ulong>();
@@ -151,6 +155,7 @@ public sealed class DescriptiveStatisticsAnalyzer
         AnalysisMetric rootMeanSquare = default;
         AnalysisMetric meanAbsoluteDeviation = default;
         AnalysisMetric netChange = default;
+        AnalysisMetric meanAbsoluteValue = default;
 
         if (needsExtrema)
         {
@@ -218,6 +223,11 @@ public sealed class DescriptiveStatisticsAnalyzer
                 if ((needsCentralMoment || needsRms) && !FixedBinary64Math.TryAddSquare(sumSquares, value))
                 {
                     return NumericalFailure("The exact sum of squares exceeded its proven fixed-width capacity.");
+                }
+
+                if (needsMae && !FixedBinary64Math.TryAddAbsoluteValue(absoluteValueSum, value))
+                {
+                    return NumericalFailure("The exact absolute-value sum exceeded its proven fixed-width capacity.");
                 }
             }
 
@@ -425,6 +435,27 @@ public sealed class DescriptiveStatisticsAnalyzer
             meanAbsoluteDeviation = AnalysisMetric.Available(madValue);
         }
 
+        if (needsMae)
+        {
+            NumericResult<bool>? maeConversionCheck = CheckExecution(context, stopwatch, "numerical conversion");
+            if (maeConversionCheck is not null)
+            {
+                return Fail(maeConversionCheck);
+            }
+
+            if (!FixedBinary64Math.TryRoundRationalToDouble(
+                    absoluteValueSum,
+                    (ulong)observationCount,
+                    0,
+                    conversionWorkspace,
+                    out double meanAbsoluteValueResult))
+            {
+                return NumericalFailure("Mean absolute value overflowed finite binary64 representation.");
+            }
+
+            meanAbsoluteValue = AnalysisMetric.Available(meanAbsoluteValueResult);
+        }
+
         ExactBinary64Accumulator? differenceAccumulator = exactSum;
         if (needsRange || needsNetChange)
         {
@@ -492,6 +523,7 @@ public sealed class DescriptiveStatisticsAnalyzer
             && observationCount > 1 && !FixedBinary64Math.IsZero(centralMoment) && sampleStandardDeviation.Value == 0;
         hasNonzeroUnderflow |= needsRms && !FixedBinary64Math.IsZero(sumSquares) && rootMeanSquare.Value == 0;
         hasNonzeroUnderflow |= needsMad && !FixedBinary64Math.IsZero(absoluteDeviationSum) && meanAbsoluteDeviation.Value == 0;
+        hasNonzeroUnderflow |= needsMae && !FixedBinary64Math.IsZero(absoluteValueSum) && meanAbsoluteValue.Value == 0;
         hasNonzeroUnderflow |= rangeNonzeroUnderflow;
         hasNonzeroUnderflow |= netChangeNonzeroUnderflow;
 
@@ -524,7 +556,8 @@ public sealed class DescriptiveStatisticsAnalyzer
             sampleStandardDeviation,
             rootMeanSquare,
             meanAbsoluteDeviation,
-            netChange);
+            netChange,
+            meanAbsoluteValue);
 
         NumericResult<bool>? publicationCheck = CheckExecution(context, stopwatch, "final publication");
         if (publicationCheck is not null)
@@ -567,6 +600,15 @@ public sealed class DescriptiveStatisticsAnalyzer
         return work;
     }
 
+    // T2.6.2 (Q3): the additive MAE charge. Selecting the new flag costs one
+    // absolute-value accumulation unit per observation; the aggregate pass itself
+    // is already charged by EstimateWorkUnits above, so a selection that is alone
+    // adds 2N and a selection alongside another aggregate adds N.
+    internal static long EstimateMeanAbsoluteValueWorkUnits(int observationCount, bool includeMeanAbsoluteValue)
+    {
+        return includeMeanAbsoluteValue ? SaturatingAdd(0, observationCount) : 0;
+    }
+
     internal static long EstimateAdditionalMemoryBytes(
         DescriptiveStatisticSelection metrics,
         int observationCount,
@@ -577,9 +619,10 @@ public sealed class DescriptiveStatisticsAnalyzer
         bool mean = IsSelected(metrics, DescriptiveStatisticSelection.Mean);
         bool rms = IsSelected(metrics, DescriptiveStatisticSelection.RootMeanSquare);
         bool mad = IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteDeviation);
+        bool mae = IsSelected(metrics, DescriptiveStatisticSelection.MeanAbsoluteValue);
         bool needsSum = mean || central || mad || includeRange || includeNetChange;
         bool needsSquares = central || rms;
-        bool hasRationalOutput = central || rms || mad;
+        bool hasRationalOutput = central || rms || mad || mae;
         long limbs = 0;
         if (needsSum)
         {
@@ -597,6 +640,11 @@ public sealed class DescriptiveStatisticsAnalyzer
         }
 
         if (mad)
+        {
+            limbs = SaturatingAdd(limbs, FixedBinary64Math.SumLimbCount);
+        }
+
+        if (mae)
         {
             limbs = SaturatingAdd(limbs, FixedBinary64Math.SumLimbCount);
         }
