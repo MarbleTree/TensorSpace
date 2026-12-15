@@ -1,6 +1,10 @@
 # ADR-T2-006: Extended harmonic fit diagnostics and matched-source goodness of fit
 
-- **Status:** T2.6.0 design proposal refined in T2.6.0-R1 and T2.6.0-R2, **not yet accepted**. T2.0–T2.5 remain accepted and closed; nothing in this ADR reopens them. T2.6.1, T2.6.2 and T2.6.3 are not authorized.
+- **Status:** T2.6.0 design proposal refined in T2.6.0-R1 and T2.6.0-R2, implemented and
+  independently refined in T2.6.1, T2.6.1-R1, T2.6.1-R2, T2.6.2, T2.6.2-R1 and T2.6.2-R2,
+  and scientifically integrated and closed in T2.6.3. **Awaiting final independent
+  acceptance of T2.6.3.** T2.0–T2.5 remain accepted and closed; nothing in this ADR reopens
+  them. T6.3 remains blocked by F28 and was not begun.
 - **Date:** 2026-12-14 (T2.6.0, T2.6.0-R1 and T2.6.0-R2)
 - **Decision owner:** TensorSpace numerical review
 - **T2.6.0 baseline:** `39138ce67cf58b5090d707cc7d3b89ad481a20ce` (accepted T6.2 closure).
@@ -63,6 +67,20 @@ These close (not replace) the lists above; each awaits final independent accepta
 29. **Q8 — code names approved:** `analysis.source_series_mismatch` (error) and `analysis.source_identity_unverified` (warning), reusing `analysis.r_squared_below_zero`, `analysis.constant_observations`, `analysis.nonzero_underflow` and `analysis.numerical_failure` unchanged.
 30. **Outcome-independent preflight (F63):** the `Attempt` reservation is computed before numerical processing and covers every permitted execution path; one retained immutable array is shared with whichever carrier applies and no second copy is allocated for failure diagnostics; budget equality is accepted.
 31. **Finalized `Attempt` contract (F66):** the entry point is the existing `HarmonicRegressor` with `Attempt(SampledSeries, HarmonicFitOptions, NumericContext)` beside the unchanged `Fit`; `HarmonicFitFailureStage` classifies every rejection including the post-solver stages; `Fit` and `Attempt` are equivalent only when both have sufficient resources and neither is interrupted.
+
+## T2.6.3 realization record
+
+T2.6.3 changes no decision in this ADR. It demonstrates that the decisions above are
+realized together through public APIs: the column-normalized design of a two-tone fixture
+with `N` a multiple of both period lengths is orthonormal, so the retained singular values
+are correctly rounded binary64 values of the analytic value `1` (decision 8 and the F59
+independent-reference rule); the rejected-attempt diagnostics, the three verification tiers
+and the additive `MeanAbsoluteValue` flag are exercised through the isolated NuGet package
+consumer (decisions 15-17 and Q1-Q5); and the in-memory diagnostics carrier and the
+retained source reference remain outside the portable snapshot and JSON schema (decision
+9 and Q6). The capability separation of `FitQualityAnalyzer` (verification plus `SST`
+and `R^2`), `ResidualDescriber` (authoritative energy and RMS) and `DescriptiveStatisticsAnalyzer`
+(general-purpose `MeanAbsoluteValue`) is preserved, and no fingerprint was introduced.
 
 ## Alternatives
 
