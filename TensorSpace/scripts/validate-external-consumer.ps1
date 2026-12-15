@@ -750,6 +750,49 @@ if (!qualityResidual.IsSuccess
 }
 Console.WriteLine($"T2.6.2 goodness of fit: source identity verified by reference; SSE={qualityResidual.Value.Energy.Value}; SST={verified.TotalSumOfSquares.Value}; R-squared={verified.CoefficientOfDetermination.Value}; MAE={qualityResidual.Value.Statistics.MeanAbsoluteValue.Value}; equal-content distinct source rejected with {mismatch.ErrorCode}");
 
+// T2.6.3 optional transformation composition, reached through package references only.
+double[] compositionValues = Enumerable.Range(0, 16)
+	.Select(index => 0.75d + (2.5d * Math.Cos((2d * Math.PI * 0.0625d * (index - 7.5d)) + 0.4d)))
+	.ToArray();
+SampledSeries compositionSource = new(compositionValues, TimeAxis.CreateUniform(16, 1d, "sample"), "unit");
+NumericResult<SmoothingResult> compositionIdentity = new IdentitySmoother().Smooth(compositionSource, extendedContext);
+if (!compositionIdentity.IsSuccess || compositionIdentity.Value.SmoothedSeries.Count != 16)
+{
+	throw new InvalidOperationException("T2.6.3 identity transformation mismatch.");
+}
+NumericResult<SmoothingResult> compositionSmoothed = new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(3)).Smooth(compositionSource, extendedContext);
+SampledSeries transformed = Require(compositionSmoothed).SmoothedSeries;
+if (transformed.Count != 14 || transformed.ValueUnit != "unit")
+{
+	throw new InvalidOperationException("T2.6.3 trailing-window alignment mismatch.");
+}
+HarmonicFitOptions compositionOptions = new(
+	[0.0625d],
+	includeLinearTrend: false,
+	illConditioningPolicy: IllConditioningPolicy.Reject,
+	singularValueRetention: HarmonicSingularValueRetention.FullArray,
+	retainSourceSeries: true);
+HarmonicFitResult composed = Require(extendedRegressor.Fit(transformed, compositionOptions, extendedContext));
+if (composed.SourceSeries != transformed || composed.Diagnostics.SampleCount != 14)
+{
+	throw new InvalidOperationException("T2.6.3 transformed-series source identity mismatch.");
+}
+FitQualityOptions compositionSelection = new(FitQualitySelection.All, SourceVerificationMode.ReferenceIdentity);
+FitQualityResult compositionQuality = Require(new FitQualityAnalyzer().Analyze(transformed, composed, compositionSelection, extendedContext));
+if (compositionQuality.SourceVerification != SourceVerificationVerdict.VerifiedByReferenceIdentity)
+{
+	throw new InvalidOperationException("T2.6.3 transformed-series identity verification mismatch.");
+}
+ResidualDescription compositionDescription = Require(new ResidualDescriber().Describe(
+	composed,
+	new ResidualDescriptionOptions(
+		new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.All | DescriptiveStatisticSelection.MeanAbsoluteValue),
+		includeEnergy: true),
+	extendedContext));
+HarmonicModelSnapshot compositionModel = composed.ToModelSnapshot();
+double compositionEvaluation = Require(new HarmonicModelEvaluator().Evaluate(compositionModel, 6.5d, extendedContext));
+Console.WriteLine($"T2.6.3 composition: identity -> trailing SMA(3) -> harmonic fit -> goodness of fit -> residual description; transformed count={transformed.Count}; source identity verified for the transformed series; SST={compositionQuality.TotalSumOfSquares.Value}; R-squared={compositionQuality.CoefficientOfDetermination.Value}; SSE={compositionDescription.Energy.Value}; RMS={compositionDescription.Statistics.RootMeanSquare.Value}; MAE={compositionDescription.Statistics.MeanAbsoluteValue.Value}; portable evaluation at 6.5={compositionEvaluation:R}");
+
 Console.WriteLine("External package consumer passed using package references only.");
 static T Require<T>(NumericResult<T> result)
 {
