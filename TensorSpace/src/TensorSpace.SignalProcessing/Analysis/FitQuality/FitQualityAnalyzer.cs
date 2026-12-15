@@ -438,15 +438,17 @@ public sealed class FitQualityAnalyzer
         return SaturatingAdd(SaturatingAdd(ExactScratchBytes, FixedAllowanceBytes), labelBytes);
     }
 
-    // F85: the complete inventory of length-dependent metadata work, summed with
+    // F85/F89: the complete inventory of length-dependent metadata work, summed with
     // saturating long arithmetic before any character comparison is performed. Each
     // ordinal string comparison below is charged at the sum of both operand lengths,
-    // a conservative upper bound on the code units an ordinal comparison can visit:
-    //   residual interval unit      vs diagnostic interval unit
-    //   reconstructed interval unit vs residual interval unit
-    //   observation interval unit   vs residual interval unit
-    //   residual value unit         vs reconstructed value unit
-    //   observation value unit      vs residual value unit
+    // a conservative upper bound on the code units an ordinal comparison can visit;
+    // the diagnostic interval-unit whitespace validation is charged at its own length:
+    //   diagnostic interval unit          whitespace validation
+    //   residual interval unit            vs diagnostic interval unit
+    //   reconstructed interval unit       vs residual interval unit
+    //   observation interval unit         vs residual interval unit
+    //   residual value unit               vs reconstructed value unit
+    //   observation value unit            vs residual value unit
     private static long MetadataCharacterCount(
         string? residualIntervalUnit,
         string? reconstructedIntervalUnit,
@@ -465,13 +467,15 @@ public sealed class FitQualityAnalyzer
         long observationValue = observationValueUnit.Length;
         return SaturatingAdd(
             SaturatingAdd(
-                SaturatingAdd(residualInterval, diagnosticsInterval),
-                SaturatingAdd(reconstructedInterval, residualInterval)),
-            SaturatingAdd(
-                SaturatingAdd(observationInterval, residualInterval),
+                diagnosticsInterval,
                 SaturatingAdd(
-                    SaturatingAdd(residualValue, reconstructedValue),
-                    SaturatingAdd(observationValue, residualValue))));
+                    SaturatingAdd(residualInterval, diagnosticsInterval),
+                    SaturatingAdd(reconstructedInterval, residualInterval))),
+            SaturatingAdd(
+                SaturatingAdd(
+                    SaturatingAdd(observationInterval, residualInterval),
+                    SaturatingAdd(residualValue, reconstructedValue)),
+                SaturatingAdd(observationValue, residualValue)));
     }
 
     private NumericResult<SourceVerificationVerdict> VerifySource(

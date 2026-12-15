@@ -8,6 +8,7 @@ using TensorSpace.SignalProcessing.Analysis.FitQuality;
 using TensorSpace.SignalProcessing.Analysis.Residual;
 using TensorSpace.SignalProcessing.Analysis.Statistics;
 using TensorSpace.SignalProcessing.Analysis.Trends;
+using TensorSpace.SignalProcessing.Numerics;
 using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Tests.Fixtures;
 
@@ -30,11 +31,12 @@ public class FitQualityRefinementTests
     private static readonly FitQualityOptions _predicateNone =
         new(FitQualitySelection.None, SourceVerificationMode.ConsistencyPredicate);
 
-    // F85: the fixture series uses a 6-character axis unit and a 4-character value
+    // F85/F89: the fixture series uses a 6-character axis unit and a 4-character value
     // unit, so the inventoried metadata work is
-    //   U = (6+6) + (6+6) + (6+6) + (4+4) + (4+4) = 52
-    // and W_gof = N*(3+2V) + K + U + 9 = 3*5 + 2 + 52 + 9 = 78.
-    private const int _fixtureWorkUnits = 78;
+    //   U = 6 + (6+6) + (6+6) + (6+6) + (4+4) + (4+4) = 58
+    // (the first term is the diagnostic interval-unit whitespace validation) and
+    // W_gof = N*(3+2V) + K + U + 9 = 3*5 + 2 + 58 + 9 = 84.
+    private const int _fixtureWorkUnits = 84;
 
     // M_gof = 4 032 exact scratch + 4 096 fixed allowance + 50 label allowance.
     private const long _fixtureMemoryBytes = 8_178;
@@ -268,8 +270,8 @@ public class FitQualityRefinementTests
             longValueUnit);
         HarmonicFitResult fit = Fit(source);
 
-        // U = (4000+4000) + (4000+4000) + (4000+4000) + (3000+3000) + (3000+3000) = 36_000
-        long expectedWork = (3L * 5L) + 2L + 36_000L + 9L;
+        // F89: U = 4000 + (4000+4000) + (4000+4000) + (4000+4000) + (3000+3000) + (3000+3000) = 40_000
+        long expectedWork = (3L * 5L) + 2L + 40_000L + 9L;
         long expectedMemory = 4_032L + 4_096L + (32L + (2L * ((2L * 3_000L) + 1L)));
 
         NumericResult<FitQualityResult> accepted = new FitQualityAnalyzer().Analyze(
@@ -281,6 +283,34 @@ public class FitQualityRefinementTests
         Assert.True(accepted.IsSuccess, accepted.IsSuccess ? string.Empty : accepted.ErrorCode + ": " + accepted.ErrorMessage);
         Assert.Equal(expectedWork, accepted.Value.EstimatedWorkUnits);
         Assert.Equal(expectedMemory, accepted.Value.EstimatedAdditionalMemoryBytes);
+    }
+
+    // F89: the same long-metadata inventory is rejected one work unit below the
+    // inventoried estimate, so the corrected charge is the one actually used for
+    // admission. The estimate is exercised at a large but modest length; enormous
+    // strings are not allocated merely to probe the saturating long arithmetic.
+    [Fact]
+    public void LongMetadataUnitsAreRejectedOneWorkUnitBelowTheInventoriedEstimate()
+    {
+        string longIntervalUnit = UnitOfLength(4_000, 'i');
+        string longValueUnit = UnitOfLength(3_000, 'v');
+        SampledSeries source = SeriesFactory.CreateUniformSeries(
+            [1d, 1d, 2d],
+            1d,
+            longIntervalUnit,
+            longValueUnit);
+        HarmonicFitResult fit = Fit(source);
+
+        long inventoriedWork = (3L * 5L) + 2L + 40_000L + 9L;
+        NumericResult<FitQualityResult> rejected = new FitQualityAnalyzer().Analyze(
+            source,
+            fit,
+            _predicateAll,
+            Context((int)inventoriedWork - 1));
+
+        Assert.False(rejected.IsSuccess);
+        Assert.Equal(AnalysisErrorCodes.ResourceBudgetExceeded, rejected.ErrorCode);
+        Assert.True(rejected.ErrorMessage.Contains("estimate v1", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -404,23 +434,92 @@ public class FitQualityRefinementTests
         Assert.Equal(0x3ff0_0000_0000_0000L, BitConverter.DoubleToInt64Bits(result.Value.CoefficientOfDetermination.Value));
     }
 
-    // F87 (Q9): the arithmetic-level fixture. Nonconstant observations paired with a
-    // bitwise-zero residual vector give C > 0 and B = 0, so the exact rational
-    // (C - N*B)/C is exactly one. The public column-normalized harmonic design
-    // cannot produce bitwise-zero residuals for nonconstant data, which is a
-    // limitation of the public fitting surface and not a mathematical unreachable-
-    // ability; the near-exact public integration fixture is preserved separately.
+    // F90: the production exact-arithmetic path itself, not an independent
+    // re-implementation. Observations [1,3,5,7] paired with a bitwise-zero residual
+    // vector are fed to the actual internal TrendR2Calculator.TryEvaluate, using the
+    // same accumulators and non-overlapping workspaces FitQualityAnalyzer builds. No
+    // public harmonic fit is manufactured to reach this state, and the expected bits
+    // come from the independent BigInteger rational reference, never from production
+    // helpers.
     [Fact]
-    public void ExactArithmeticGivesUnitR_squaredForNonconstantObservationsWithZeroResiduals()
+    public void ProductionExactArithmeticGivesUnitR_squaredForNonconstantObservationsWithZeroResiduals()
     {
-        BigInteger central = CentralNumerator(SeriesFactory.CreateUniformSeries([1d, 3d, 5d, 7d], 0.5d, "s", "m"));
+        double[] observations = [1d, 3d, 5d, 7d];
+        double[] residuals = [0d, 0d, 0d, 0d];
+
+        BigInteger sum = BigInteger.Zero;
+        BigInteger squares = BigInteger.Zero;
+        BigInteger residualSquareSum = BigInteger.Zero;
+        for (int index = 0; index < observations.Length; index++)
+        {
+            BigInteger sourceUnits = ToUnits(observations[index]);
+            BigInteger residualUnits = ToUnits(residuals[index]);
+            sum += sourceUnits;
+            squares += sourceUnits * sourceUnits;
+            residualSquareSum += residualUnits * residualUnits;
+        }
+
+        BigInteger count = (BigInteger)observations.Length;
+        BigInteger central = (count * squares) - (sum * sum);
+        BigInteger referenceNumerator = central - (count * residualSquareSum);
+
+        // N = 4 and the arithmetic mean is exactly 4. The unscaled central numerator
+        // N*sum(y^2) - sum(y)^2 = 4*84 - 16^2 = 80, so the exact integer-unit central
+        // moment is C = 80 * 2^2148. SST is C/N * 2^-2148 = 20, which is a different
+        // quantity from the unscaled central numerator 80.
+        Assert.True(count == 4, "N must be four");
+        Assert.True(sum / count == ((BigInteger)4 << 1_074), "the arithmetic mean must be exactly 4");
+        Assert.True(central == ((BigInteger)80 << 2_148), "the unscaled central numerator must be 80, so C = 80 * 2^2148 integer units");
         Assert.True(central.Sign > 0, "C must be strictly positive for nonconstant observations");
-        BigInteger residualSquares = BigInteger.Zero;
-        BigInteger count = (BigInteger)4;
-        BigInteger numerator = central - (count * residualSquares);
-        long rounded = RoundReal(numerator, central, 0);
-        Assert.Equal(0x3ff0_0000_0000_0000L, rounded);
-        Assert.True(BitConverter.Int64BitsToDouble(rounded) == 1d);
+        Assert.True(residualSquareSum.IsZero, "B must be exactly zero");
+        Assert.True(central / count == ((BigInteger)20 << 2_148), "SST must be 20, distinct from the unscaled central numerator 80");
+        Assert.True(referenceNumerator == central, "the exact R-squared numerator must equal C when B = 0");
+        Assert.True(referenceNumerator.Sign > 0, "the exact R-squared numerator must be positive");
+        long referenceBits = RoundReal(referenceNumerator, central, 0);
+        Assert.Equal(0x3ff0_0000_0000_0000L, referenceBits);
+
+        ExactBinary64Accumulator sourceSum = new();
+        ulong[] sourceSquares = new ulong[FixedBinary64Math.MomentLimbCount];
+        ulong[] residualSquares = new ulong[FixedBinary64Math.MomentLimbCount];
+        for (int index = 0; index < observations.Length; index++)
+        {
+            Assert.True(sourceSum.TryAdd(observations[index]));
+            Assert.True(FixedBinary64Math.TryAddSquare(sourceSquares, observations[index]));
+            Assert.True(FixedBinary64Math.TryAddSquare(residualSquares, residuals[index]));
+        }
+
+        ulong[] centralProduct = new ulong[FixedBinary64Math.MomentLimbCount];
+        ulong[] centralMoment = new ulong[FixedBinary64Math.MomentLimbCount];
+        ulong[] scaledResidualSquares = new ulong[FixedBinary64Math.MomentLimbCount];
+        ulong[] numeratorMagnitude = new ulong[FixedBinary64Math.MomentLimbCount];
+        ulong[] conversionWorkspace = new ulong[FixedBinary64Math.RationalConversionWorkspaceLimbCount];
+
+        bool evaluated = TrendR2Calculator.TryEvaluate(
+            observations.Length,
+            sourceSum.Magnitude,
+            sourceSum.Sign,
+            sourceSquares,
+            residualSquares,
+            centralProduct,
+            centralMoment,
+            scaledResidualSquares,
+            numeratorMagnitude,
+            conversionWorkspace,
+            out AnalysisMetric coefficientOfDetermination,
+            out int exactNumeratorSign,
+            out bool nonzeroUnderflow);
+
+        Assert.True(evaluated, "the production exact R-squared evaluation must succeed");
+        Assert.Equal(AnalysisMetricState.Available, coefficientOfDetermination.State);
+        Assert.Equal(0x3ff0_0000_0000_0000L, BitConverter.DoubleToInt64Bits(coefficientOfDetermination.Value));
+        Assert.Equal(referenceBits, BitConverter.DoubleToInt64Bits(coefficientOfDetermination.Value));
+        Assert.Equal(1, exactNumeratorSign);
+        Assert.False(nonzeroUnderflow);
+
+        // The production accumulators agree with the independent reference.
+        Assert.True(LimbsToBigInteger(centralMoment) == central, "the production central moment must equal the reference C");
+        Assert.True(LimbsToBigInteger(numeratorMagnitude) == referenceNumerator, "the production exact numerator must equal C");
+        Assert.True(LimbsToBigInteger(scaledResidualSquares).IsZero, "N*B must be exactly zero");
     }
 
     [Fact]
@@ -613,6 +712,18 @@ public class FitQualityRefinementTests
         }
 
         return squares;
+    }
+
+    // Little-endian 64-bit limb magnitude, matching the exact accumulator layout.
+    private static BigInteger LimbsToBigInteger(ulong[] limbs)
+    {
+        BigInteger magnitude = BigInteger.Zero;
+        for (int index = limbs.Length - 1; index >= 0; index--)
+        {
+            magnitude = (magnitude << 64) | limbs[index];
+        }
+
+        return magnitude;
     }
 
     // Correctly rounded binary64 bits of (numerator / denominator) * 2^-powerOfTwo.
