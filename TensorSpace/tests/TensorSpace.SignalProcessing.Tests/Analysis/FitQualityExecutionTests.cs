@@ -16,9 +16,11 @@ public class FitQualityExecutionTests
     private static readonly FitQualityOptions _predicateAll =
         new(FitQualitySelection.All, SourceVerificationMode.ConsistencyPredicate);
 
-    // N = 3, predicate tier (V = 1), both metrics selected (K = 2),
-    // U = "unit".Length + "sample".Length = 10, so W_gof = 3*(3+2) + 2 + 10 + 9 = 36.
-    private const int _fixtureWorkUnits = 36;
+    // N = 3, predicate tier (V = 1), both metrics selected (K = 2). F85 inventories
+    // every metadata unit comparison: three interval-unit comparisons at 6+6 and two
+    // value-unit comparisons at 4+4, so U = 52 and
+    // W_gof = 3*(3+2) + 2 + 52 + 9 = 78.
+    private const int _fixtureWorkUnits = 78;
 
     // M_gof = 4 032 exact scratch + 4 096 fixed allowance + 50 label allowance = 8 178.
     private const long _fixtureMemoryBytes = 8_178;

@@ -559,13 +559,21 @@ public sealed class DescriptiveStatisticsAnalyzer
             netChange,
             meanAbsoluteValue);
 
+        // F84: the complete successful result, including its immutable warning
+        // storage, is constructed before the final publication checkpoint. If that
+        // checkpoint reports cancellation or an expired deadline the completed result
+        // is discarded and only the execution-control failure is returned.
+        NumericResult<DescriptiveStatisticsResult> success = NumericResult<DescriptiveStatisticsResult>.Success(
+            result,
+            warnings);
+
         NumericResult<bool>? publicationCheck = CheckExecution(context, stopwatch, "final publication");
         if (publicationCheck is not null)
         {
             return Fail(publicationCheck);
         }
 
-        return NumericResult<DescriptiveStatisticsResult>.Success(result, warnings);
+        return success;
     }
 
     internal static long EstimateWorkUnits(
@@ -600,10 +608,10 @@ public sealed class DescriptiveStatisticsAnalyzer
         return work;
     }
 
-    // T2.6.2 (Q3): the additive MAE charge. Selecting the new flag costs one
-    // absolute-value accumulation unit per observation; the aggregate pass itself
-    // is already charged by EstimateWorkUnits above, so a selection that is alone
-    // adds 2N and a selection alongside another aggregate adds N.
+    // T2.6.2 (Q3): the additive MAE work charge. Selecting the new flag costs one
+    // absolute-value accumulation unit per observation; the aggregate pass itself is
+    // already charged by EstimateWorkUnits above, so a selection that is alone adds
+    // 2N and a selection alongside another aggregate adds N.
     internal static long EstimateMeanAbsoluteValueWorkUnits(int observationCount, bool includeMeanAbsoluteValue)
     {
         return includeMeanAbsoluteValue ? SaturatingAdd(0, observationCount) : 0;
@@ -644,6 +652,16 @@ public sealed class DescriptiveStatisticsAnalyzer
             limbs = SaturatingAdd(limbs, FixedBinary64Math.SumLimbCount);
         }
 
+        // F86: the MAE memory inventory is the absolute-value accumulator (one
+        // SumLimbCount buffer, charged here), the rational conversion workspace
+        // (already charged by hasRationalOutput below, which includes mae), the
+        // additional AnalysisMetric result member, the underflow warning object and
+        // the completed NumericResult publication. The member, warning and wrapper
+        // costs fall inside the accepted 1 368-byte fixed engineering allowance
+        // (664-byte measured cumulative non-limb managed allocation including the
+        // outer stopwatch, 544-byte simultaneous accumulator stack buffers and the
+        // 160-byte warning/result-wrapper diagnostic allowance); only the two
+        // fixed-width buffers are limb-sized and are therefore charged explicitly.
         if (mae)
         {
             limbs = SaturatingAdd(limbs, FixedBinary64Math.SumLimbCount);

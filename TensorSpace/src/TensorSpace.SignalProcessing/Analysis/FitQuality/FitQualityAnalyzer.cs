@@ -72,9 +72,36 @@ public sealed class FitQualityAnalyzer
         bool predicateTier = options.VerificationMode == SourceVerificationMode.ConsistencyPredicate;
         int observationCount = observations.Count;
 
+        SampledSeries residualSeries = fit.ResidualSeries;
+        SampledSeries reconstructedSeries = fit.ReconstructedSeries;
+        HarmonicFitDiagnostics fitDiagnostics = fit.Diagnostics;
+
+        // F85: the O(1) metadata extractions are performed first so the actual
+        // character counts of every length-dependent comparison below can be
+        // inventoried with saturating long arithmetic BEFORE any string scan is
+        // performed. No character comparison happens before resource admission.
+        bool residualIntervalAvailable = residualSeries.Axis.TryGetUniformSampleInterval(
+            out double sampleInterval,
+            out string? sampleIntervalUnit);
+        bool reconstructedIntervalAvailable = reconstructedSeries.Axis.TryGetUniformSampleInterval(
+            out double reconstructedInterval,
+            out string? reconstructedIntervalUnit);
+        bool observationIntervalAvailable = observations.Axis.TryGetUniformSampleInterval(
+            out double observationInterval,
+            out string? observationIntervalUnit);
+
         // Preflight occurs before finite-input validation and processing (accepted
-        // T5.3 ordering): no unbounded work precedes the resource reservation.
-        int unitCharactersCompared = observations.ValueUnit.Length + NonnegativeLength(fit.Diagnostics.SampleIntervalUnit);
+        // T5.3 ordering): no unbounded work precedes the resource reservation. The
+        // admission is outcome-independent: every metadata comparison below is
+        // charged whether or not verification later succeeds.
+        long unitCharactersCompared = MetadataCharacterCount(
+            sampleIntervalUnit,
+            reconstructedIntervalUnit,
+            observationIntervalUnit,
+            fitDiagnostics.SampleIntervalUnit,
+            residualSeries.ValueUnit,
+            reconstructedSeries.ValueUnit,
+            observations.ValueUnit);
         int selectedConversions = (needsTotalSumOfSquares ? 1 : 0) + (needsCoefficientOfDetermination ? 1 : 0);
         long estimatedWorkUnits = EstimateWorkUnits(observationCount, unitCharactersCompared, predicateTier, selectedConversions);
         long estimatedAdditionalMemoryBytes = EstimateAdditionalMemoryBytes(observations.ValueUnit.Length);
@@ -93,10 +120,25 @@ public sealed class FitQualityAnalyzer
             return Fail(preflightCheck);
         }
 
-        SampledSeries residualSeries = fit.ResidualSeries;
-        SampledSeries reconstructedSeries = fit.ReconstructedSeries;
-        HarmonicFitDiagnostics fitDiagnostics = fit.Diagnostics;
-        if (!HasValidFitSamplingMetadata(residualSeries, reconstructedSeries, fitDiagnostics, out double sampleInterval, out string? sampleIntervalUnit))
+        if (!residualIntervalAvailable
+            || sampleIntervalUnit is null
+            || !double.IsFinite(sampleInterval)
+            || sampleInterval <= 0
+            || !reconstructedIntervalAvailable
+            || reconstructedIntervalUnit is null
+            || !double.IsFinite(reconstructedInterval)
+            || reconstructedInterval != sampleInterval
+            || !string.Equals(reconstructedIntervalUnit, sampleIntervalUnit, StringComparison.Ordinal)
+            || residualSeries.Count <= 0
+            || residualSeries.Count != reconstructedSeries.Count
+            || residualSeries.Count != fitDiagnostics.SampleCount
+            || !double.IsFinite(fitDiagnostics.SampleInterval)
+            || fitDiagnostics.SampleInterval <= 0
+            || string.IsNullOrWhiteSpace(fitDiagnostics.SampleIntervalUnit)
+            || sampleInterval != fitDiagnostics.SampleInterval
+            || !string.Equals(sampleIntervalUnit, fitDiagnostics.SampleIntervalUnit, StringComparison.Ordinal)
+            || residualSeries.Axis.Kind != reconstructedSeries.Axis.Kind
+            || !string.Equals(residualSeries.ValueUnit, reconstructedSeries.ValueUnit, StringComparison.Ordinal))
         {
             return NumericResult<FitQualityResult>.Failure(
                 AnalysisErrorCodes.InvalidAxisKind,
@@ -110,7 +152,13 @@ public sealed class FitQualityAnalyzer
                 "Goodness-of-fit analysis requires at least two source observations.");
         }
 
-        if (!HasMatchingSourceMetadata(observations, residualSeries, sampleInterval, sampleIntervalUnit!))
+        if (!observationIntervalAvailable
+            || observationIntervalUnit is null
+            || observationCount != residualSeries.Count
+            || observations.Axis.Kind != residualSeries.Axis.Kind
+            || observationInterval != sampleInterval
+            || !string.Equals(observationIntervalUnit, sampleIntervalUnit, StringComparison.Ordinal)
+            || !string.Equals(observations.ValueUnit, residualSeries.ValueUnit, StringComparison.Ordinal))
         {
             return NumericResult<FitQualityResult>.Failure(
                 AnalysisErrorCodes.SourceSeriesMismatch,
@@ -340,15 +388,21 @@ public sealed class FitQualityAnalyzer
             coefficientOfDetermination,
             fitDiagnostics);
 
+        // F84: the complete successful result, including its immutable warning
+        // storage, is constructed before the final publication checkpoint. If that
+        // checkpoint reports cancellation or an expired deadline the completed result
+        // is discarded and only the execution-control failure is returned.
+        NumericResult<FitQualityResult> success = NumericResult<FitQualityResult>.Success(
+            result,
+            warnings.ToImmutable());
+
         NumericResult<bool>? publicationCheck = CheckExecution(context, stopwatch, "final publication");
-        return publicationCheck is null
-            ? NumericResult<FitQualityResult>.Success(result, warnings)
-            : Fail(publicationCheck);
+        return publicationCheck is null ? success : Fail(publicationCheck);
     }
 
     internal static long EstimateWorkUnits(
         int observationCount,
-        int unitCharactersCompared,
+        long unitCharactersCompared,
         bool includePredicate,
         int selectedConversions)
     {
@@ -358,6 +412,9 @@ public sealed class FitQualityAnalyzer
         }
 
         // W_gof(N, U, V, K) = (2 + U) + N + 2N*V + N + N + 3 + K + 4 = N*(3 + 2V) + K + U + 9
+        // U is the total number of UTF-16 code units inventoried for every metadata
+        // unit comparison (see MetadataCharacterCount), never an int sum of two
+        // lengths (F85).
         long count = observationCount;
         long work = SaturatingAdd(
             SaturatingMultiply(count, 3 + (includePredicate ? 2 : 0)),
@@ -381,48 +438,40 @@ public sealed class FitQualityAnalyzer
         return SaturatingAdd(SaturatingAdd(ExactScratchBytes, FixedAllowanceBytes), labelBytes);
     }
 
-    private static bool HasValidFitSamplingMetadata(
-        SampledSeries residualSeries,
-        SampledSeries reconstructedSeries,
-        HarmonicFitDiagnostics fitDiagnostics,
-        out double sampleInterval,
-        out string? sampleIntervalUnit)
+    // F85: the complete inventory of length-dependent metadata work, summed with
+    // saturating long arithmetic before any character comparison is performed. Each
+    // ordinal string comparison below is charged at the sum of both operand lengths,
+    // a conservative upper bound on the code units an ordinal comparison can visit:
+    //   residual interval unit      vs diagnostic interval unit
+    //   reconstructed interval unit vs residual interval unit
+    //   observation interval unit   vs residual interval unit
+    //   residual value unit         vs reconstructed value unit
+    //   observation value unit      vs residual value unit
+    private static long MetadataCharacterCount(
+        string? residualIntervalUnit,
+        string? reconstructedIntervalUnit,
+        string? observationIntervalUnit,
+        string? diagnosticsIntervalUnit,
+        string residualValueUnit,
+        string reconstructedValueUnit,
+        string observationValueUnit)
     {
-        sampleInterval = double.NaN;
-        sampleIntervalUnit = null;
-        if (!residualSeries.Axis.TryGetUniformSampleInterval(out sampleInterval, out sampleIntervalUnit)
-            || sampleIntervalUnit is null
-            || !double.IsFinite(sampleInterval)
-            || sampleInterval <= 0)
-        {
-            return false;
-        }
-
-        return residualSeries.Count > 0
-            && residualSeries.Count == reconstructedSeries.Count
-            && residualSeries.Count == fitDiagnostics.SampleCount
-            && double.IsFinite(fitDiagnostics.SampleInterval)
-            && fitDiagnostics.SampleInterval > 0
-            && !string.IsNullOrWhiteSpace(fitDiagnostics.SampleIntervalUnit)
-            && sampleInterval == fitDiagnostics.SampleInterval
-            && string.Equals(sampleIntervalUnit, fitDiagnostics.SampleIntervalUnit, StringComparison.Ordinal)
-            && residualSeries.Axis.Kind == reconstructedSeries.Axis.Kind
-            && string.Equals(residualSeries.ValueUnit, reconstructedSeries.ValueUnit, StringComparison.Ordinal);
-    }
-
-    private static bool HasMatchingSourceMetadata(
-        SampledSeries observations,
-        SampledSeries residualSeries,
-        double sampleInterval,
-        string sampleIntervalUnit)
-    {
-        return observations.Count == residualSeries.Count
-            && observations.Axis.Kind == residualSeries.Axis.Kind
-            && observations.Axis.TryGetUniformSampleInterval(out double observationInterval, out string? observationIntervalUnit)
-            && observationIntervalUnit is not null
-            && observationInterval == sampleInterval
-            && string.Equals(observationIntervalUnit, sampleIntervalUnit, StringComparison.Ordinal)
-            && string.Equals(observations.ValueUnit, residualSeries.ValueUnit, StringComparison.Ordinal);
+        long residualInterval = NonnegativeLength(residualIntervalUnit);
+        long reconstructedInterval = NonnegativeLength(reconstructedIntervalUnit);
+        long observationInterval = NonnegativeLength(observationIntervalUnit);
+        long diagnosticsInterval = NonnegativeLength(diagnosticsIntervalUnit);
+        long residualValue = residualValueUnit.Length;
+        long reconstructedValue = reconstructedValueUnit.Length;
+        long observationValue = observationValueUnit.Length;
+        return SaturatingAdd(
+            SaturatingAdd(
+                SaturatingAdd(residualInterval, diagnosticsInterval),
+                SaturatingAdd(reconstructedInterval, residualInterval)),
+            SaturatingAdd(
+                SaturatingAdd(observationInterval, residualInterval),
+                SaturatingAdd(
+                    SaturatingAdd(residualValue, reconstructedValue),
+                    SaturatingAdd(observationValue, residualValue))));
     }
 
     private NumericResult<SourceVerificationVerdict> VerifySource(
@@ -542,9 +591,9 @@ public sealed class FitQualityAnalyzer
         return null;
     }
 
-    private static int NonnegativeLength(string? value)
+    private static long NonnegativeLength(string? value)
     {
-        return value is null ? 0 : value.Length;
+        return value is null ? 0L : value.Length;
     }
 
     private static bool IsSelected(FitQualitySelection selection, FitQualitySelection metric)
