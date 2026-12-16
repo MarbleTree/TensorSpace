@@ -120,7 +120,7 @@ T6.0-R1 records findings **F01–F15** and T6.0-R2 records **F16–F25**, both w
 | F25 hosted validation | Workflows #68–#71 reconciled at exact SHAs and run IDs by independent reviewer; blocker removed |
 | F26 round-trip model | Composed normwise model `‖ê_rt‖₂ ≲ (c_f + c_i)·u·L·\|β\|·‖x‖₂` with `β = α_f·α_i·N` taken from reported binary64 `ScaleFactor`s; conservative per-element form carries `√N`; the tighter form is recorded as rejected; `C₂` raised to `128` |
 | F27 exactness | Power-of-two exact round-trip requirement removed; only `N = 1` is asserted exact; general comparisons use the tolerance policy |
-| F28 real reconstruction | **Open blocking obligation for T6.3 - resolution proposed at T6.3.0, pending independent acceptance.** The exponent-only conjugate-symmetry comparison is rejected and not implemented; a complete overflow-safe comparison retaining exponent **and** significand information, with literal boundary tests, is required before T6.3. The proposed replacement contract, predeclared fixtures and independently derived expected results are recorded in `T6.3.0-NUMERICAL-REFINEMENT.md` sections 2-5 |
+| F28 real reconstruction | **Open blocking obligation for T6.3 - resolution proposed at T6.3.0 and corrected at T6.3.0-R1, pending independent acceptance.** The exponent-only conjugate-symmetry comparison is rejected and not implemented; a complete overflow-safe comparison retaining exponent **and** significand information, with literal boundary tests, is required before T6.3. The corrected replacement contract, predeclared fixtures and independently derived expected results are recorded in `T6.3.0-NUMERICAL-REFINEMENT.md` sections 2-6 and 11 with raw output in `scripts/t6-3-0-conjugate-symmetry-reference-output.txt` |
 | F29 implementation consistency | Work/memory formulas reconciled with actual passes and allocation inventory; tolerance example corrected; the "caller tolerances are always looser" claim removed; radix-2/Bluestein memory description corrected; completion-checkpoint test pattern and integer modular phase reduction adopted |
 | F30 namespace collision | `TensorSpace.SignalProcessing.Fourier` renamed `TensorSpace.SignalProcessing.FourierTransforms` because it shadows MathNet's `Fourier` class at `SpectralEstimator.cs` line 162; T1 unchanged |
 | F31 invocation-count test | The vacuous counter is replaced by a counting adapter wrapping the delegates the operation actually calls; zero invocations asserted after argument rejection in both directions |
@@ -149,7 +149,7 @@ T6.0-R1 records findings **F01–F15** and T6.0-R2 records **F16–F25**, both w
 1. **No production Fourier code exists**, so every numerical statement in this design set is a definition, a derivation, or a verified backend statement — none is measured production behavior. Measured probe data is labelled informational.
 2. **T1 is not modified.** Its provider-global dependence and its Bluestein-unmodelled estimates remain pre-existing limitations, recorded for the reviewer.
 3. **Residual vendor process-global parallel context.** `MathNet.Numerics.Threading.CommonParallel` remains shared for internally parallel transform cases; it is scheduling-only and documented, not eliminated.
-4. **F28 remains open** and is an explicit prerequisite for T6.3 real reconstruction; it does not block T6.1, which does not implement reconstruction. A complete replacement contract and independent fixture set were proposed at T6.3.0 (`T6.3.0-NUMERICAL-REFINEMENT.md`); F28 stays open until that proposal is independently accepted, and T6.3 remains unauthorized.
+4. **F28 remains open** and is an explicit prerequisite for T6.3 real reconstruction; it does not block T6.1, which does not implement reconstruction. A corrected replacement contract and an extended independent fixture set were proposed at T6.3.0 and corrected at T6.3.0-R1 (`T6.3.0-NUMERICAL-REFINEMENT.md` sections 2-6 and 11); F28 stays open until that proposal is independently accepted, and T6.3 remains unauthorized.
 
 **Resolved by independent review (F25):** the hosted-run reconciliation blocker is closed. Workflows #68 (`2a77642…`, run 48831788997), #69 (`689c9a1…`, run 48832894071), #70 (`17284d9…`, run 48927484368) and #71 (`d4d84a1…`, run 48927656258) all succeeded; the Windows and Ubuntu logs for #69 and #71 were inspected by the independent reviewer and show 588/588 tests passing with zero failures, zero skipped tests, zero build warnings and zero build errors, and the isolated external package-only consumer passed.
 
@@ -176,3 +176,21 @@ self-paired rules, and a 25-fixture independent reference set whose expected val
 without production code. No production reconstruction code, public member, error code,
 dependency, package version or serialization change was made; all 921 accepted regression tests
 remain. F28 is still open and T6.3 is still unauthorized.
+
+**Corrected by T6.3.0-R1 numerical refinement (F94-F98, pending independent acceptance):** the
+F28 proposal is re-specified after independent review. The misuse of Sterbenz's lemma is removed
+and the residual components are ordinary rounded binary64 operations, with `3.0 - 2^-52` and
+`1.0 - 2^-53` as counterexamples; the scaled-norm overflow guarantee is restated (no intermediate
+can overflow, the final product overflows only above `2^1024 - 2^970`, and the earlier
+"therefore unrepresentable norm" implication is false at `large = DBL_MAX`, `small = +0.0`);
+computed acceptance and exact mathematical acceptance are separated into two named contracts and
+the unsupported universal `2u` divergence band is replaced by named divergence classes; the
+checkpoint inventory is recalculated to `3*N + floor(N/2) + 5` over eight labels; `E_imag` gains an
+overflow-safe evaluation order `((C1*u)*L)*(|alpha_i|*N)*M` with a finiteness proof, the maximum
+complex modulus convention, and zero/subnormal/nonrepresentable threshold rules; and the reference
+generator gains two-component norm-overflow fixtures, ordinary 3-4-5 fixtures, output-acceptance
+boundary fixtures and budget-boundary fixtures, replaces the logarithm-based exponent oracle with
+exact `math.frexp` extraction, reconciles failure precedence with the algorithm, and exits
+nonzero on unexpected results. No production assembly, public API, dependency, package version or
+serialization change was made; all 921 accepted regression tests remain. F28 is still open and T6.3
+is still unauthorized.

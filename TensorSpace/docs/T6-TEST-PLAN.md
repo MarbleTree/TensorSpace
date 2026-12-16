@@ -145,21 +145,39 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 - `Reconstruct` never repairs: the input is unchanged and no symmetrized output is produced on failure.
 - Tolerance composition asserted with the **four-component scale** `max(|a.re|,|a.im|,|b.re|,|b.im|)` and the overflow-safe comparison form; asserted that a pair whose difference overflows to `±Inf` fails rather than passing (F06).
 - Post-inverse imaginary-residual acceptance asserted against the **separate** output threshold `E_imag = E_abs(N, x, α_i)` in normalized inverse-output units with an inclusive boundary: an output imaginary part above it fails with `fourier.real_part_not_representable` and publishes no result. A fixture with deliberately approximate (within-tolerance) input symmetry is asserted to be **accepted at the input** and still bounded at the output — the two concerns are not conflated (F20).
-- **T6.3.0 predeclared fixture set (F28 resolution, literals from
+- **T6.3.0 / T6.3.0-R1 predeclared fixture set (F28 resolution, literals from
   `scripts/t6-3-0-conjugate-symmetry-reference-output.txt`).** Boundary family around
-  `rho = tau = 3`: `rho == tau` accepts; the binary predecessor of `3.0`
-  (`0x1.7fffffffffffffp+1`) accepts; the binary successor of `3.0`
-  (`0x1.8000000000001p+1`) rejects; a fixture whose residual and tolerance share a binary
-  exponent but differ in value rejects (the exponent-only rule would accept - this is the
-  discriminating case). Zero, signed-zero and subnormal fixtures assert that `rho = 0` accepts
-  against any nonnegative tolerance, that `-0.0` and `+0.0` residuals decide identically, and
-  that a subnormal residual is compared as-is with no promotion. `DBL_MAX` fixtures assert that
-  `rho` stays finite for maximal finite components and that no spurious tolerance overflow is
-  inferred. A tolerance-overflow fixture (`absTol = DBL_MAX`, `relTol = 2`, `sigma = DBL_MAX`)
-  asserts rejection with the operands reported and no published result. Odd and even lengths,
-  DC and Nyquist self-paired bins, and an approximate-symmetry fixture that passes input
-  validation but fails output imaginary-residual acceptance are asserted from the same
-  literals.
+  `rho = tau = 3`: `rho == tau` accepts (boundary equality); `absTol = 0x1.7fffffffffffffp+1`
+  (the binary predecessor of `3.0`) against `rho = 3.0` **rejects**; `absTol = 0x1.8000000000001p+1`
+  (the binary successor of `3.0`) against `rho = 3.0` accepts; a residual one ULP above
+  `3.0` (`0x1.8000000000001p+1`) against `tau = 3.0` rejects; a fixture whose residual and
+  tolerance share a binary exponent but differ in value rejects (the exponent-only rule would
+  accept - this is the discriminating case). Zero, signed-zero and subnormal fixtures assert that
+  `rho = 0` accepts against any nonnegative tolerance, that `-0.0` and `+0.0` residuals decide
+  identically, and that a subnormal residual is compared as-is with no promotion. `DBL_MAX`
+  fixtures assert that `rho` stays finite for maximal finite components and that no spurious
+  tolerance overflow is inferred. A tolerance-overflow fixture (`absTol = DBL_MAX`, `relTol = 2`,
+  `sigma = DBL_MAX`) asserts rejection with the operands reported and no published result. Odd
+  and even lengths, DC and Nyquist self-paired bins (`N = 1` has the DC bin only and no Nyquist
+  bin), and an approximate-symmetry fixture that passes input validation but fails output
+  imaginary-residual acceptance are asserted from the same literals.
+- **T6.3.0-R1 additional fixture families (same reference output).** Component-rounding fixtures
+  `CR1`, `CR2` (`a=(3.0,0)`, `b=(-2^-52,0)`): the computed `dr` is `3.0` while the exact
+  difference is `3 + 2^-52`, so computed acceptance at boundary equality and exact-mathematical
+  acceptance are asserted as **different contracts**, and the same pair with
+  `absTol = 0x1.7fffffffffffffp+1` rejects. Two-component norm-overflow fixtures `NO1`
+  (`dr = di = 1.3e308`, both finite, `rho = +Inf` fails as a nonrepresentable residual with the
+  operands reported) and `NO2` (`dr = di = 1.2e308`, `rho = 1.697056274847714e+308` stays finite
+  and accepts). Ordinary 3-4-5 fixtures `PY1`-`PY3` assert `rho == 5.0` bitwise, acceptance at
+  `absTol = 5.0` (boundary equality), rejection at `absTol = 0x1.3ffffffffffffp+2`, and
+  independence of the sign of the imaginary component. Output-acceptance boundary fixtures
+  `E1`-`E8` assert the inclusive boundary at `E_imag = 2.2737367544323206e-13`, one-ULP-above
+  rejection, one-ULP-below acceptance, the zero-threshold rule (`M = +0.0` requires exactly-zero
+  imaginary parts), the subnormal-threshold rule, and that a non-finite `E_imag` fails with the
+  operands reported and publishes nothing. Budget-boundary fixtures assert the literal work,
+  memory and checkpoint figures of `T6.3.0-NUMERICAL-REFINEMENT.md` section 5.11 (`N = 1`, `8`,
+  `1023`, `65536`, `2^29`) at budget equality and one unit/byte below, plus the `3*N + floor(N/2) + 5`
+  observer count and its eight-label set, **before** any production reconstruction exists.
 
 ### 3.8 Invalid and extreme inputs
 

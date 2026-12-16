@@ -98,7 +98,7 @@ Contract (F06, corrected by F20 — fully specified, no silent repair):
 floor(N/2) + 1
 ```
 
-  For `N = 7`: three ordinary pairs `(1,6), (2,5), (3,4)` plus the self-paired DC bin — **four** comparisons. For `N = 8`: three ordinary pairs `(1,7), (2,6), (3,5)` plus the two self-paired bins DC (`k = 0`) and Nyquist (`k = 4`) — **five** comparisons. The earlier `⌈N/2⌉` count is replaced (F20).
+  For `N = 7`: three ordinary pairs `(1,6), (2,5), (3,4)` plus the self-paired DC bin — **four** comparisons. For `N = 8`: three ordinary pairs `(1,7), (2,6), (3,5)` plus the two self-paired bins DC (`k = 0`) and Nyquist (`k = 4`) — **five** comparisons. For `N = 1`: one self-paired bin, the DC bin, and **no** Nyquist bin (`N/2 = 0.5` is not a bin index and `N` is odd) — **one** comparison. The earlier `⌈N/2⌉` count is replaced (F20).
 - **Comparison scale and residual norm.** For an ordinary pair the residual is the complex difference `r = a − conj(b)` with `a = input[k]`, `b = input[(N − k) mod N]`, and the scale is the maximum of the four component magnitudes `max(|a.re|, |a.im|, |b.re|, |b.im|)` — no squaring, no Euclidean norm, so no intermediate can overflow. For a self-paired bin the residual is `|input[k].im|` and the scale is `max(|input[k].re|, |input[k].im|)`.
 - **Superseded comparison (F28, corrected at T6.3.0).** The exponent-only form drafted here is
   **rejected and must not be implemented**; it is retained only as a record of the decision:
@@ -114,9 +114,10 @@ AcceptPair(a, b, absTol, relTol):        (SUPERSEDED - exponent-only, F28)
 ```
 
   Comparing binary **exponents** discards the significand: any residual in `[bound, 2*bound)`
-  accepts, so unequal values that share a binary exponent are accepted as equal. Four of the
-  25 fixtures in `scripts/t6-3-0-conjugate-symmetry-reference-output.txt` (B2, B3, B4, P3) are
-  decided wrongly by this rule against exact rational arithmetic.
+  accepts, so unequal values that share a binary exponent are accepted as equal. Six of the 32
+  pair and self-paired fixtures in `scripts/t6-3-0-conjugate-symmetry-reference-output.txt`
+  (B2, B3, B4, P3, CR2, PY2) are decided wrongly by this rule against the replacement contract
+  and against exact rational arithmetic.
 
 - **Replacement conjugate-symmetry acceptance contract (F28 resolution, proposed at T6.3.0).**
   The decision keeps the residual significand and compares in binary64; full derivation, lemmas
@@ -145,15 +146,23 @@ AcceptSelfPaired(re, im, absTol, relTol) -> {decision, rho, sigma, tau}:
     return (rho <= tau)
 ```
 
-  `dr` and `di` are exact when both operands are finite (Sterbenz), so the residual carries no
-  rounding of its own. `ComplexNorm` is the accepted overflow-safe scaled 2-norm of section 8
-  (`larger * sqrt(1 + (smaller/larger)^2)`), never `sqrt(dr^2 + di^2)`. The tolerance product **is**
-  materialized in binary64, so an overflowing tolerance is observable and reportable; `Math.ILogB`,
-  `Math.ScaleB` and `TryMultiplyDivide` are not used by the decision. A non-finite `tau` fails with
-  the operands (`absTol`, `relTol`, `sigma`) reported in the diagnostic rather than a fabricated
-  `+Infinity` bound. The boundary is inclusive: `rho == tau` accepts. For a self-paired bin the
-  residual is the single imaginary component, so `relTol >= 1` makes the relative term vacuous and
-  only `absTol` is meaningful there.
+  `dr` and `di` are **ordinary rounded binary64 operations** - one IEEE subtraction and one
+  IEEE addition. Nothing claims they are exact: Sterbenz's lemma is conditional (`y/2 <= x <= 2y`
+  for `x >= y > 0`) and the operands of a conjugate-pair residual do not satisfy that hypothesis,
+  so `3.0 - 2^-52 = 3.0` and `1.0 - 2^-53 = 0.9999999999999999` are rounded (fixture `CR1` makes
+  the consequence observable in the decision). `ComplexNorm` is the accepted overflow-safe scaled
+  2-norm of section 8 (`larger * sqrt(1 + (smaller/larger)^2)`), never `sqrt(dr^2 + di^2)`; no
+  intermediate can overflow, and the only overflow risk is the final multiplication, above
+  `2^1024 - 2^970`. A `rho` of `+Infinity` - from a non-finite component or from two finite
+  components whose norm overflows (fixture `NO1`, `dr = di = 1.3e308`) - is a nonrepresentable
+  residual failure with the operands reported. The tolerance product **is** materialized in
+  binary64, so an overflowing tolerance is observable and reportable; `Math.ILogB`, `Math.ScaleB`
+  and `TryMultiplyDivide` are not used by the decision. Failure precedence is fixed: a non-finite
+  residual component is reported before a non-finite tolerance is ever considered. A non-finite
+  `tau` fails with the operands (`absTol`, `relTol`, `sigma`) reported in the diagnostic rather
+  than a fabricated `+Infinity` bound. The boundary is inclusive: `rho == tau` accepts. For a
+  self-paired bin the residual is the single imaginary component, so `relTol >= 1` makes the
+  relative term vacuous and only `absTol` is meaningful there.
 - **Reported diagnostics, with units (F20).** On success the result reports two residuals in **different** units, and they are never conflated:
   * `MaxSymmetryResidual` — the largest accepted pair residual, in **original input coefficient units** (the units in which the caller supplied `input`). It is **not** scaled by the inverse normalization factor.
   * `MaxOutputImaginaryResidual` — the largest absolute imaginary part of the inverse-transform output, in **normalized inverse-output units** (after `ScaleFactor` has been applied).
@@ -161,7 +170,7 @@ AcceptSelfPaired(re, im, absTol, relTol) -> {decision, rho, sigma, tau}:
   1. **Input conjugate-symmetry acceptance** — the pairwise test above, in input units, against the caller-supplied `context.AbsoluteTolerance` / `context.RelativeTolerance`.
   2. **Genuine imaginary content arising from approximate symmetry** — an input that is symmetric only within tolerance contributes real imaginary content to the inverse output. That content is *not* numerical error and is **not** bounded by the transform error model.
   3. **Numerical inverse-transform error** — the model bound `E_abs(N, x, α)` of `T6-NUMERICAL-SPEC.md` §5.
-  4. **Output imaginary-residual acceptance** — a separately documented threshold in normalized inverse-output units, `E_imag = E_abs(N, x, α_i)`, with an **inclusive** boundary (`residual ≤ E_imag` passes). Because concern 2 exists, approximate input symmetry does **not** guarantee that the output imaginary part contains only numerical error; `E_imag` is stated as its own acceptance criterion rather than derived from concern 1.
+  4. **Output imaginary-residual acceptance** — a separately documented threshold in normalized inverse-output units, `E_imag = E_abs(N, x, α_i)`, with an **inclusive** boundary (`residual ≤ E_imag` passes). `E_imag` is evaluated in the overflow-safe order `((C₁·u)·L)·(|α_i|·N)·M` (F97), with `M` the **maximum complex modulus** of the input spectrum under the accepted F35 convention, not the maximum of the individual components; that ordering keeps `E_imag` finite for every finite `M` because `2⁻⁴⁷·31·2²⁹·(1+u) < 1`. A zero `M` gives a zero threshold that requires exactly-zero imaginary parts; a subnormal threshold is compared as an ordinary binary64 value; a non-finite `E_imag` (reachable only through a non-finite `M`) is a nonrepresentable output threshold that **fails** with the operands reported and publishes nothing. Because concern 2 exists, approximate input symmetry does **not** guarantee that the output imaginary part contains only numerical error; `E_imag` is stated as its own acceptance criterion rather than derived from concern 1. Full derivation and fixtures `E1`-`E8` are in `T6.3.0-NUMERICAL-REFINEMENT.md` sections 3.2 and 5.10.
 - **Post-inverse acceptance.** The returned `ImmutableArray<double>` is published only if every output imaginary part satisfies concern 4. Violation fails with `fourier.real_part_not_representable` and publishes no partial result.
 - **Nonrepresentable diagnostics (F20, consistent with `NumericResult` failure semantics).** A non-finite residual, or a tolerance bound that overflows, is a **failure**: the operation returns the failure `NumericResult` (`fourier.conjugate_symmetry_violation` for a symmetry failure, `fourier.real_part_not_representable` for an output-residual failure). No `+∞` diagnostic is smuggled into a success object.
 - **No repair.** The operation never symmetrizes, averages, reflects, or otherwise modifies an asymmetric input; it rejects it with `fourier.conjugate_symmetry_violation`, whose message reports the first offending index, the largest observed residual, and the tolerance used.

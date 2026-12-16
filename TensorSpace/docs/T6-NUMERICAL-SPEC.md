@@ -130,11 +130,14 @@ with `E_abs` from §5, and assert the DC and Nyquist imaginary parts are within 
 above remain the accepted rule for tolerance validation and for overflow-safe magnitude reuse,
 but they are **not** the conjugate-symmetry acceptance decision: comparing `ILogB` exponents
 discards the significand and accepts residuals up to twice the bound. T6.3 implements the
-replacement contract in `T6.3.0-NUMERICAL-REFINEMENT.md` sections 2-4 - exact component
-differences `dr = a.re - b.re` and `di = a.im + b.im`, overflow-safe complex 2-norm `rho`,
-four-component scale `sigma = max(|a.re|,|a.im|,|b.re|,|b.im|)`, checked-add tolerance
+replacement contract in `T6.3.0-NUMERICAL-REFINEMENT.md` sections 2-4 - ordinary rounded binary64
+component differences `dr = fl(a.re - b.re)` and `di = fl(a.im + b.im)` (no exactness is claimed:
+Sterbenz's lemma is conditional and does not apply to these operands), overflow-safe complex 2-norm
+`rho`, four-component scale `sigma = max(|a.re|,|a.im|,|b.re|,|b.im|)`, checked-add tolerance
 `tau = absTol + relTol*sigma`, and the inclusive binary64 decision `rho <= tau`. A non-finite
-residual or a non-finite `tau` is a failure with the operands reported, never a fabricated bound.
+residual component, a non-finite `rho`, or a non-finite `tau` is a failure with the operands
+reported, never a fabricated bound, and that precedence order is fixed once for the algorithm and
+the reference.
 
 ## 5. Floating-point error model
 
@@ -210,6 +213,19 @@ E_rel(N)                = C₃ · u · L(N)                               (Parse
 `E_abs` is the acceptance criterion for every transform comparison in `T6-TEST-PLAN.md`. The normwise form of §5 carries **no engineering constant of its own**; where a 2-norm comparison is used it is derived from the per-element threshold through `‖e‖₂ ≤ √N · max|e[k]|`, the only relationship the design establishes between the two forms (§9.4 records why the measured normwise ratios are larger than the per-element ones).
 
 **Magnitude convention (F35, T6.1-R1).** `M = max|x[n]|` above means the **maximum complex modulus**, and the test helper computes it that way with an overflow-safe hypotenuse (`m = max(|a|,|b|); |z| = m · sqrt(1 + (min/m)²)`), so `‖x‖₂ ≤ √N · M` exactly as used in the models above. The first T6.1 test helper instead took the maximum of the individual real and imaginary components, which only supports the looser `‖x‖₂ ≤ √(2N) · M`; the helper was corrected to the documented convention rather than the derivation being re-written. Because the corrected `M` is never smaller than the component-wise one, every bound in this section only becomes looser under the correction, and no predeclared constant changes.
+
+**Evaluation order of the per-element threshold (F97, T6.3.0-R1).** Every threshold of the form
+`C · u · L(N) · |α| · N · M` is evaluated as `((C · u) · L) · (|α| · N) · M`, left to right as
+written, and never with `M · N` formed first. `C₁ = 64 = 2⁶`, `C₂ = 128 = 2⁷` and `C₃ = 256 = 2⁸`
+are powers of two, so `C · u` is exact; `L(N) ≤ 31` for every admissible length, so `(C · u) · L`
+is exact; and `|α| · N ≤ N · (1 + u) ≤ 2²⁹ · (1 + u)` because `α` is the reported binary64
+`ScaleFactor` and `N ≤ 2²⁹`. For the per-element threshold the leading factor is therefore at most
+`2⁻⁴⁷ · 31 · 2²⁹ · (1 + u) < 1`, so `E_abs` (and the output threshold `E_imag = E_abs(N, x, α_i)`
+of `T6-FOURIER-CONTRACTS.md` §4) cannot overflow for finite `M`, while forming `M · N` first does
+overflow at `N = 2²⁹`, `M = DBL_MAX` (`+Inf` against the mandated order's `2.057296525797633e+304`).
+A threshold that rounds to a subnormal value is compared as an ordinary binary64 value, and a
+non-finite threshold (reachable only through a non-finite `M`, i.e. a complex element whose
+modulus overflows) is a nonrepresentable bound that **fails** rather than accepting.
 
 **Relative reconstruction error (F35, T6.1-R1).** A comparison of `‖output‖₂` against `‖input‖₂` is a **norm-preservation** test, not a reconstruction test, and is named as such. A genuine relative reconstruction error is defined against an independently computed expected target:
 

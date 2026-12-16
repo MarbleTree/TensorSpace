@@ -385,12 +385,26 @@ bins use `rho = |im|` and `sigma = max(|re|,|im|)`.
 `24*N + 1024` radix-2 and `40*N + 32*m + 1024` Bluestein (section 5). The comparison allocates
 nothing, so no new allocation appears in the inventory. The implemented T6.1 checkpoint inventory
 `3*N + 4` (section 6) is unchanged; the T6.3 reconstruction checkpoint inventory is
-predeclared in `T6.3.0-NUMERICAL-REFINEMENT.md` section 6 as `5*N + floor(N/2) + 5` observer
-invocations with the labels listed there.
+predeclared in `T6.3.0-NUMERICAL-REFINEMENT.md` section 6 as `3*N + floor(N/2) + 5` observer
+invocations with the labels listed there (recalculated at T6.3.0-R1 from the proposed passes).
 
 **Execution contracts carried forward unchanged:** F19 cancellation precedence, resource-budget
 failure before input read, deadline equality at `elapsed == deadline`, atomic result publication
 with final publication checks, and the uninterruptible backend call.
+
+**T6.3.0-R1 corrections (F94-F98, this round).** The proposal above was corrected after
+independent review; the corrections are recorded in `T6.3.0-NUMERICAL-REFINEMENT.md` section 11
+and are re-verified by a regenerated reference run. The checkpoint inventory is
+**`3*N + floor(N/2) + 5`** observer invocations over eight labels (the earlier `5*N + floor(N/2) + 5`
+figure double-counted a separate `output acceptance` pass alongside `output normalization`; the
+accepted T6.1 fusion of the finite-output scan with normalization is preserved). The residual
+components are ordinary rounded binary64 operations, the Sterbenz claim is removed, the scaled-norm
+overflow guarantee is restated with its counterexample, the universal `2u` divergence-band claim is
+removed in favour of named divergence classes, `E_imag` gains an overflow-safe evaluation order with
+a finiteness proof and zero/subnormal/nonrepresentable rules, and the reference generator gains
+two-component norm-overflow fixtures, ordinary 3-4-5 fixtures, output-acceptance boundary fixtures,
+budget-boundary fixtures, exact `math.frexp` exponent extraction and a nonzero exit status on
+unexpected results. The accepted work and memory rows are unchanged.
 
 **Independent evidence:** `scripts/t6-3-0-conjugate-symmetry-reference.py` (25 fixtures, three
 oracles: exponent-only, replacement contract, exact rational) and

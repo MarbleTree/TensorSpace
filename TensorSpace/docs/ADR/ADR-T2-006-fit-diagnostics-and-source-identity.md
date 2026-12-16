@@ -2,9 +2,11 @@
 
 - **Status:** T2.6.0 design proposal refined in T2.6.0-R1 and T2.6.0-R2, implemented and
   independently refined in T2.6.1, T2.6.1-R1, T2.6.1-R2, T2.6.2, T2.6.2-R1 and T2.6.2-R2,
-  and scientifically integrated and closed in T2.6.3. **Awaiting final independent
-  acceptance of T2.6.3.** T2.0–T2.5 remain accepted and closed; nothing in this ADR reopens
-  them. T6.3 remains blocked by F28 and was not begun.
+  scientifically integrated and closed in T2.6.3, and **independently accepted by the architect
+  at head `d8e3257a8a99138058b7a21653c8655884f2f078` (workflow #115)**. T2.0–T2.5 remain
+  accepted and closed; nothing in this ADR reopens them. The post-acceptance administrative
+  corrections recorded in `T2.6-CLOSURE.md` §13 change no accepted literal, test, public API,
+  package version or milestone status. T6.3 remains blocked by F28 and was not begun.
 - **Date:** 2026-12-14 (T2.6.0, T2.6.0-R1 and T2.6.0-R2)
 - **Decision owner:** TensorSpace numerical review
 - **T2.6.0 baseline:** `39138ce67cf58b5090d707cc7d3b89ad481a20ce` (accepted T6.2 closure).
