@@ -20,4 +20,20 @@ internal sealed class FourierAlgorithmDescriptors
         "none",
         optionsSchemaVersion: "1",
         outputSchemaVersion: "1");
+
+    internal static readonly AlgorithmDescriptor RealForward = new(
+        "fourier.real-forward",
+        new Version(1, 0, 0),
+        AlgorithmCapability.Transform,
+        "none",
+        optionsSchemaVersion: "1",
+        outputSchemaVersion: "1");
+
+    internal static readonly AlgorithmDescriptor RealReconstruct = new(
+        "fourier.real-reconstruct",
+        new Version(1, 0, 0),
+        AlgorithmCapability.Transform,
+        "none",
+        optionsSchemaVersion: "1",
+        outputSchemaVersion: "1");
 }

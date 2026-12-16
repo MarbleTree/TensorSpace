@@ -75,12 +75,14 @@ public sealed class FourierTransformResult
         AlgorithmDescriptor expectedAlgorithm = direction == FourierDirection.Forward
             ? FourierAlgorithmDescriptors.Forward
             : FourierAlgorithmDescriptors.Inverse;
-        if (!algorithm.Version.Equals(expectedAlgorithm.Version)
-            || !algorithm.Id.Equals(expectedAlgorithm.Id)
-            || algorithm.Capability != expectedAlgorithm.Capability
-            || !algorithm.RequiredSamplingAssumption.Equals(expectedAlgorithm.RequiredSamplingAssumption)
-            || !algorithm.OptionsSchemaVersion.Equals(expectedAlgorithm.OptionsSchemaVersion)
-            || !algorithm.OutputSchemaVersion.Equals(expectedAlgorithm.OutputSchemaVersion))
+        // T6.3: ForwardReal publishes this same full complex result type with its own registered descriptor
+        // (T6-FOURIER-CONTRACTS.md section 11), so the Forward direction accepts either registered forward
+        // descriptor; the Inverse direction keeps its single registered descriptor.
+        AlgorithmDescriptor alternateAlgorithm = direction == FourierDirection.Forward
+            ? FourierAlgorithmDescriptors.RealForward
+            : expectedAlgorithm;
+        if (!AlgorithmDescriptorMatches(algorithm, expectedAlgorithm)
+            && !AlgorithmDescriptorMatches(algorithm, alternateAlgorithm))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(algorithm),
@@ -116,4 +118,14 @@ public sealed class FourierTransformResult
     public FourierBackendProvenance Backend { get; }
 
     public AlgorithmDescriptor Algorithm { get; }
+
+    private static bool AlgorithmDescriptorMatches(AlgorithmDescriptor algorithm, AlgorithmDescriptor registered)
+    {
+        return algorithm.Version.Equals(registered.Version)
+            && algorithm.Id.Equals(registered.Id)
+            && algorithm.Capability == registered.Capability
+            && algorithm.RequiredSamplingAssumption.Equals(registered.RequiredSamplingAssumption)
+            && algorithm.OptionsSchemaVersion.Equals(registered.OptionsSchemaVersion)
+            && algorithm.OutputSchemaVersion.Equals(registered.OutputSchemaVersion);
+    }
 }

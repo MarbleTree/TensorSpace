@@ -457,6 +457,55 @@ if (maximumReconstructionError > 1e-12 || reconstructed.ScaleFactor != 0.25 || r
 }
 Console.WriteLine($"T6.1 Fourier inverse: scale={reconstructed.ScaleFactor}; max complex reconstruction error={maximumReconstructionError:E}; provider={FourierBackendProvenance.ProviderName}");
 
+// T6.3 real-input forward transform and real reconstruction, reached through package references only.
+FourierTransformResult realForward = Require(fourier.ForwardReal(originalValues, FourierNormalization.Backward, context));
+if (realForward.Length != 4
+	|| realForward.Direction != FourierDirection.Forward
+	|| realForward.Normalization != FourierNormalization.Backward
+	|| realForward.Algorithm.Id != "fourier.real-forward"
+	|| realForward.ScaleFactor != 0.25
+	|| realForward.BackendPath != FourierBackendPath.Radix2
+	|| realForward.InternalTransformLength != 4)
+{
+	throw new InvalidOperationException("T6.3 real-input forward provenance or normalization mismatch.");
+}
+for (int index = 0; index < 4; index = index + 1)
+{
+	if (realForward.Coefficient[index].Real != coefficients.Coefficient[index].Real
+		|| realForward.Coefficient[index].Imaginary != coefficients.Coefficient[index].Imaginary)
+	{
+		throw new InvalidOperationException("T6.3 real-input forward differs from the complex forward of the same signal.");
+	}
+}
+FourierRealReconstructor realReconstructor = new();
+FourierRealReconstructionResult realReconstruction = Require(realReconstructor.Reconstruct(realForward.Coefficient.AsSpan(), FourierNormalization.Backward, context));
+if (realReconstruction.Length != 4
+	|| realReconstruction.Direction != FourierDirection.Inverse
+	|| realReconstruction.Normalization != FourierNormalization.Backward
+	|| realReconstruction.Algorithm.Id != "fourier.real-reconstruct"
+	|| realReconstruction.ScaleFactor != 0.25
+	|| realReconstruction.Value.Length != 4
+	|| realReconstruction.MaxSymmetryResidual > 1e-12
+	|| realReconstruction.MaxOutputImaginaryResidual > 1e-12)
+{
+	throw new InvalidOperationException("T6.3 real reconstruction metadata mismatch.");
+}
+double maximumRealReconstructionError = 0d;
+for (int index = 0; index < 4; index = index + 1)
+{
+	if (realReconstruction.Value[index] != reconstructed.Coefficient[index].Real * reconstructed.ScaleFactor)
+	{
+		throw new InvalidOperationException("T6.3 real reconstruction differs from the published real part of the complex inverse.");
+	}
+
+	maximumRealReconstructionError = Math.Max(maximumRealReconstructionError, Math.Abs(realReconstruction.Value[index] - originalValues[index]));
+}
+if (maximumRealReconstructionError > 1e-12)
+{
+	throw new InvalidOperationException("T6.3 real reconstruction does not restore the original real signal.");
+}
+Console.WriteLine($"T6.3 real forward: N={realForward.Length}; algorithm={realForward.Algorithm.Id}; scale={realForward.ScaleFactor}; T6.3 real reconstruction: max symmetry residual={realReconstruction.MaxSymmetryResidual:E}; max imaginary residual={realReconstruction.MaxOutputImaginaryResidual:E}; max real restoration error={maximumRealReconstructionError:E}");
+
 // T6.2 general-purpose frequency coordinates and coefficient permutations, reached through package references only.
 FourierFrequencyUtility frequencyUtility = new();
 FourierBinCoordinate nyquistBin = frequencyUtility.Resolve(4, 8);
