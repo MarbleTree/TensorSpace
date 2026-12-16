@@ -100,19 +100,60 @@ floor(N/2) + 1
 
   For `N = 7`: three ordinary pairs `(1,6), (2,5), (3,4)` plus the self-paired DC bin — **four** comparisons. For `N = 8`: three ordinary pairs `(1,7), (2,6), (3,5)` plus the two self-paired bins DC (`k = 0`) and Nyquist (`k = 4`) — **five** comparisons. The earlier `⌈N/2⌉` count is replaced (F20).
 - **Comparison scale and residual norm.** For an ordinary pair the residual is the complex difference `r = a − conj(b)` with `a = input[k]`, `b = input[(N − k) mod N]`, and the scale is the maximum of the four component magnitudes `max(|a.re|, |a.im|, |b.re|, |b.im|)` — no squaring, no Euclidean norm, so no intermediate can overflow. For a self-paired bin the residual is `|input[k].im|` and the scale is `max(|input[k].re|, |input[k].im|)`.
-- **Overflow-safe comparison (concrete algorithm).** `a − b` can overflow to `±Inf` and `rel · scale` can overflow to `Inf`, so neither is formed naively; the accepted exponent-scaled helpers (`Math.ILogB`, `Math.ScaleB`, `TryMultiplyDivide`, checked add) are used:
+- **Superseded comparison (F28, corrected at T6.3.0).** The exponent-only form drafted here is
+  **rejected and must not be implemented**; it is retained only as a record of the decision:
 
 ```
-AcceptPair(a, b, absTol, relTol):
-    r      = a − conj(b)                                (complex; may be non-finite)
-    if r.re or r.im is NaN or infinite → FAIL            (nonrepresentable residual)
+AcceptPair(a, b, absTol, relTol):        (SUPERSEDED - exponent-only, F28)
+    r      = a - conj(b)                                (complex; may be non-finite)
+    if r.re or r.im is NaN or infinite -> FAIL            (nonrepresentable residual)
     scale  = max(|a.re|, |a.im|, |b.re|, |b.im|)
-    eResid = max(ILogB(|r.re|), ILogB(|r.im|))          (−∞ for an exact zero residual)
+    eResid = max(ILogB(|r.re|), ILogB(|r.im|))          (-inf for an exact zero residual)
     bound  = AddChecked(absTol, TryMultiplyDivide(relTol, scale))
     ACCEPT iff eResid <= ILogB(bound)                   (inclusive boundary)
 ```
 
-  Tolerance **addition** is checked, tolerance **multiplication** is exponent-scaled so `relTol · scale` is never materialized when it would overflow, and a negative or non-finite tolerance is rejected in argument validation before the loop. A difference that overflowed to `±Inf` therefore **fails** rather than passing.
+  Comparing binary **exponents** discards the significand: any residual in `[bound, 2*bound)`
+  accepts, so unequal values that share a binary exponent are accepted as equal. Four of the
+  25 fixtures in `scripts/t6-3-0-conjugate-symmetry-reference-output.txt` (B2, B3, B4, P3) are
+  decided wrongly by this rule against exact rational arithmetic.
+
+- **Replacement conjugate-symmetry acceptance contract (F28 resolution, proposed at T6.3.0).**
+  The decision keeps the residual significand and compares in binary64; full derivation, lemmas
+  and fixtures are in `T6.3.0-NUMERICAL-REFINEMENT.md` sections 2-5:
+
+```
+ValidateTolerances(absTol, relTol):
+    reject NaN, +/-Inf, and negative values before any loop        (accepted rule)
+
+AcceptPair(a, b, absTol, relTol) -> {decision, rho, sigma, tau}:
+    dr = a.re - b.re ; di = a.im + b.im
+    if dr or di is not finite          -> FAIL nonrepresentable residual
+    rho = ComplexNorm(dr, di)
+    if rho is not finite               -> FAIL nonrepresentable residual
+    sigma = max(|a.re|, |a.im|, |b.re|, |b.im|)
+    term = relTol * sigma
+    tau  = absTol + term
+    if tau is not finite               -> FAIL nonrepresentable tolerance
+    return (rho <= tau)                                           (inclusive)
+
+AcceptSelfPaired(re, im, absTol, relTol) -> {decision, rho, sigma, tau}:
+    rho = |im|
+    sigma = max(|re|, |im|)
+    tau = absTol + relTol * sigma
+    if tau is not finite               -> FAIL nonrepresentable tolerance
+    return (rho <= tau)
+```
+
+  `dr` and `di` are exact when both operands are finite (Sterbenz), so the residual carries no
+  rounding of its own. `ComplexNorm` is the accepted overflow-safe scaled 2-norm of section 8
+  (`larger * sqrt(1 + (smaller/larger)^2)`), never `sqrt(dr^2 + di^2)`. The tolerance product **is**
+  materialized in binary64, so an overflowing tolerance is observable and reportable; `Math.ILogB`,
+  `Math.ScaleB` and `TryMultiplyDivide` are not used by the decision. A non-finite `tau` fails with
+  the operands (`absTol`, `relTol`, `sigma`) reported in the diagnostic rather than a fabricated
+  `+Infinity` bound. The boundary is inclusive: `rho == tau` accepts. For a self-paired bin the
+  residual is the single imaginary component, so `relTol >= 1` makes the relative term vacuous and
+  only `absTol` is meaningful there.
 - **Reported diagnostics, with units (F20).** On success the result reports two residuals in **different** units, and they are never conflated:
   * `MaxSymmetryResidual` — the largest accepted pair residual, in **original input coefficient units** (the units in which the caller supplied `input`). It is **not** scaled by the inverse normalization factor.
   * `MaxOutputImaginaryResidual` — the largest absolute imaginary part of the inverse-transform output, in **normalized inverse-output units** (after `ScaleFactor` has been applied).

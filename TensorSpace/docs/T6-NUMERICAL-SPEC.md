@@ -126,6 +126,16 @@ with `E_abs` from §5, and assert the DC and Nyquist imaginary parts are within 
 
 **Comparison arithmetic must be overflow-safe (F06).** `a − b` can overflow to `±Inf` and a relative tolerance term `rel · scale` can overflow to `Inf`, so both the difference and the tolerance comparison use the exponent-scaled form already used by the accepted T1/T5 contracts (`Math.ILogB` / `Math.ScaleB` / `TryMultiplyDivide`), and the comparison scale is the maximum of the four component magnitudes `|a.re|, |a.im|, |b.re|, |b.im|`. The boundary rule is inclusive: `residual ≤ tolerance` passes.
 
+**Superseded for the symmetry decision (F28, proposed at T6.3.0).** The exponent-scaled helpers
+above remain the accepted rule for tolerance validation and for overflow-safe magnitude reuse,
+but they are **not** the conjugate-symmetry acceptance decision: comparing `ILogB` exponents
+discards the significand and accepts residuals up to twice the bound. T6.3 implements the
+replacement contract in `T6.3.0-NUMERICAL-REFINEMENT.md` sections 2-4 - exact component
+differences `dr = a.re - b.re` and `di = a.im + b.im`, overflow-safe complex 2-norm `rho`,
+four-component scale `sigma = max(|a.re|,|a.im|,|b.re|,|b.im|)`, checked-add tolerance
+`tau = absTol + relTol*sigma`, and the inclusive binary64 decision `rho <= tau`. A non-finite
+residual or a non-finite `tau` is a failure with the operands reported, never a fabricated bound.
+
 ## 5. Floating-point error model
 
 binary64: machine epsilon `ε = 2⁻⁵² ≈ 2.2204e-16`, unit roundoff `u = 2⁻⁵³ ≈ 1.1102e-16`.
@@ -314,6 +324,11 @@ The `N = 4` axis carries **negative** Nyquist (`-2`, i.e. `s(2) = 2 − 4 = −2
 **Overflow.** Finite inputs can still overflow inside the transform: a radix-2 partial sum can reach `Σ|x[n]|`, which exceeds `DBL_MAX ≈ 1.7977e308` for large inputs. The vendor performs no overflow trapping, so `±Inf` and `NaN` can appear in the output. T6 validates every output element and fails with `fourier.non_finite_output`. **The engine never returns a non-finite coefficient.**
 
 **Magnitude computation.** Where a magnitude is needed (utilities, symmetry residual), T6 uses the scaled form already used by T1 — `larger · √(1 + (smaller/larger)²)` — so the intermediate `re² + im²` cannot overflow. This is a reuse of the accepted `SpectralEstimator.CalculateMagnitude` strategy, not a new idea.
+
+**Magnitude reuse is retained for the residual norm (F28, T6.3.0).** The symmetry decision forms
+`rho = ComplexNorm(dr, di)` with exactly this scaled form, so `dr^2 + di^2` is never materialized;
+what changes is that the **decision** compares `rho` against `tau` in binary64 rather than
+comparing binary exponents.
 
 **Underflow (F05, resolving Q-13).** Scaling by `1/N` or `1/√N` can flush a tiny nonzero coefficient to zero. T6 **accepts** scaling underflow to zero and reports it: the engine counts output elements whose magnitude was nonzero before the scaling pass and zero after it, and emits the warning `fourier.normalization_underflow` carrying that count in the result diagnostics. This is a property of the requested normalization rather than of a data window, which is why T6 does not mirror T1's windowing rejection. **No claim is made that underflow inside the vendor's own intermediates is detected** — only the underflow introduced by the TensorSpace scaling pass is observable.
 

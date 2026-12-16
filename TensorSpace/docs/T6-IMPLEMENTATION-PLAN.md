@@ -2,6 +2,12 @@
 
 **Status:** T6.0 design, refined at T6.0-R1 and T6.0-R2; the **T6.1 stage is implemented** (complex forward/inverse transforms, normalization, results, backend adapter, budgets, checkpoints). T6.2, T6.3 and T6.4 remain unimplemented and this plan still describes them as pre-committed shapes. Nothing in this plan authorizes the next stage.
 
+**T6.3.0 design refinement (F28 resolution proposed, pending independent acceptance).** The
+conjugate-symmetry acceptance comparison drafted for T6.3 is superseded; the replacement contract,
+predeclared fixtures, expected results and the T6.3 execution/resource contracts are recorded in
+`T6.3.0-NUMERICAL-REFINEMENT.md` and referenced from section 14 below. T6.3 remains unauthorized
+and unimplemented.
+
 **T6.0 baseline:** `499e2dff34637386bdea82663d0871fe08fe6392`. **T6.0-R1 baseline:** `689c9a1257f8d29a86c92a114a55e34e71fc938f`. **T6.0-R2 baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632`. **T6.1 implementation baseline:** `e193613999024015c088989c3e7e089c84dead68`. Findings F01–F15 are resolved in `T6.0-REVIEW-REFINEMENT.md` §2, findings F16–F25 in §9, and findings F26–F30 in §11.
 
 ---
@@ -354,3 +360,44 @@ Recorded against the independently accepted T6.2-R1 implementation `5b697f3cbd3a
 2. **F50** four new facts call the internal `FourierFrequencyPlan` helpers directly (`FrequencyAxisPlanMatchesIndependentlyCalculatedLiteralFigures`, `FrequencyAxisPlanAtTheSupportedLengthBoundaryStaysRepresentable`, `FrequencyAxisPlanScalesWithLargeSamplingUnitCharacterCounts`, `CoefficientPermutationPlanMatchesIndependentlyCalculatedLiteralFigures`) at `N = 1`, `2, 7, 8, 16, 1024`, `N = 2^29` and unit character counts `1, 6, 1000, 4096, 1000000`, asserting independently calculated literal work and memory figures without allocating large coefficient or coordinate arrays. The existing `FourierFrequencyAxisExposesNoNormalizationInputOrOutput` fact was strengthened to assert identical coordinates, resolution and an empty warning set across all four `FourierNormalization` modes rather than duplicating the check.
 3. The documented permutation limit figure `16·N + 512` at `N = 2^29` is `8,589,935,104` bytes; the `8,589,938,688` figure that had been recorded for the T6.2-R1 boundary was an arithmetic error and is corrected in every current claim (the historical T6.2 record of the pre-R1 formulas is preserved unchanged).
 4. **F48** final counts: 105 T6.2 facts / 2,453 test lines; SignalProcessing 729/729; local total 787/787.
+
+
+
+## 14. T6.3.0 numerical refinement record (F28 resolution proposed - not implemented)
+
+**Baseline:** `d8e3257a8a99138058b7a21653c8655884f2f078`. Design and reference validation only:
+no `ForwardReal`, no `FourierRealReconstructor`, no new public type, member, error code,
+dependency, package version or serialization change. All 921 accepted regression tests are
+preserved unchanged.
+
+**Superseded in place:** the exponent-only `AcceptPair` form in `T6-FOURIER-CONTRACTS.md` section
+4 and the exponent-scaled symmetry decision in `T6-NUMERICAL-SPEC.md` section 4 (F06). Both remain
+visible, marked superseded, with the replacement contract beside them.
+
+**Replacement contract** (`T6.3.0-NUMERICAL-REFINEMENT.md` sections 2-4): exact component
+differences, overflow-safe complex 2-norm `rho`, four-component scale `sigma`, checked-add
+tolerance `tau = absTol + relTol*sigma`, inclusive binary64 decision `rho <= tau`; non-finite
+residual and non-finite `tau` are failures with the operands reported. Self-paired DC and Nyquist
+bins use `rho = |im|` and `sigma = max(|re|,|im|)`.
+
+**Preserved resource contracts (formulas unchanged):** real reconstruction work stays
+`W_path(N) + 9*N` (section 4, real reconstruction row); real reconstruction memory stays
+`24*N + 1024` radix-2 and `40*N + 32*m + 1024` Bluestein (section 5). The comparison allocates
+nothing, so no new allocation appears in the inventory. The implemented T6.1 checkpoint inventory
+`3*N + 4` (section 6) is unchanged; the T6.3 reconstruction checkpoint inventory is
+predeclared in `T6.3.0-NUMERICAL-REFINEMENT.md` section 6 as `5*N + floor(N/2) + 5` observer
+invocations with the labels listed there.
+
+**Execution contracts carried forward unchanged:** F19 cancellation precedence, resource-budget
+failure before input read, deadline equality at `elapsed == deadline`, atomic result publication
+with final publication checks, and the uninterruptible backend call.
+
+**Independent evidence:** `scripts/t6-3-0-conjugate-symmetry-reference.py` (25 fixtures, three
+oracles: exponent-only, replacement contract, exact rational) and
+`scripts/t6-3-0-conjugate-symmetry-reference-output.txt` (raw output). Four fixtures (B2, B3, B4,
+P3) show the superseded rule deciding wrongly; one (X5) shows the replacement contract diverging
+from the exact rational decision only because the tolerance itself is not representable, which is
+a stated limitation rather than a defect.
+
+**Status:** F28 remains open until this contract is independently accepted. T6.3 is unauthorized,
+T6.4 is not begun.

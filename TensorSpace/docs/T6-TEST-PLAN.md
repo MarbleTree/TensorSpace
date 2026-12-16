@@ -145,6 +145,21 @@ For each of `Backward`, `Forward`, `Orthonormal`, `None`:
 - `Reconstruct` never repairs: the input is unchanged and no symmetrized output is produced on failure.
 - Tolerance composition asserted with the **four-component scale** `max(|a.re|,|a.im|,|b.re|,|b.im|)` and the overflow-safe comparison form; asserted that a pair whose difference overflows to `±Inf` fails rather than passing (F06).
 - Post-inverse imaginary-residual acceptance asserted against the **separate** output threshold `E_imag = E_abs(N, x, α_i)` in normalized inverse-output units with an inclusive boundary: an output imaginary part above it fails with `fourier.real_part_not_representable` and publishes no result. A fixture with deliberately approximate (within-tolerance) input symmetry is asserted to be **accepted at the input** and still bounded at the output — the two concerns are not conflated (F20).
+- **T6.3.0 predeclared fixture set (F28 resolution, literals from
+  `scripts/t6-3-0-conjugate-symmetry-reference-output.txt`).** Boundary family around
+  `rho = tau = 3`: `rho == tau` accepts; the binary predecessor of `3.0`
+  (`0x1.7fffffffffffffp+1`) accepts; the binary successor of `3.0`
+  (`0x1.8000000000001p+1`) rejects; a fixture whose residual and tolerance share a binary
+  exponent but differ in value rejects (the exponent-only rule would accept - this is the
+  discriminating case). Zero, signed-zero and subnormal fixtures assert that `rho = 0` accepts
+  against any nonnegative tolerance, that `-0.0` and `+0.0` residuals decide identically, and
+  that a subnormal residual is compared as-is with no promotion. `DBL_MAX` fixtures assert that
+  `rho` stays finite for maximal finite components and that no spurious tolerance overflow is
+  inferred. A tolerance-overflow fixture (`absTol = DBL_MAX`, `relTol = 2`, `sigma = DBL_MAX`)
+  asserts rejection with the operands reported and no published result. Odd and even lengths,
+  DC and Nyquist self-paired bins, and an approximate-symmetry fixture that passes input
+  validation but fails output imaginary-residual acceptance are asserted from the same
+  literals.
 
 ### 3.8 Invalid and extreme inputs
 
