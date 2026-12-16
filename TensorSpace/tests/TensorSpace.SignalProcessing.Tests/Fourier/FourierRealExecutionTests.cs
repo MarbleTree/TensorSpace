@@ -146,7 +146,7 @@ public sealed class FourierRealExecutionTests
             int[] counter = [0];
             int[] observedCount = [0];
             int symmetryChecks = (length / 2) + 1;
-            string[] observed = new string[(3 * length) + symmetryChecks + 5];
+            string[] observed = new string[(3 * length) + symmetryChecks + 4];
             FourierRealReconstructor service = new(
                 CountingAdapter(counter),
                 checkpointObserver: phase =>
@@ -160,7 +160,7 @@ public sealed class FourierRealExecutionTests
 
             Assert.True(result.IsSuccess);
             Assert.Equal(1, counter[0]);
-            Assert.Equal((3 * length) + symmetryChecks + 5, observedCount[0]);
+            Assert.Equal((3 * length) + symmetryChecks + 4, observedCount[0]);
             Assert.Equal(1, CountPhaseLabel(observed, observedCount[0], "initial validation"));
             Assert.Equal(length, CountPhaseLabel(observed, observedCount[0], "input validation"));
             Assert.Equal(length, CountPhaseLabel(observed, observedCount[0], "input copy"));
@@ -203,7 +203,7 @@ public sealed class FourierRealExecutionTests
             int[] counter = [0];
             int[] observedCount = [0];
             int symmetryChecks = (length / 2) + 1;
-            string[] observed = new string[(3 * length) + symmetryChecks + 5];
+            string[] observed = new string[(3 * length) + symmetryChecks + 4];
             FourierRealReconstructor service = new(
                 SimulatedBackend(
                     _ =>
@@ -225,7 +225,7 @@ public sealed class FourierRealExecutionTests
             Assert.Equal(1, counter[0]);
 
             // The output-normalization pass and the publication checkpoint are never reached.
-            Assert.Equal((3 * length) + symmetryChecks + 3, observedCount[0]);
+            Assert.Equal((2 * length) + symmetryChecks + 3, observedCount[0]);
             Assert.Equal("fourier backend completion", observed[observedCount[0] - 1]);
             Assert.Equal(0, CountPhaseLabel(observed, observedCount[0], "output normalization"));
             Assert.Equal(0, CountPhaseLabel(observed, observedCount[0], "result publication"));
@@ -260,7 +260,7 @@ public sealed class FourierRealExecutionTests
             int[] observedCount = [0];
             int length = 16;
             int symmetryChecks = (length / 2) + 1;
-            string[] observed = new string[(3 * length) + symmetryChecks + 5];
+            string[] observed = new string[(3 * length) + symmetryChecks + 4];
             FourierRealReconstructor service = new(
                 CountingAdapter(counter),
                 checkpointObserver: phase =>
@@ -282,7 +282,7 @@ public sealed class FourierRealExecutionTests
             Assert.Equal(FourierErrorCodes.TimeBudgetExceeded, result.ErrorCode);
             Assert.Equal(1, counter[0]);
             Assert.Equal(limitMillis + offsetMillis, elapsedMillis[0]);
-            Assert.Equal((3 * length) + symmetryChecks + 5, observedCount[0]);
+            Assert.Equal((3 * length) + symmetryChecks + 4, observedCount[0]);
             Assert.Equal(length, CountPhaseLabel(observed, observedCount[0], "output normalization"));
             Assert.Equal(1, CountPhaseLabel(observed, observedCount[0], "result publication"));
             Assert.Equal("result publication", observed[observedCount[0] - 1]);

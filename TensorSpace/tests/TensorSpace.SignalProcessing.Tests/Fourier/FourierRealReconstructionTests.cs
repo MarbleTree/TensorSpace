@@ -208,9 +208,9 @@ public sealed class FourierRealReconstructionTests
         }
 
         Complex[] perturbed = CopySpectrum(scaled);
-        perturbed[7] = new Complex(perturbed[7].Real + 4e-6d, perturbed[7].Imaginary);
+        perturbed[7] = new Complex(perturbed[7].Real + 4e-13d, perturbed[7].Imaginary);
         Complex[] reference = CopySpectrum(SymmetricSpectrum);
-        reference[7] = new Complex(reference[7].Real + 1e-6d, reference[7].Imaginary);
+        reference[7] = new Complex(reference[7].Real + 1e-13d, reference[7].Imaginary);
 
         NumericContext context = TolerantContext(1e-5d, 1e-8d);
         FourierRealReconstructionResult referenceResult = new FourierRealReconstructor().Reconstruct(
@@ -232,7 +232,7 @@ public sealed class FourierRealReconstructionTests
         // The same spectrum reconstructed with None (scale 1) and Backward (scale 1/N) reports residuals that
         // differ by exactly the reported scale factor, so the two diagnostics never share units.
         Complex[] spectrum = CopySpectrum(SymmetricSpectrum);
-        spectrum[7] = new Complex(spectrum[7].Real + 1e-6d, spectrum[7].Imaginary);
+        spectrum[7] = new Complex(spectrum[7].Real + 1e-13d, spectrum[7].Imaginary);
 
         FourierRealReconstructionResult unscaled = new FourierRealReconstructor().Reconstruct(
             spectrum,

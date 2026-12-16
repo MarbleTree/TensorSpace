@@ -1,0 +1,5 @@
+T6.3: correct fixture arithmetic and reference-based fixtures before the hosted gate
+
+The reconstruction checkpoint inventory is 3N + floor(N/2) + 5 invocations, which the observer facts now express as 3N + symmetryChecks + 4 (symmetryChecks = floor(N/2) + 1), and the cancellation fact asserts the 2N + symmetryChecks + 3 prefix reached when the completion checkpoint fails. The real-input impulse and constant fixtures now compare against the independent O(N^2) reference DFT of the zero-imaginary expansion using the accepted AbsoluteErrorBound model instead of asserting exact radix-2 butterfly values, and the symmetry-units and residual-scale fixtures use a 1e-13 perturbation, which the accepted reference run shows passes both the input tolerance and the E_imag output acceptance.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>

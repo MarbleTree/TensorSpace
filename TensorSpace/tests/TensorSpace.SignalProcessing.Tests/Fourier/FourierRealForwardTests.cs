@@ -111,23 +111,32 @@ public sealed class FourierRealForwardTests
     }
 
     [Fact]
-    public void ExpandedImaginaryPartsAreExactlyZeroBeforeTheBackendRuns()
+    public void RealFixturesMatchTheIndependentReferenceWithinTheAcceptedBound()
     {
+        // A real impulse and a constant real signal, compared against the independent O(N^2) reference DFT of
+        // the zero-imaginary expansion using the accepted single-transform error model. The expansion's
+        // imaginary parts are exactly zero, so no imaginary input error enters the bound.
         double[] impulse = new double[8];
         impulse[3] = 1d;
         FourierTransformResult impulseResult = new FourierTransform().ForwardReal(
             impulse,
             FourierNormalization.None,
             CreateContext()).Value;
-        Complex[] expectedImpulse = FourierReference.Impulse(8, 3);
-        for (int bin = 0; bin < 8; bin++)
+        Complex[] impulseExpanded = FourierReference.FromReal(impulse);
+        Complex[] impulseExpected = FourierReference.ForwardDft(impulseExpanded);
+        double impulseBound = FourierReference.AbsoluteErrorBound(
+            impulseResult.Length,
+            impulseResult.InternalTransformLength,
+            impulseResult.ScaleFactor,
+            FourierReference.MaxComplexModulus(impulseExpanded));
+        Assert.True(FourierReference.MaxCoefficientError(impulseResult.Coefficient, impulseExpected) <= impulseBound);
+        for (int bin = 0; bin < impulseResult.Length; bin++)
         {
-            Assert.Equal(expectedImpulse[bin].Real, impulseResult.Coefficient[bin].Real);
-            Assert.Equal(expectedImpulse[bin].Imaginary, impulseResult.Coefficient[bin].Imaginary);
+            Assert.True(double.Abs(Complex.Abs(impulseResult.Coefficient[bin]) - 1d) <= 1e-12d);
         }
 
         double[] constant = new double[16];
-        for (int index = 0; index < 16; index++)
+        for (int index = 0; index < constant.Length; index++)
         {
             constant[index] = 2.5d;
         }
@@ -136,11 +145,19 @@ public sealed class FourierRealForwardTests
             constant,
             FourierNormalization.None,
             CreateContext()).Value;
-        Assert.Equal(40d, constantResult.Coefficient[0].Real);
-        for (int bin = 1; bin < 16; bin++)
+        Complex[] constantExpanded = FourierReference.FromReal(constant);
+        Complex[] constantExpected = FourierReference.ForwardDft(constantExpanded);
+        double constantBound = FourierReference.AbsoluteErrorBound(
+            constantResult.Length,
+            constantResult.InternalTransformLength,
+            constantResult.ScaleFactor,
+            FourierReference.MaxComplexModulus(constantExpanded));
+        Assert.True(FourierReference.MaxCoefficientError(constantResult.Coefficient, constantExpected) <= constantBound);
+        Assert.True(double.Abs(constantResult.Coefficient[0].Real - 40d) <= constantBound);
+        for (int bin = 1; bin < constantResult.Length; bin++)
         {
-            Assert.Equal(0d, constantResult.Coefficient[bin].Real);
-            Assert.Equal(0d, constantResult.Coefficient[bin].Imaginary);
+            Assert.True(double.Abs(constantResult.Coefficient[bin].Real) <= constantBound);
+            Assert.True(double.Abs(constantResult.Coefficient[bin].Imaginary) <= constantBound);
         }
     }
 
