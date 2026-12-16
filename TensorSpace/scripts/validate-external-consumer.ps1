@@ -493,7 +493,7 @@ if (realReconstruction.Length != 4
 double maximumRealReconstructionError = 0d;
 for (int index = 0; index < 4; index = index + 1)
 {
-	if (realReconstruction.Value[index] != reconstructed.Coefficient[index].Real * reconstructed.ScaleFactor)
+	if (realReconstruction.Value[index] != reconstructed.Coefficient[index].Real)
 	{
 		throw new InvalidOperationException("T6.3 real reconstruction differs from the published real part of the complex inverse.");
 	}

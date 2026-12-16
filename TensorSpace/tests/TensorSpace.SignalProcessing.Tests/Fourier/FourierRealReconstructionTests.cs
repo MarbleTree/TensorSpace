@@ -57,12 +57,12 @@ public sealed class FourierRealReconstructionTests
         return signal;
     }
 
-    private static double MaximumNormalizedImaginary(FourierTransformResult inverse)
+    private static double MaximumPublishedImaginary(FourierTransformResult inverse)
     {
         double maximum = 0d;
         for (int index = 0; index < inverse.Length; index++)
         {
-            maximum = double.Max(maximum, double.Abs(inverse.Coefficient[index].Imaginary * inverse.ScaleFactor));
+            maximum = double.Max(maximum, double.Abs(inverse.Coefficient[index].Imaginary));
         }
 
         return maximum;
@@ -183,12 +183,12 @@ public sealed class FourierRealReconstructionTests
                 Assert.Equal(inverse.InternalTransformLength, reconstruction.Value.Backend.InternalTransformLength);
                 Assert.Equal(inverse.BackendPath, reconstruction.Value.Backend.BackendPath);
                 Assert.Equal(
-                    MaximumNormalizedImaginary(inverse),
+                    MaximumPublishedImaginary(inverse),
                     reconstruction.Value.MaxOutputImaginaryResidual);
                 for (int index = 0; index < length; index++)
                 {
                     Assert.Equal(
-                        inverse.Coefficient[index].Real * inverse.ScaleFactor,
+                        inverse.Coefficient[index].Real,
                         reconstruction.Value.Value[index]);
                 }
             }
@@ -272,7 +272,7 @@ public sealed class FourierRealReconstructionTests
             spectrum,
             FourierNormalization.Backward,
             CreateContext()).Value;
-        double observed = MaximumNormalizedImaginary(inverse);
+        double observed = MaximumPublishedImaginary(inverse);
         Assert.True(2.2737367544323206e-13d < observed);
     }
 
@@ -286,24 +286,25 @@ public sealed class FourierRealReconstructionTests
         Complex[] perturbedPartner = CopySpectrum(SymmetricSpectrum);
         perturbedPartner[7] = new Complex(perturbedPartner[7].Real + 1e-3d, perturbedPartner[7].Imaginary);
         AssertFailure(service.Reconstruct(perturbedPartner, FourierNormalization.Backward, TolerantContext(1e-5d, 1e-8d)));
-        Assert.Equal(1, counter[0]);
+        Assert.Equal(0, counter[0]);
 
         // A nonzero DC imaginary part.
         Complex[] nonzeroDc = CopySpectrum(SymmetricSpectrum);
         nonzeroDc[0] = new Complex(nonzeroDc[0].Real, 1e-3d);
         AssertFailure(service.Reconstruct(nonzeroDc, FourierNormalization.Backward, TolerantContext(1e-5d, 1e-8d)));
-        Assert.Equal(2, counter[0]);
+        Assert.Equal(0, counter[0]);
 
         // A nonzero Nyquist imaginary part at an even length.
         Complex[] nonzeroNyquist = CopySpectrum(SymmetricSpectrum);
         nonzeroNyquist[4] = new Complex(nonzeroNyquist[4].Real, 1e-3d);
         AssertFailure(service.Reconstruct(nonzeroNyquist, FourierNormalization.Backward, TolerantContext(1e-5d, 1e-8d)));
-        Assert.Equal(3, counter[0]);
+        Assert.Equal(0, counter[0]);
 
-        // An odd length has no Nyquist bin: the same DC-only comparison set is used.
+        // An odd length has no Nyquist bin: the same DC-only comparison set is used, and this accepted input
+        // is the only one of the four that reaches the backend.
         Complex[] odd = [new Complex(5d, 0d), new Complex(1d, 2d), new Complex(3d, 4d), new Complex(3d, -4d), new Complex(1d, -2d)];
         Assert.True(service.Reconstruct(odd, FourierNormalization.Backward, CreateContext()).IsSuccess);
-        Assert.Equal(4, counter[0]);
+        Assert.Equal(1, counter[0]);
     }
 
     private static FourierBackendAdapter CountingAdapter(int[] counter)

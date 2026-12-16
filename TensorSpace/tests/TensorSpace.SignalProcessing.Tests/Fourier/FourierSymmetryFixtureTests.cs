@@ -76,7 +76,7 @@ public sealed class FourierSymmetryFixtureTests
         AssertPair(a, b, 2.9999999999999996d, 0d, 3d, 1.5d, 2.9999999999999996d, false);
 
         // B3: the same tolerance reached through the relative term rejects.
-        AssertPair(a, b, 0d, 0.9999999999999999d, 3d, 1.5d, 2.9999999999999996d, false);
+        AssertPair(a, b, 0d, 1.9999999999999998d, 3d, 1.5d, 2.9999999999999996d, false);
 
         // B4: a residual one ulp above 3.0 against a tolerance of 3.0 rejects.
         AssertPair(a, new Complex(-1.5000000000000004d, 0d), 3d, 0d, 3.0000000000000004d, 1.5000000000000004d, 3d, false);

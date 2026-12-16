@@ -99,6 +99,23 @@ public sealed class FourierRealExecutionTests
         return spectrum;
     }
 
+    // A palindromic real-valued spectrum is exactly conjugate-symmetric with zero imaginary content, so a stub
+    // backend that returns its working array unchanged leaves an output that passes the imaginary-residual
+    // acceptance. Facts that drive the operation with a stub backend use this spectrum so the checkpoints after
+    // the backend are reached.
+    private static Complex[] RealSpectrumOfLength(int length)
+    {
+        Complex[] spectrum = new Complex[length];
+        for (int bin = 0; bin <= length / 2; bin++)
+        {
+            double value = (((bin % 5) - 2d) * (1d + (bin % 3))) + (0.125d * (bin % 4)) + 1d;
+            spectrum[bin] = new Complex(value, 0d);
+            spectrum[(length - bin) % length] = new Complex(value, 0d);
+        }
+
+        return spectrum;
+    }
+
     [Fact]
     public void ForwardRealCheckpointsTheComplexInventory()
     {
@@ -154,7 +171,7 @@ public sealed class FourierRealExecutionTests
                     observed[observedCount[0]++] = phase;
                 });
             NumericResult<FourierRealReconstructionResult> result = service.Reconstruct(
-                SpectrumOfLength(length),
+                RealSpectrumOfLength(length),
                 FourierNormalization.Backward,
                 new NumericContext(budget: new NumericBudget(8_000_000, 512, null)));
 
@@ -273,7 +290,7 @@ public sealed class FourierRealExecutionTests
                 },
                 elapsedTimeProvider: phase => TimeSpan.FromMilliseconds(elapsedMillis[0]));
             NumericResult<FourierRealReconstructionResult> result = service.Reconstruct(
-                SpectrumOfLength(length),
+                RealSpectrumOfLength(length),
                 FourierNormalization.Backward,
                 new NumericContext(
                     budget: new NumericBudget(8_000_000, 512, TimeSpan.FromMilliseconds(limitMillis))));
