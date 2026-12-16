@@ -1,6 +1,6 @@
-﻿--- scenario A design: N = 64, frequencies = ['0.0625', '0.03125'], p = 5
+--- scenario A design: N = 64, frequencies = ['0.0625', '0.03125'], p = 5
 largest normalized-design off-diagonal inner product: 8.9942017687836813736e-62
-largest normalized-design column-norm deviation from 1: 7.7787690973264271339e-62
+normalized-design column-norm deviation from 1 (a check of the normalization routine, not of orthogonality): 7.7787690973264271339e-62
 analytic closed-form singular values: [mpf('1.0'), mpf('1.0'), mpf('1.0'), mpf('1.0'), mpf('1.0')]
 Gram eigensolver singular values: ['1.0', '1.0', '1.0', '1.0', '1.0']
 one-sided Jacobi singular values: ['1.0', '1.0', '1.0', '1.0', '1.0']
@@ -10,35 +10,42 @@ largest deviation of a Jacobi singular value from the analytic value 1: 7.778769
 trace identity sum(sigma_i^2) = 5.0 (must equal p = 5)
 condition number reference: 1.0
 
---- scenario A/C fixture goodness-of-fit (mathematical reference, 60 digits)
-mean = 0.75
-SST = 250.0
-SSE = 1.16041611635973126839012160109e-119
-R-squared = 1.0
-MAE = 3.21481941600443746394454090278e-61
-population RMS of residuals (the published residual RMS) = 4.25811012282688633949705880794e-61
-informational degrees of freedom N - p = 59 (not a divisor of the published RMS)
-largest residual magnitude = 1.0501338281390676631e-60
-recovered intercept coefficient = 6.0 (fixture offset 0.75)
+--- scenario A/C fixture goodness-of-fit (mathematical reference, exact)
+mean = 3/4 = 0.75 exactly (the cosine sums over whole periods vanish)
+SST = 64*(2.5^2 + 1.25^2)/2 = 250 exactly (the cross term is a sum over a full
+      period of frequencies 1/32 and 3/32 and therefore also vanishes)
+SSE = 0, R-squared = 1, MAE = 0, population residual RMS = 0, largest residual = 0
+      exactly: the addition theorems write every observation as an exact linear
+      combination of the five design columns, so the mathematical fit reproduces
+      the fixture and the residual is identically zero.
+60-digit evaluation of the same fixture: mean = 0.75, SST = 250.0
+
+evaluation artefact at 60 digits (scenario A/C, mathematical value 0): SSE = 9.72837445484e-120, largest residual = 1.24460305557e-60
+evaluation artefact at 90 digits (scenario A/C, mathematical value 0): SSE = 3.64575689593e-179, largest residual = 1.96363738612e-90
+The artefact shrinks by about 10^60 when the working precision grows by 30 digits,
+which establishes that it is an evaluation error and not a mathematical quantity.
 
 --- scenario E design: N = 62, frequencies = ['0.0625', '0.03125'], p = 5
 largest normalized-design off-diagonal inner product: 0.064967636224339865286
-largest normalized-design column-norm deviation from 1: 3.1115076389305708536e-61
-analytic closed-form singular values: [mpf('1.0'), mpf('1.0'), mpf('1.0'), mpf('1.0'), mpf('1.0')]
+normalized-design column-norm deviation from 1 (a check of the normalization routine, not of orthogonality): 3.1115076389305708536e-61
+analytic closed-form singular values: none (the design is not orthogonal, so no unit singular-value reference applies)
 Gram eigensolver singular values: ['0.9460867854033797032443348749159768500082', '0.9994013604961615331848555677718204975026', '1.000598281348924453400503037211071573837', '1.019776662706555756033271098184216549548', '1.031976430294887585896094673824634645894']
 one-sided Jacobi singular values: ['0.9460867854033797032443348749159768500082', '0.9994013604961615331848555677718204975026', '1.000598281348924453400503037211071573837', '1.019776662706555756033271098184216549548', '1.031976430294887585896094673824634645894']
 Jacobi convergence: 5 sweeps, 14 rotations, residual 9.41864599e-56
 cross-route disagreement (Gram vs Jacobi): 3.111507639e-61
-largest deviation of a Jacobi singular value from the analytic value 1: 0.0539132146
 trace identity sum(sigma_i^2) = 5.0 (must equal p = 5)
 condition number reference: 1.09078410798739506345868970868
 
 --- scenario E transformed series (trailing window 3, exact real mean)
 transformed sample count = 62 (N - window + 1)
-transformed mean = 0.656220458861031336771643180884
-transformed SST = 211.480355779470297128445104512
-transformed SSE = 5.82425154869397287356622881072e-119
-transformed R-squared = 1.0
+transformed mean (60-digit evaluation of an exact real) = 0.656220458861031336771643180884
+transformed SST (60-digit evaluation of an exact real) = 211.480355779470297128445104512
+transformed SSE = 0, R-squared = 1, MAE = 0 and population residual RMS = 0 exactly:
+a trailing window of unit-spaced samples maps cos(2*pi*f*t + phi) onto a scalar
+multiple of cos(2*pi*f*t + psi) at the same frequency, so the windowed series is
+again an exact linear combination of the design columns.
+evaluation artefact at 60 digits (scenario E, mathematical value 0): SSE = 4.15911266187e-119, largest residual = 2.10026765628e-60
+evaluation artefact at 90 digits (scenario E, mathematical value 0): SSE = 7.3471858237e-179, largest residual = 2.70000140591e-90
 transformed design largest off-diagonal inner product = 0.064967636224339865286
 
 Exactness notes:
@@ -46,14 +53,19 @@ Exactness notes:
   artefacts of sums that vanish exactly: 64 is a multiple of 16 and of 32, so
   every full period of exp(2*pi*i*k*t) cancels and the addition theorems reduce
   each distinct column pair to such a sum for a nonzero integer k.
+- the analytic unit singular-value reference is printed ONLY for the scenario A
+  design. The scenario E design (N = 62 is not a multiple of 16 or 32) is not
+  orthogonal, so its singular values come from the two independent numeric routes
+  alone and carry no unit reference.
 - a trailing window maps a tone at frequency f to a tone at the same frequency
   (a geometric sum of the window's unit vectors rescales the amplitude and shifts
-  the phase), so the smoothed series stays inside the fitted span and its exact
-  R-squared also rounds to one. The transformed design is however NOT orthogonal,
-  because the window changes the column inner products without changing the span,
-  so the scenario E fixture carries no analytic unit singular-value reference and
-  is used to demonstrate independent capability selection, alignment and provenance.
+  the phase), so the windowed series stays inside the fitted span and its exact
+  R-squared is exactly one. The window does change the design column inner
+  products, so the transformed design is not orthogonal and the unit singular-value
+  reference does not transfer to it.
 - design entries are not exactly representable in binary64, so production singular
-  values are not bitwise 1; the predeclared absolute tolerance 2^-44 * sigma_max
-  (T2.6-NUMERICAL-SPEC.md section 5, general rule for N <= 128) is the comparison
-  used by the integration fixture.
+  values are not bitwise 1 and production residuals are not bitwise zero; the
+  predeclared absolute tolerance 2^-44 * sigma_max (T2.6-NUMERICAL-SPEC.md section
+  5, general rule for N <= 128) is the comparison used by the scenario A fixture,
+  and the exact-rational references over the PUBLISHED binary64 vectors are the
+  bitwise comparisons used by the scenario C goodness-of-fit fixture.

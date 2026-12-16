@@ -760,7 +760,21 @@ if (!compositionIdentity.IsSuccess || compositionIdentity.Value.SmoothedSeries.C
 {
 	throw new InvalidOperationException("T2.6.3 identity transformation mismatch.");
 }
-NumericResult<SmoothingResult> compositionSmoothed = new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(3)).Smooth(compositionSource, extendedContext);
+SampledSeries compositionIdentityOutput = Require(compositionIdentity).SmoothedSeries;
+if (compositionIdentityOutput.Count != 16 || compositionIdentityOutput.Axis.SampleIntervalUnit != "sample")
+{
+	throw new InvalidOperationException("T2.6.3 identity transformation mismatch.");
+}
+for (int identityIndex = 0; identityIndex < 16; identityIndex++)
+{
+	if (compositionIdentityOutput.Values[identityIndex] != compositionSource.Values[identityIndex])
+	{
+		throw new InvalidOperationException("T2.6.3 identity transformation is not value-preserving.");
+	}
+}
+// The trailing window consumes the identity stage's own output, so the chain is an
+// actual composition rather than two independent branches of one input.
+NumericResult<SmoothingResult> compositionSmoothed = new SimpleMovingAverageSmoother(new SimpleMovingAverageOptions(3)).Smooth(compositionIdentityOutput, extendedContext);
 SampledSeries transformed = Require(compositionSmoothed).SmoothedSeries;
 if (transformed.Count != 14 || transformed.ValueUnit != "unit")
 {

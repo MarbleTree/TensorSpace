@@ -1,4 +1,4 @@
-﻿"""T2.6.3 independent scientific reference generator (scenarios A, C and E).
+"""T2.6.3 independent scientific reference generator (scenarios A, C and E).
 
 Fixture A (also used by the scenario C goodness-of-fit comparison):
     N = 64, includeLinearTrend = false, frequencies {1/16, 1/32}, p = 5,
@@ -16,9 +16,23 @@ orthonormal columns and the analytic closed-form reference is
 
 The script confirms that claim at 60 significant digits through two independent
 routes (one-sided Jacobi orthogonalization of the normalized design, and the
-Gram eigensolver, admissible here because kappa^2 = 1 <= 2^40) and reports the
-goodness-of-fit quantities of the same fixture as high-precision reals.  Math.NET,
-and therefore the production solver, is never used as a reference.
+Gram eigensolver, admissible here because kappa^2 = 1 <= 2^40).
+
+The fixture goodness-of-fit reference is EXACT, not high-precision.  The fixture
+observations are a sum of phase-shifted cosines, and the trigonometric addition
+theorems put them exactly in the span of the design, so the mathematical least-squares
+residual is exactly zero.  Hence the scenario A/C reference is
+
+    mean = 3/4,  SST = 64*(2.5^2 + 1.25^2)/2 = 250,  SSE = 0,  R-squared = 1,
+    MAE = 0,  population residual RMS = 0,  largest residual = 0  (all exact),
+
+and the scenario E transformed series carries the same exact SSE = 0 and exact
+R-squared = 1, because a trailing window maps a tone at frequency f to a tone at the
+same frequency.  Any NONZERO value an arbitrary-precision evaluation produces for those
+quantities is an artefact of the working precision, never a reference value: the script
+reports such artefacts separately and proves the fact by re-evaluating at a higher
+precision, which shrinks them.  Math.NET, and therefore the production solver, is never
+used as a reference.
 
 Reproduce with:  python t2-6-3-scenario-references.py
 """
@@ -99,7 +113,12 @@ def gram(matrix):
     return sorted(mp.sqrt(max(value, mp.mpf(0))) for value in eigenvalues), gram_matrix
 
 
-def report(label, count, frequencies):
+def report(label, count, frequencies, unit_reference):
+    """Design diagnostics.
+
+    unit_reference is true only where the design is provably orthonormal, which is the
+    only place an analytic unit singular-value reference exists.
+    """
     matrix = normalized(count, frequencies)
     p = len(matrix)
     products = [dot(matrix[a], matrix[b]) for a in range(p) for b in range(a + 1, p)]
@@ -107,27 +126,33 @@ def report(label, count, frequencies):
     print(f"--- {label}: N = {count}, frequencies = {[str(f) for f in frequencies]}, p = {p}")
     print("largest normalized-design off-diagonal inner product: "
           f"{mp.nstr(max(abs(v) for v in products), 20)}")
-    print("largest normalized-design column-norm deviation from 1: "
+    print("normalized-design column-norm deviation from 1 (a check of the normalization "
+          "routine, not of orthogonality): "
           f"{mp.nstr(max(abs(v - 1) for v in norms), 20)}")
     gram_values, gram_matrix = gram(matrix)
     jacobi_values, sweeps, rotations, residual = jacobi(matrix)
-    print("analytic closed-form singular values: " + str([mp.mpf(1)] * p))
+    if unit_reference:
+        print("analytic closed-form singular values: " + str([mp.mpf(1)] * p))
+    else:
+        print("analytic closed-form singular values: none (the design is not orthogonal, "
+              "so no unit singular-value reference applies)")
     print(f"Gram eigensolver singular values: {[mp.nstr(v, 40) for v in gram_values]}")
     print(f"one-sided Jacobi singular values: {[mp.nstr(v, 40) for v in jacobi_values]}")
     print(f"Jacobi convergence: {sweeps} sweeps, {rotations} rotations, "
           f"residual {mp.nstr(residual, 10)}")
     print("cross-route disagreement (Gram vs Jacobi): "
           f"{mp.nstr(max(abs(a - b) for a, b in zip(gram_values, jacobi_values)), 10)}")
-    print("largest deviation of a Jacobi singular value from the analytic value 1: "
-          f"{mp.nstr(max(abs(v - 1) for v in jacobi_values), 10)}")
-    print(f"trace identity sum(sigma_i^2) = {mp.nstr(sum(gram_matrix[k][k] for k in range(p)), 30)}"
-          f" (must equal p = {p})")
+    if unit_reference:
+        print("largest deviation of a Jacobi singular value from the analytic value 1: "
+              f"{mp.nstr(max(abs(v - 1) for v in jacobi_values), 10)}")
+    print("trace identity sum(sigma_i^2) = "
+          f"{mp.nstr(sum(gram_matrix[k][k] for k in range(p)), 30)} (must equal p = {p})")
     print(f"condition number reference: {mp.nstr(jacobi_values[-1] / jacobi_values[0], 30)}")
     print()
     return matrix
 
 
-first_design = report("scenario A design", N, FREQ)
+first_design = report("scenario A design", N, FREQ, True)
 
 observations = []
 for j in range(N):
@@ -136,53 +161,73 @@ for j in range(N):
         + FIRST[0] * mp.cos((2 * mp.pi * FREQ[0]) * t + FIRST[1])
         + SECOND[0] * mp.cos((2 * mp.pi * FREQ[1]) * t + SECOND[1]))
 
-mean = sum(observations) / N
-sst = sum((value - mean) ** 2 for value in observations)
-projections = [dot(observations, column) for column in first_design]
-fitted = [sum(projections[k] * first_design[k][j] for k in range(len(first_design)))
-          for j in range(N)]
-residuals = [observations[j] - fitted[j] for j in range(N)]
-sse = sum(value * value for value in residuals)
-p = len(first_design)
+print("--- scenario A/C fixture goodness-of-fit (mathematical reference, exact)")
+print("mean = 3/4 = 0.75 exactly (the cosine sums over whole periods vanish)")
+print("SST = 64*(2.5^2 + 1.25^2)/2 = 250 exactly (the cross term is a sum over a full")
+print("      period of frequencies 1/32 and 3/32 and therefore also vanishes)")
+print("SSE = 0, R-squared = 1, MAE = 0, population residual RMS = 0, largest residual = 0")
+print("      exactly: the addition theorems write every observation as an exact linear")
+print("      combination of the five design columns, so the mathematical fit reproduces")
+print("      the fixture and the residual is identically zero.")
+print(f"60-digit evaluation of the same fixture: mean = {mp.nstr(sum(observations) / N, 30)},"
+      f" SST = {mp.nstr(sum((value - OFFSET) ** 2 for value in observations), 30)}")
+print()
 
-print("--- scenario A/C fixture goodness-of-fit (mathematical reference, 60 digits)")
-print(f"mean = {mp.nstr(mean, 30)}")
-print(f"SST = {mp.nstr(sst, 30)}")
-print(f"SSE = {mp.nstr(sse, 30)}")
-print(f"R-squared = {mp.nstr(1 - sse / sst, 30)}")
-print(f"MAE = {mp.nstr(sum(abs(v) for v in residuals) / N, 30)}")
-print(f"population RMS of residuals (the published residual RMS) = {mp.nstr(mp.sqrt(sse / N), 30)}")
-print(f"informational degrees of freedom N - p = {N - p} (not a divisor of the published RMS)")
-print(f"largest residual magnitude = {mp.nstr(max(abs(v) for v in residuals), 20)}")
-print(f"recovered intercept coefficient = {mp.nstr(projections[0], 30)} (fixture offset {OFFSET})")
+
+def residual_artefact(count, frequencies, window, working_digits):
+    """Least-squares residual of the fixture at a given working precision.
+
+    The solve goes through the Gram system, so it does not lean on the orthonormal
+    shortcut; the returned magnitudes are evaluation artefacts, not references.
+    """
+    previous = mp.mp.dps
+    mp.mp.dps = working_digits
+    center = (mp.mpf(count) - 1) / 2
+    values = [OFFSET
+        + FIRST[0] * mp.cos((2 * mp.pi * frequencies[0]) * (mp.mpf(j) - center) + FIRST[1])
+        + SECOND[0] * mp.cos((2 * mp.pi * frequencies[1]) * (mp.mpf(j) - center) + SECOND[1])
+        for j in range(count)]
+    if window > 1:
+        values = [sum(values[k:k + window]) / window for k in range(count - window + 1)]
+    matrix = normalized(len(values), frequencies)
+    gram_matrix = [[dot(column_a, column_b) for column_b in matrix] for column_a in matrix]
+    right = [dot(values, column) for column in matrix]
+    solution = mp.lu_solve(mp.matrix(gram_matrix), mp.matrix(right))
+    fitted = [sum(solution[k, 0] * matrix[k][j] for k in range(len(matrix)))
+              for j in range(len(values))]
+    residuals = [values[j] - fitted[j] for j in range(len(values))]
+    mp.mp.dps = previous
+    return sum(value * value for value in residuals), max(abs(value) for value in residuals)
+
+
+for digits in (60, 90):
+    sse, largest = residual_artefact(N, FREQ, 1, digits)
+    print(f"evaluation artefact at {digits} digits (scenario A/C, mathematical value 0): "
+          f"SSE = {mp.nstr(sse, 12)}, largest residual = {mp.nstr(largest, 12)}")
+print("The artefact shrinks by about 10^60 when the working precision grows by 30 digits,")
+print("which establishes that it is an evaluation error and not a mathematical quantity.")
 print()
 
 WINDOW = 3
 transformed = [sum(observations[k:k + WINDOW]) / WINDOW for k in range(N - WINDOW + 1)]
 count = len(transformed)
-report("scenario E design", count, FREQ)
+report("scenario E design", count, FREQ, False)
 transformed_design = normalized(count, FREQ)
 transformed_mean = sum(transformed) / count
 transformed_sst = sum((value - transformed_mean) ** 2 for value in transformed)
-# The transformed design is not orthogonal, so the least-squares coefficients solve
-# the Gram system rather than coming from a projection.
-transformed_gram = [[dot(column_a, column_b) for column_b in transformed_design]
-                    for column_a in transformed_design]
-transformed_right = [dot(transformed, column) for column in transformed_design]
-transformed_solution = mp.lu_solve(mp.matrix(transformed_gram), mp.matrix(transformed_right))
-transformed_coefficients = [transformed_solution[k, 0] for k in range(len(transformed_design))]
-transformed_fitted = [sum(transformed_coefficients[k] * column[j]
-                          for k, column in enumerate(transformed_design))
-                      for j in range(count)]
-transformed_residuals = [transformed[j] - transformed_fitted[j] for j in range(count)]
-transformed_sse = sum(value * value for value in transformed_residuals)
 
 print("--- scenario E transformed series (trailing window 3, exact real mean)")
 print(f"transformed sample count = {count} (N - window + 1)")
-print(f"transformed mean = {mp.nstr(transformed_mean, 30)}")
-print(f"transformed SST = {mp.nstr(transformed_sst, 30)}")
-print(f"transformed SSE = {mp.nstr(transformed_sse, 30)}")
-print(f"transformed R-squared = {mp.nstr(1 - transformed_sse / transformed_sst, 30)}")
+print(f"transformed mean (60-digit evaluation of an exact real) = {mp.nstr(transformed_mean, 30)}")
+print(f"transformed SST (60-digit evaluation of an exact real) = {mp.nstr(transformed_sst, 30)}")
+print("transformed SSE = 0, R-squared = 1, MAE = 0 and population residual RMS = 0 exactly:")
+print("a trailing window of unit-spaced samples maps cos(2*pi*f*t + phi) onto a scalar")
+print("multiple of cos(2*pi*f*t + psi) at the same frequency, so the windowed series is")
+print("again an exact linear combination of the design columns.")
+for digits in (60, 90):
+    sse, largest = residual_artefact(count, FREQ, WINDOW, digits)
+    print(f"evaluation artefact at {digits} digits (scenario E, mathematical value 0): "
+          f"SSE = {mp.nstr(sse, 12)}, largest residual = {mp.nstr(largest, 12)}")
 transformed_products = [abs(dot(transformed_design[a], transformed_design[b]))
                         for a in range(len(transformed_design))
                         for b in range(a + 1, len(transformed_design))]
@@ -195,14 +240,19 @@ print("- the printed off-diagonal inner products for the scenario A design are r
 print("  artefacts of sums that vanish exactly: 64 is a multiple of 16 and of 32, so")
 print("  every full period of exp(2*pi*i*k*t) cancels and the addition theorems reduce")
 print("  each distinct column pair to such a sum for a nonzero integer k.")
+print("- the analytic unit singular-value reference is printed ONLY for the scenario A")
+print("  design. The scenario E design (N = 62 is not a multiple of 16 or 32) is not")
+print("  orthogonal, so its singular values come from the two independent numeric routes")
+print("  alone and carry no unit reference.")
 print("- a trailing window maps a tone at frequency f to a tone at the same frequency")
 print("  (a geometric sum of the window's unit vectors rescales the amplitude and shifts")
-print("  the phase), so the smoothed series stays inside the fitted span and its exact")
-print("  R-squared also rounds to one. The transformed design is however NOT orthogonal,")
-print("  because the window changes the column inner products without changing the span,")
-print("  so the scenario E fixture carries no analytic unit singular-value reference and")
-print("  is used to demonstrate independent capability selection, alignment and provenance.")
+print("  the phase), so the windowed series stays inside the fitted span and its exact")
+print("  R-squared is exactly one. The window does change the design column inner")
+print("  products, so the transformed design is not orthogonal and the unit singular-value")
+print("  reference does not transfer to it.")
 print("- design entries are not exactly representable in binary64, so production singular")
-print("  values are not bitwise 1; the predeclared absolute tolerance 2^-44 * sigma_max")
-print("  (T2.6-NUMERICAL-SPEC.md section 5, general rule for N <= 128) is the comparison")
-print("  used by the integration fixture.")
+print("  values are not bitwise 1 and production residuals are not bitwise zero; the")
+print("  predeclared absolute tolerance 2^-44 * sigma_max (T2.6-NUMERICAL-SPEC.md section")
+print("  5, general rule for N <= 128) is the comparison used by the scenario A fixture,")
+print("  and the exact-rational references over the PUBLISHED binary64 vectors are the")
+print("  bitwise comparisons used by the scenario C goodness-of-fit fixture.")

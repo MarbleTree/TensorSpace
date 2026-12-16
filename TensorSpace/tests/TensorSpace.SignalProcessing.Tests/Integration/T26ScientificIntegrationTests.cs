@@ -755,8 +755,10 @@ public sealed class T26ScientificIntegrationTests
         Assert.Equal(0d, identity.Value.Diagnostics.TheoreticalGroupDelaySamples);
         Assert.Equal(observations.Values, identity.Value.SmoothedSeries.Values);
 
+        // The trailing window consumes the identity stage's own output, so the chain is
+        // an actual composition rather than two independent branches of one input.
         NumericResult<SmoothingResult> smoothed = new SimpleMovingAverageSmoother(
-            new SimpleMovingAverageOptions(3)).Smooth(observations, new NumericContext());
+            new SimpleMovingAverageOptions(3)).Smooth(identity.Value.SmoothedSeries, new NumericContext());
         Assert.True(smoothed.IsSuccess, smoothed.IsSuccess ? string.Empty : smoothed.ErrorCode + ": " + smoothed.ErrorMessage);
         SampledSeries transformed = smoothed.Value.SmoothedSeries;
         SmoothingDiagnostics alignment = smoothed.Value.Diagnostics;

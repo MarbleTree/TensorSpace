@@ -82,6 +82,14 @@ retained source reference remain outside the portable snapshot and JSON schema (
 and `R^2`), `ResidualDescriber` (authoritative energy and RMS) and `DescriptiveStatisticsAnalyzer`
 (general-purpose `MeanAbsoluteValue`) is preserved, and no fingerprint was introduced.
 
+The T2.6.3-R1 correction record keeps every decision intact: the independent reference
+generator now states the exact mathematical goodness-of-fit reference (`SSE = 0`, `R^2 = 1`
+for a fixture that the addition theorems put exactly in the fitted span) and reports
+arbitrary-precision evaluation artefacts separately as evaluation error, and the optional
+transformation composition now chains each stage onto the previous stage's own output
+instance rather than re-consuming the original input. Both corrections change no
+contract, tolerance, resource charge or published value.
+
 ## Alternatives
 
 - **Add R²/SSE/MAE fields to `HarmonicFitResult`:** reject. T2.3/T2.5 are closed and asserted by existing tests; the values require data the fit deliberately does not retain; and it would change the T3 provenance projection rule and JSON schema.
