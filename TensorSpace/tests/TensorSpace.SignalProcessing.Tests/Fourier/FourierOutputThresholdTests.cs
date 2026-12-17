@@ -91,7 +91,9 @@ public sealed class FourierOutputThresholdTests
         Assert.Equal(FourierErrorCodes.RealPartNotRepresentable, result.ErrorCode);
         Assert.False(result.TryGetValue(out FourierRealReconstructionResult? published));
         Assert.Null(published);
-        Assert.Contains("M = Infinity", result.ErrorMessage);
+        // The reported modulus is the non-finite complex modulus of (DBL_MAX, DBL_MAX), rendered with the same
+        // double-to-text conversion the diagnostic uses.
+        Assert.Contains($"M = {double.PositiveInfinity}", result.ErrorMessage);
     }
 
     [Fact]
