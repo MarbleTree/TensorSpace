@@ -300,9 +300,11 @@ public sealed class FourierRealReconstructionTests
         AssertFailure(service.Reconstruct(nonzeroNyquist, FourierNormalization.Backward, TolerantContext(1e-5d, 1e-8d)));
         Assert.Equal(0, counter[0]);
 
-        // An odd length has no Nyquist bin: the same DC-only comparison set is used, and this accepted input
-        // is the only one of the four that reaches the backend.
-        Complex[] odd = [new Complex(5d, 0d), new Complex(1d, 2d), new Complex(3d, 4d), new Complex(3d, -4d), new Complex(1d, -2d)];
+        // An odd length has no Nyquist bin, so only the DC bin is self-paired. The values are real and palindromic,
+        // which is an exactly conjugate-symmetric input whose every symmetry residual is zero; because the counting
+        // adapter returns its working array unchanged, this accepted input also passes the imaginary-residual
+        // acceptance and is the only one of the four that reaches the backend.
+        Complex[] odd = [new Complex(5d, 0d), new Complex(1d, 0d), new Complex(3d, 0d), new Complex(3d, 0d), new Complex(1d, 0d)];
         Assert.True(service.Reconstruct(odd, FourierNormalization.Backward, CreateContext()).IsSuccess);
         Assert.Equal(1, counter[0]);
     }

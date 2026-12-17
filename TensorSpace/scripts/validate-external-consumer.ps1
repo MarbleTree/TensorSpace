@@ -463,7 +463,7 @@ if (realForward.Length != 4
 	|| realForward.Direction != FourierDirection.Forward
 	|| realForward.Normalization != FourierNormalization.Backward
 	|| realForward.Algorithm.Id != "fourier.real-forward"
-	|| realForward.ScaleFactor != 0.25
+	|| realForward.ScaleFactor != 1d
 	|| realForward.BackendPath != FourierBackendPath.Radix2
 	|| realForward.InternalTransformLength != 4)
 {
