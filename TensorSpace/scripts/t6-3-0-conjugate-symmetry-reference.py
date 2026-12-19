@@ -49,6 +49,15 @@ DBL_TRUE_MIN = 5e-324
 U = 2.0 ** -53
 C1 = 64.0
 
+# F100 operands for the finite-exact-norm / computed-overflow fixtures, written as the
+# binary64 values they denote and checked against their independently derived bit
+# patterns (see section D12 of the run):
+#   0x7fe00385c67dfe33 = sign 0, biased exponent 2046 (unbiased 1023), mantissa 0x00385c67dfe33
+#   0x7febb471f800f2c7 = sign 0, biased exponent 2046 (unbiased 1023), mantissa 0xbb471f800f2c7
+# Both are finite, below DBL_MAX and below the overflow-rounding threshold 2^1024 - 2^970.
+NO3_DR = float.fromhex("0x1.00385c67dfe33p+1023")
+NO3_DI = float.fromhex("0x1.bb471f800f2c7p+1023")
+
 
 def bit_increment(x):
     return math.nextafter(x, math.inf)
@@ -102,6 +111,12 @@ def fmt(x):
 def exact_text(fraction):
     value = mpmath.mpf(fraction.numerator) / mpmath.mpf(fraction.denominator)
     return mpmath.nstr(value, 40)
+
+
+def sqrt_text(fraction):
+    """40-significant-digit square root of a nonnegative exact rational."""
+    value = mpmath.mpf(fraction.numerator) / mpmath.mpf(fraction.denominator)
+    return mpmath.nstr(mpmath.sqrt(value), 40)
 
 
 def margin_text(rho_sq, tau):
@@ -284,6 +299,14 @@ FIXTURES = [
      (4.0, 3.0, 0.0, 0.0), bit_decrement(5.0), 0.0, "REJECT"),
     ("PY3", "ordinary 3-(-4)-5 pair, sign of the imaginary component", "pair",
      (3.0, -4.0, 0.0, 0.0), 5.0, 0.0, "ACCEPT"),
+    ("SN1", "two-component subnormal residual, computed norm loses the second component", "pair",
+     (DBL_TRUE_MIN, DBL_TRUE_MIN, 0.0, 0.0), DBL_TRUE_MIN, 0.0, "ACCEPT"),
+    ("NO3", "finite components below the rounding threshold, scaled norm overflows, exact norm representable", "pair",
+     (NO3_DR, NO3_DI, 0.0, 0.0), DBL_MAX, 0.0,
+     "FAIL nonrepresentable residual"),
+    ("NO4", "residual and tolerance both overflow, residual classification takes precedence", "pair",
+     (NO3_DR, NO3_DI, 0.0, 0.0), DBL_MAX, 2.0,
+     "FAIL nonrepresentable residual"),
 ]
 
 OUTPUT_FIXTURES = [
@@ -492,6 +515,44 @@ def main():
     print("    D10 (failure precedence) the reference previously tested the tolerance before")
     print("        the residual norm; the contract order is residual, then norm, then")
     print("        tolerance, then the comparison.")
+    print("    D11 (two-component subnormal norm) SN1: dr = di = s = DBL_TRUE_MIN, absTol = s, relTol = 0.")
+    print("       computed rho = magnitude(s, s) = %r (%s) = s, because s * sqrt(2) rounds back to"
+          % (magnitude(DBL_TRUE_MIN, DBL_TRUE_MIN), float.hex(magnitude(DBL_TRUE_MIN, DBL_TRUE_MIN))))
+    print("       the single subnormal s; sigma = s and tau = s, so rho <= tau is boundary equality")
+    print("       and the computed contract ACCEPTS.")
+    print("       exact rho^2 = 2 s^2 = %s > tau^2 = s^2 = %s, so the exact mathematical norm"
+          % (exact_text(Fraction(2) * Fraction(DBL_TRUE_MIN) * Fraction(DBL_TRUE_MIN)),
+             exact_text(Fraction(DBL_TRUE_MIN) * Fraction(DBL_TRUE_MIN))))
+    print("       sqrt(2) * s = %s exceeds tau = s = %s and the exact relation REJECTS."
+          % (sqrt_text(Fraction(2) * Fraction(DBL_TRUE_MIN) * Fraction(DBL_TRUE_MIN)),
+             exact_text(Fraction(DBL_TRUE_MIN))))
+    print("       This is a divergence in the rounding band of rho at the subnormal end: the scaled")
+    print("       form cannot represent sqrt(2) * s at all, so the second component is lost.")
+    print("    D12 (finite exact norm, computed overflow) NO3: dr = %r (%s), di = %r (%s)"
+          % (NO3_DR, float.hex(NO3_DR), NO3_DI, float.hex(NO3_DI)))
+    print("       independently derived bit patterns 0x7fe00385c67dfe33 and 0x7febb471f800f2c7:")
+    print("       sign 0, biased exponent field 2046 (unbiased 1023), mantissas 0x00385c67dfe33")
+    print("       and 0xbb471f800f2c7. Both operands are finite, below DBL_MAX and below the")
+    print("       overflow-rounding threshold 2^1024 - 2^970 = %s."
+          % exact_text(Fraction(2 ** 1024 - 2 ** 970)))
+    print("       exact rho^2 = dr^2 + di^2 = %s <= DBL_MAX^2 = %s, so the exact norm"
+          % (exact_text(Fraction(NO3_DR) * Fraction(NO3_DR) + Fraction(NO3_DI) * Fraction(NO3_DI)),
+             exact_text(Fraction(DBL_MAX) * Fraction(DBL_MAX))))
+    print("       %s is representable, about 0.49 ulp below DBL_MAX at ulp 2^971 = %s."
+          % (sqrt_text(Fraction(NO3_DR) * Fraction(NO3_DR) + Fraction(NO3_DI) * Fraction(NO3_DI)),
+             exact_text(Fraction(2) ** 971)))
+    print("       The accepted scaled norm nevertheless gives magnitude(dr, di) = %r, so the"
+          % magnitude(NO3_DR, NO3_DI))
+    print("       contract rejects the pair with the nonrepresentable-residual classification.")
+    print("    D13 (simultaneous residual and tolerance overflow) NO4: the same dr and di against")
+    print("       the same zero partner, with absTol = DBL_MAX and relTol = 2. sigma = %r, so"
+          % max(abs(NO3_DR), abs(NO3_DI)))
+    print("       relTol * sigma = %r and tau = absTol + relTol * sigma = %r are both +Inf, while"
+          % (2.0 * max(abs(NO3_DR), abs(NO3_DI)), DBL_MAX + 2.0 * max(abs(NO3_DR), abs(NO3_DI))))
+    print("       rho = magnitude(dr, di) = %r is already non-finite. The residual is established"
+          % magnitude(NO3_DR, NO3_DI))
+    print("       before the tolerance is consulted, so the reported failure is the nonrepresentable")
+    print("       residual and never the nonrepresentable tolerance.")
     print()
     print("== E. Comparison counts per transform length ==")
     for n in (1, 2, 3, 7, 8, 9, 2 ** 29):

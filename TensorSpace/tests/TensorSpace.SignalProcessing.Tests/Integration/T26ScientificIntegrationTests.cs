@@ -414,10 +414,11 @@ public sealed class T26ScientificIntegrationTests
     }
 
     // Scenario C: goodness of fit of the Scenario A fixture against independent exact-rational
-    // references. The fixture is near-exact, so the exact R-squared numerator C - N*B is
-    // positive but tiny and the correctly rounded value is exactly one: this is the accepted
-    // near-exact rounding case (the F90 arithmetic fixture is the exact counterpart), not a
-    // clamped one.
+    // references. The fixture is near-exact, so the exact deficit N*B of the R-squared numerator
+    // C - N*B is tiny relative to C (SSE/SST is about 3.2e-31): the numerator itself is positive
+    // and essentially equal to C, and the single correctly rounded rational (C - N*B)/C is
+    // therefore exactly one. This is the accepted near-exact rounding case (the F90 arithmetic
+    // fixture is the exact counterpart), not a clamped one.
     [Fact]
     public void ScenarioC_GoodnessOfFitMatchesIndependentExactRationalReferencesBitwise()
     {

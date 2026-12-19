@@ -225,7 +225,7 @@ print("a trailing window of unit-spaced samples maps cos(2*pi*f*t + phi) onto a 
 print("multiple of cos(2*pi*f*t + psi) at the same frequency, so the windowed series is")
 print("again an exact linear combination of the design columns.")
 for digits in (60, 90):
-    sse, largest = residual_artefact(count, FREQ, WINDOW, digits)
+    sse, largest = residual_artefact(N, FREQ, WINDOW, digits)
     print(f"evaluation artefact at {digits} digits (scenario E, mathematical value 0): "
           f"SSE = {mp.nstr(sse, 12)}, largest residual = {mp.nstr(largest, 12)}")
 transformed_products = [abs(dot(transformed_design[a], transformed_design[b]))

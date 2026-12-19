@@ -148,9 +148,12 @@ AcceptSelfPaired(re, im, absTol, relTol) -> {decision, rho, sigma, tau}:
 
   `dr` and `di` are **ordinary rounded binary64 operations** - one IEEE subtraction and one
   IEEE addition. Nothing claims they are exact: Sterbenz's lemma is conditional (`y/2 <= x <= 2y`
-  for `x >= y > 0`) and the operands of a conjugate-pair residual do not satisfy that hypothesis,
-  so `3.0 - 2^-52 = 3.0` and `1.0 - 2^-53 = 0.9999999999999999` are rounded (fixture `CR1` makes
-  the consequence observable in the decision). `ComplexNorm` is the accepted overflow-safe scaled
+  for `x >= y > 0`) and the operands of a conjugate-pair residual do not satisfy that hypothesis.
+  Of the reference counterexamples, `3.0 - 2^-52 = 3.0` **is** rounded (the exact difference lies
+  strictly between adjacent binary64 values spaced `2^-51` near 3), while `1.0 - 2^-53 = 0x1.fffffffffffffp-1`
+  is **exact** (the value immediately below 1, whose spacing there is `2^-53`); Sterbenz covers
+  neither pair, so the second exactness is established directly (fixture `CR1` makes the
+  consequence of the first case observable in the decision). `ComplexNorm` is the accepted overflow-safe scaled
   2-norm of section 8 (`larger * sqrt(1 + (smaller/larger)^2)`), never `sqrt(dr^2 + di^2)`; no
   intermediate can overflow, and the only overflow risk is the final multiplication, above
   `2^1024 - 2^970`. A `rho` of `+Infinity` - from a non-finite component or from two finite

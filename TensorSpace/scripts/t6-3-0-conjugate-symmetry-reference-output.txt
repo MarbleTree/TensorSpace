@@ -409,14 +409,54 @@ DBL_MAX = 1.7976931348623157e+308  (0x1.fffffffffffffp+1023) ; DBL_TRUE_MIN = 5e
     contract decision  = ACCEPT
     exact-rational     = ACCEPT
 
+--- SN1 two-component subnormal residual, computed norm loses the second component
+    a / b              = (5e-324  (0x0.0000000000001p-1022), 5e-324  (0x0.0000000000001p-1022)) / (0.0  (0x0.0p+0), 0.0  (0x0.0p+0))
+    absTol / relTol    = 5e-324  (0x0.0000000000001p-1022) / 0.0  (0x0.0p+0)
+    computed dr / di   = 5e-324  (0x0.0000000000001p-1022) / 5e-324  (0x0.0000000000001p-1022)
+    exact dr / di      = 4.940656458412465441765687928682213723651e-324 / 4.940656458412465441765687928682213723651e-324
+    rho / sigma / tau  = 5e-324  (0x0.0000000000001p-1022) / 5e-324  (0x0.0000000000001p-1022) / 5e-324  (0x0.0000000000001p-1022)
+    ILogB(rho) / ILogB(tau) = -1074 / -1074
+    exact rho^2 / tau  = 4.882017248010561172258613143192761885382e-647 / 4.940656458412465441765687928682213723651e-324
+    exact margin rho^2 - tau^2 = +2^-2148.0
+    exponent-only test = ACCEPT
+    contract decision  = ACCEPT
+    exact-rational     = REJECT
+
+--- NO3 finite components below the rounding threshold, scaled norm overflows, exact norm representable
+    a / b              = (8.996195754791488e+307  (0x1.00385c67dfe33p+1023), 1.5564013706450582e+308  (0x1.bb471f800f2c7p+1023)) / (0.0  (0x0.0p+0), 0.0  (0x0.0p+0))
+    absTol / relTol    = 1.7976931348623157e+308  (0x1.fffffffffffffp+1023) / 0.0  (0x0.0p+0)
+    computed dr / di   = 8.996195754791488e+307  (0x1.00385c67dfe33p+1023) / 1.5564013706450582e+308  (0x1.bb471f800f2c7p+1023)
+    exact dr / di      = 8.9961957547914882423763671589112829394e+307 / 1.556401370645058160696820705492061093449e+308
+    rho / sigma / tau  = +Inf / n/a / n/a
+    exact rho^2 / tau  = 3.231700607131099658966932310503041030792e+616 / 1.797693134862315708145274237317043567981e+308
+    exact margin rho^2 - tau^2 = -2^1995.0
+    exponent-only test = FAIL nonrepresentable residual
+    contract decision  = FAIL nonrepresentable residual
+    exact-rational     = ACCEPT
+
+--- NO4 residual and tolerance both overflow, residual classification takes precedence
+    a / b              = (8.996195754791488e+307  (0x1.00385c67dfe33p+1023), 1.5564013706450582e+308  (0x1.bb471f800f2c7p+1023)) / (0.0  (0x0.0p+0), 0.0  (0x0.0p+0))
+    absTol / relTol    = 1.7976931348623157e+308  (0x1.fffffffffffffp+1023) / 2.0  (0x1.0000000000000p+1)
+    computed dr / di   = 8.996195754791488e+307  (0x1.00385c67dfe33p+1023) / 1.5564013706450582e+308  (0x1.bb471f800f2c7p+1023)
+    exact dr / di      = 8.9961957547914882423763671589112829394e+307 / 1.556401370645058160696820705492061093449e+308
+    rho / sigma / tau  = +Inf / n/a / n/a
+    exact rho^2 / tau  = 3.231700607131099658966932310503041030792e+616 / 4.910495876152432029538915648301165754878e+308
+    exact margin rho^2 - tau^2 = -2^2050.7
+    exponent-only test = FAIL nonrepresentable tolerance
+    contract decision  = FAIL nonrepresentable residual
+    exact-rational     = ACCEPT
+
 == B. Fixtures where the exponent-only comparison decides differently ==
-    B2, B3, B4, P3, CR2, PY2
-    count = 6 of 32 fixtures
+    B2, B3, B4, P3, CR2, PY2, NO4
+    count = 7 of 35 fixtures
 
 == C. Computed acceptance versus exact mathematical acceptance ==
     X5: contract FAIL nonrepresentable tolerance, exact ACCEPT, reason tolerance not representable
     CR1: contract ACCEPT, exact REJECT, reason residual component rounded
-    count = 2 of 32 fixtures
+    SN1: contract ACCEPT, exact REJECT, reason rounding band of rho or tau
+    NO3: contract FAIL nonrepresentable residual, exact ACCEPT, reason residual not representable
+    NO4: contract FAIL nonrepresentable residual, exact ACCEPT, reason residual not representable
+    count = 5 of 35 fixtures
     No universal relative divergence band is claimed: the classes above are
     the observed ones, and the computed and exact relations are separate
     contracts.
@@ -448,6 +488,29 @@ DBL_MAX = 1.7976931348623157e+308  (0x1.fffffffffffffp+1023) ; DBL_TRUE_MIN = 5e
     D10 (failure precedence) the reference previously tested the tolerance before
         the residual norm; the contract order is residual, then norm, then
         tolerance, then the comparison.
+    D11 (two-component subnormal norm) SN1: dr = di = s = DBL_TRUE_MIN, absTol = s, relTol = 0.
+       computed rho = magnitude(s, s) = 5e-324 (0x0.0000000000001p-1022) = s, because s * sqrt(2) rounds back to
+       the single subnormal s; sigma = s and tau = s, so rho <= tau is boundary equality
+       and the computed contract ACCEPTS.
+       exact rho^2 = 2 s^2 = 4.882017248010561172258613143192761885382e-647 > tau^2 = s^2 = 2.441008624005280586129306571596380942691e-647, so the exact mathematical norm
+       sqrt(2) * s = 6.987143370513132080065134465699080630579e-324 exceeds tau = s = 4.940656458412465441765687928682213723651e-324 and the exact relation REJECTS.
+       This is a divergence in the rounding band of rho at the subnormal end: the scaled
+       form cannot represent sqrt(2) * s at all, so the second component is lost.
+    D12 (finite exact norm, computed overflow) NO3: dr = 8.996195754791488e+307 (0x1.00385c67dfe33p+1023), di = 1.5564013706450582e+308 (0x1.bb471f800f2c7p+1023)
+       independently derived bit patterns 0x7fe00385c67dfe33 and 0x7febb471f800f2c7:
+       sign 0, biased exponent field 2046 (unbiased 1023), mantissas 0x00385c67dfe33
+       and 0xbb471f800f2c7. Both operands are finite, below DBL_MAX and below the
+       overflow-rounding threshold 2^1024 - 2^970 = 1.797693134862315807937289714053034150799e+308.
+       exact rho^2 = dr^2 + di^2 = 3.231700607131099658966932310503041030792e+616 <= DBL_MAX^2 = 3.231700607131100012489803122457957384309e+616, so the exact norm
+       1.797693134862315609818461958804604052135e+308 is representable, about 0.49 ulp below DBL_MAX at ulp 2^971 = 1.995840309534719811656372713036838566067e+292.
+       The accepted scaled norm nevertheless gives magnitude(dr, di) = inf, so the
+       contract rejects the pair with the nonrepresentable-residual classification.
+    D13 (simultaneous residual and tolerance overflow) NO4: the same dr and di against
+       the same zero partner, with absTol = DBL_MAX and relTol = 2. sigma = 1.5564013706450582e+308, so
+       relTol * sigma = inf and tau = absTol + relTol * sigma = inf are both +Inf, while
+       rho = magnitude(dr, di) = inf is already non-finite. The residual is established
+       before the tolerance is consulted, so the reported failure is the nonrepresentable
+       residual and never the nonrepresentable tolerance.
 
 == E. Comparison counts per transform length ==
     N = 1            pairs = 0  self-paired = 1  comparisons = 1

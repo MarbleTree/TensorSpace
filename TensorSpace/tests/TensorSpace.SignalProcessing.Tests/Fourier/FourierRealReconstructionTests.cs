@@ -44,6 +44,8 @@ public sealed class FourierRealReconstructionTests
 
     private static readonly double[] SmallSignal = [1d, 2d, 3d, 4d];
 
+    private const double LargestFinite = double.MaxValue;
+
     private static readonly int[] Lengths = [1, 2, 3, 4, 5, 7, 8, 9, 16, 127, 128, 1023];
 
     private static double[] SignalOfLength(int length)
@@ -456,6 +458,70 @@ public sealed class FourierRealReconstructionTests
         Assert.All(concurrent, result => Assert.Equal(expectedValues, result.Value.ToArray()));
         Assert.All(concurrent, result => Assert.Equal(expected.MaxSymmetryResidual, result.MaxSymmetryResidual));
         Assert.All(concurrent, result => Assert.Equal(expected.MaxOutputImaginaryResidual, result.MaxOutputImaginaryResidual));
+    }
+
+    [Fact]
+    public void SymmetryDiagnosticsNameTheFailingBinAndNothingElse()
+    {
+        // F99 moved the bin label out of the symmetry loop, so it is built only where a failure is returned.
+        // The published diagnostic content is unchanged: an ordinary pair names both bins, a self-paired bin
+        // names one, and each failure classification keeps its own sentence.
+        Complex[] pairViolation = new Complex[8];
+        pairViolation[1] = new Complex(1.5d, 0d);
+        pairViolation[7] = new Complex(-1.5d, 0d);
+        NumericResult<FourierRealReconstructionResult> pairRejected = new FourierRealReconstructor().Reconstruct(
+            pairViolation,
+            FourierNormalization.Backward,
+            TolerantContext(2.9999999999999996d, double.Epsilon));
+        Assert.False(pairRejected.IsSuccess);
+        Assert.Equal(FourierErrorCodes.ConjugateSymmetryViolation, pairRejected.ErrorCode);
+        Assert.Contains("Conjugate symmetry is violated at bins 1 and 7:", pairRejected.ErrorMessage);
+
+        Complex[] selfViolation = new Complex[8];
+        selfViolation[0] = new Complex(8d, 1e-6d);
+        NumericResult<FourierRealReconstructionResult> selfRejected = new FourierRealReconstructor().Reconstruct(
+            selfViolation,
+            FourierNormalization.Backward,
+            TolerantContext(0d, double.Epsilon));
+        Assert.False(selfRejected.IsSuccess);
+        Assert.Equal(FourierErrorCodes.ConjugateSymmetryViolation, selfRejected.ErrorCode);
+        Assert.Contains("Conjugate symmetry is violated at bin 0:", selfRejected.ErrorMessage);
+
+        // The tolerance expression overflows at the ordinary pair, so the operands of the tolerance are
+        // reported rather than an infinite bound.
+        Complex[] pairTolerance = new Complex[8];
+        pairTolerance[1] = new Complex(LargestFinite / 2d, 0d);
+        pairTolerance[7] = new Complex(-LargestFinite / 2d, 0d);
+        NumericResult<FourierRealReconstructionResult> pairToleranceFailure = new FourierRealReconstructor().Reconstruct(
+            pairTolerance,
+            FourierNormalization.Backward,
+            TolerantContext(LargestFinite, 2d));
+        Assert.False(pairToleranceFailure.IsSuccess);
+        Assert.Equal(FourierErrorCodes.ConjugateSymmetryViolation, pairToleranceFailure.ErrorCode);
+        Assert.Contains("The conjugate-symmetry tolerance for bins 1 and 7 overflowed", pairToleranceFailure.ErrorMessage);
+
+        Complex[] selfTolerance = new Complex[8];
+        selfTolerance[0] = new Complex(LargestFinite, 1e-6d);
+        NumericResult<FourierRealReconstructionResult> selfToleranceFailure = new FourierRealReconstructor().Reconstruct(
+            selfTolerance,
+            FourierNormalization.Backward,
+            TolerantContext(LargestFinite, 2d));
+        Assert.False(selfToleranceFailure.IsSuccess);
+        Assert.Equal(FourierErrorCodes.ConjugateSymmetryViolation, selfToleranceFailure.ErrorCode);
+        Assert.Contains("The conjugate-symmetry tolerance for bin 0 overflowed", selfToleranceFailure.ErrorMessage);
+
+        // The nonrepresentable-residual sentence already named its bins inline and is unchanged; the pair
+        // operands are reported, never a residual magnitude.
+        Complex[] pairResidual = new Complex[8];
+        pairResidual[1] = new Complex(LargestFinite, 0d);
+        pairResidual[7] = new Complex(-LargestFinite, 0d);
+        NumericResult<FourierRealReconstructionResult> pairResidualFailure = new FourierRealReconstructor().Reconstruct(
+            pairResidual,
+            FourierNormalization.Backward,
+            TolerantContext(0d, double.Epsilon));
+        Assert.False(pairResidualFailure.IsSuccess);
+        Assert.Equal(FourierErrorCodes.ConjugateSymmetryViolation, pairResidualFailure.ErrorCode);
+        Assert.Contains("Conjugate symmetry could not be evaluated at bins 1 and 7:", pairResidualFailure.ErrorMessage);
     }
 
     [Fact]

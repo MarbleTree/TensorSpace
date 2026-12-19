@@ -159,7 +159,6 @@ public sealed class FourierRealReconstructor
             }
 
             int partner = (length - bin) % length;
-            string binLabel = bin == partner ? $"bin {bin}" : $"bins {bin} and {partner}";
             FourierSymmetryOutcome outcome = bin == partner
                 ? FourierConjugateSymmetry.AcceptSelfPaired(work[bin].Real, work[bin].Imaginary, absoluteTolerance, relativeTolerance)
                 : FourierConjugateSymmetry.AcceptPair(work[bin], work[partner], absoluteTolerance, relativeTolerance);
@@ -179,14 +178,14 @@ public sealed class FourierRealReconstructor
             {
                 return NumericResult<FourierRealReconstructionResult>.Failure(
                     FourierErrorCodes.ConjugateSymmetryViolation,
-                    $"The conjugate-symmetry tolerance for {binLabel} overflowed and is not representable (absTol = {absoluteTolerance}, relTol = {relativeTolerance}, sigma = {outcome.Scale}); the tolerance used is reported as its operands, never as an infinite bound, and no result is published.");
+                    $"The conjugate-symmetry tolerance for {SymmetryBinLabel(bin, partner)} overflowed and is not representable (absTol = {absoluteTolerance}, relTol = {relativeTolerance}, sigma = {outcome.Scale}); the tolerance used is reported as its operands, never as an infinite bound, and no result is published.");
             }
 
             if (!outcome.Accepted)
             {
                 return NumericResult<FourierRealReconstructionResult>.Failure(
                     FourierErrorCodes.ConjugateSymmetryViolation,
-                    $"Conjugate symmetry is violated at {binLabel}: residual {outcome.ResidualNorm} exceeds the tolerance {outcome.Tolerance} (absTol = {absoluteTolerance}, relTol = {relativeTolerance}, sigma = {outcome.Scale}); the largest residual observed up to here was {maximumSymmetryResidual}; the input is never repaired and no result is published.");
+                    $"Conjugate symmetry is violated at {SymmetryBinLabel(bin, partner)}: residual {outcome.ResidualNorm} exceeds the tolerance {outcome.Tolerance} (absTol = {absoluteTolerance}, relTol = {relativeTolerance}, sigma = {outcome.Scale}); the largest residual observed up to here was {maximumSymmetryResidual}; the input is never repaired and no result is published.");
             }
 
             maximumSymmetryResidual = double.Max(maximumSymmetryResidual, outcome.ResidualNorm);
@@ -330,6 +329,13 @@ public sealed class FourierRealReconstructor
         double leading = (SingleTransformConstant * UnitRoundoff) * (double)stages;
         double growth = double.Abs(scaleFactor) * (double)length;
         return (leading * growth) * maximumModulus;
+    }
+
+    // Diagnostic bin label, evaluated only on a failing bin so the successful symmetry path performs no
+    // per-pair managed allocation. The wording is the previously published one.
+    private static string SymmetryBinLabel(int bin, int partner)
+    {
+        return bin == partner ? $"bin {bin}" : $"bins {bin} and {partner}";
     }
 
     private static NumericResult<FourierRealReconstructionResult> Fail(NumericResult<bool> failure)

@@ -179,8 +179,9 @@ remain. F28 is still open and T6.3 is still unauthorized.
 
 **Corrected by T6.3.0-R1 numerical refinement (F94-F98, pending independent acceptance):** the
 F28 proposal is re-specified after independent review. The misuse of Sterbenz's lemma is removed
-and the residual components are ordinary rounded binary64 operations, with `3.0 - 2^-52` and
-`1.0 - 2^-53` as counterexamples; the scaled-norm overflow guarantee is restated (no intermediate
+and the residual components are ordinary rounded binary64 operations, with `3.0 - 2^-52` (rounded)
+and `1.0 - 2^-53 = 0x1.fffffffffffffp-1` (exact, but outside Sterbenz's hypothesis) as
+counterexamples; the scaled-norm overflow guarantee is restated (no intermediate
 can overflow, the final product overflows only above `2^1024 - 2^970`, and the earlier
 "therefore unrepresentable norm" implication is false at `large = DBL_MAX`, `small = +0.0`);
 computed acceptance and exact mathematical acceptance are separated into two named contracts and
@@ -194,3 +195,30 @@ exact `math.frexp` extraction, reconciles failure precedence with the algorithm,
 nonzero on unexpected results. No production assembly, public API, dependency, package version or
 serialization change was made; all 921 accepted regression tests remain. F28 is still open and T6.3
 is still unauthorized.
+
+**Refined by T6.3-R1 implementation closure (F99-F101, pending independent acceptance):** from the
+independently verified T6.3 baseline `c0f6269aa71ae1ea732816fd62497f358047d9d5`, the accepted T6.3
+implementation receives only the targeted closure corrections. F99 removes the unconditional
+diagnostic-string construction from the conjugate-symmetry validation loop, so the successful
+symmetry path performs no per-pair managed allocation while diagnostic content, failure precedence,
+ascending bin traversal, the comparison count `floor(N/2) + 1`, the numerical results, the accepted
+work and memory formulas and the checkpoint ordering stay unchanged. F100 adds the two-component
+subnormal fixture `SN1` (exact norm `sqrt(2) * s` versus computed scaled norm `s` at `s = 2^-1074`,
+computed acceptance `true` and exact mathematical acceptance `false`), the finite-exact-norm
+overflow fixture `NO3` (operands `0x1.00385c67dfe33p+1023` and `0x1.bb471f800f2c7p+1023` read off
+the independently derived bit patterns `0x7fe00385c67dfe33` and `0x7febb471f800f2c7`, both below the
+overflow-rounding threshold `2^1024 - 2^970`, exact squared norm not exceeding `DBL_MAX^2`, so a
+representable exact norm against a non-finite computed norm rejected as a nonrepresentable residual)
+and the simultaneous residual/tolerance overflow fixture `NO4`; the reference generator now carries
+35 fixtures with a 662-line committed raw output and still exits nonzero on any unexpected decision.
+F101 reconciles the documentation: the accepted T6.3.0-R1 baseline `ae6c8479…` belongs to workflow
+#119 (run 49747994091), backward-normalized `ForwardReal` publishes scale factor `1` while
+backward-normalized inverse reconstruction publishes `1/N`, the successful reconstruction checkpoint
+count is `3N + floor(N/2) + 5` and the count through backend completion is `2N + floor(N/2) + 4`,
+the `X4` fixture's real residual overflows while its imaginary residual is zero, the overflow-rounding
+threshold is `2^1024 - 2^970`, the unsupported universal one-ULP norm-divergence guarantee is removed,
+and `1 - 2^-53 = 0x1.fffffffffffffp-1` is stated as exact. The outstanding F98 administrative items
+are completed without reopening T2.6. No new mathematical capability, public API member, dependency,
+package version or serialization change was made; the accepted computed binary64 contract, `NumericContext`
+and `NumericBudget` are unchanged; all 971 existing regression tests are preserved and the expected
+total is 974. **Independent T6.3-R1 acceptance is requested, not claimed here**, and T6.4 is not begun.

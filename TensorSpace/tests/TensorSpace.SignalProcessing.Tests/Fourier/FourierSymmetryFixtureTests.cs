@@ -63,6 +63,13 @@ public sealed class FourierSymmetryFixtureTests
         Assert.False(outcome.Accepted);
     }
 
+    // A binary64 value read off an independently derived bit pattern, so the fixture operand cannot drift
+    // through a decimal transcription.
+    private static double FromBits(long bits)
+    {
+        return BitConverter.Int64BitsToDouble(bits);
+    }
+
     [Fact]
     public void BoundaryFamilySeparatesValuesThatShareABinaryExponent()
     {
@@ -132,7 +139,8 @@ public sealed class FourierSymmetryFixtureTests
         Complex halfMax = new Complex(1.4381545078898526e+308d, 1.4381545078898526e+308d);
         AssertNonrepresentableResidual(halfMax, halfMax, LargestFinite, 0d);
 
-        // X4: both residual components overflow.
+        // X4: the real residual component overflows (DBL_MAX - (-DBL_MAX) = +Inf) while the imaginary
+        // residual is exactly zero (DBL_MAX + (-DBL_MAX) = 0).
         AssertNonrepresentableResidual(new Complex(LargestFinite, LargestFinite), new Complex(-LargestFinite, -LargestFinite), 0d, 0d);
     }
 
@@ -196,6 +204,70 @@ public sealed class FourierSymmetryFixtureTests
             1.2e+308d,
             LargestFinite,
             true);
+    }
+
+    [Fact]
+    public void TwoComponentSubnormalResidualsRoundTheirNormBackToOneComponent()
+    {
+        // SN1: dr = di = s = 2^-1074 against absTol = s and relTol = 0. The scaled norm is s * sqrt(2),
+        // which rounds back to the single subnormal s, so the computed residual is s and the tolerance is
+        // s: boundary equality, accepted.
+        AssertPair(
+            new Complex(SmallestPositive, SmallestPositive),
+            new Complex(0d, 0d),
+            SmallestPositive,
+            0d,
+            SmallestPositive,
+            SmallestPositive,
+            SmallestPositive,
+            true);
+
+        // Exact side, established independently: rho^2 = 2 s^2 and tau^2 = s^2 in units of 2^-2148, so the
+        // exact mathematical norm sqrt(2) * s exceeds tau = s and the exact relation rejects. The divergence
+        // is the rounding band of rho at the subnormal end, where the scaled form cannot represent sqrt(2) * s.
+        BigInteger residualSquareUnits = BigInteger.One << 1;
+        BigInteger toleranceSquareUnits = BigInteger.One;
+        Assert.True(residualSquareUnits > toleranceSquareUnits);
+    }
+
+    [Fact]
+    public void FiniteComponentsBelowTheRoundingThresholdStillOverflowInTheScaledNorm()
+    {
+        // NO3: the operands are read off independently derived bit patterns, so they are exact binary64 values:
+        //   0x7fe00385c67dfe33 = sign 0, biased exponent field 2046 (unbiased 1023), mantissa 0x00385c67dfe33
+        //   0x7febb471f800f2c7 = sign 0, biased exponent field 2046 (unbiased 1023), mantissa 0xbb471f800f2c7
+        // Both are finite and below DBL_MAX, and both are below the overflow-rounding threshold 2^1024 - 2^970.
+        Complex a = new Complex(FromBits(0x7fe00385c67dfe33L), FromBits(0x7febb471f800f2c7L));
+        Complex zero = new Complex(0d, 0d);
+        Assert.True(double.IsFinite(a.Real) && double.IsFinite(a.Imaginary));
+        Assert.True(a.Real < LargestFinite && a.Imaginary < LargestFinite);
+
+        // Exact side: all three values share the scale 2^971, so the exact comparisons reduce to the 53-bit
+        // significands. Below the threshold 2^1024 - 2^970 = (2^54 - 1) * 2^970 is the significand bound
+        // M <= 2^53 - 1, and the exact squared norm not exceeding DBL_MAX^2 is the significand inequality
+        // M_dr^2 + M_di^2 <= M_max^2.
+        BigInteger realSignificand = 0x100385c67dfe33L;
+        BigInteger imaginarySignificand = 0x1bb471f800f2c7L;
+        BigInteger maximumSignificand = 0x1fffffffffffffL;
+        BigInteger thresholdBound = (BigInteger.One << 53) - BigInteger.One;
+        Assert.True(realSignificand <= thresholdBound);
+        Assert.True(imaginarySignificand <= thresholdBound);
+        Assert.True(
+            (realSignificand * realSignificand) + (imaginarySignificand * imaginarySignificand)
+            <= maximumSignificand * maximumSignificand);
+
+        // The accepted scaled norm nevertheless overflows, so the pair is rejected with the
+        // nonrepresentable-residual classification.
+        AssertNonrepresentableResidual(a, zero, LargestFinite, 0d);
+
+        // NO4: the same pair against the same zero partner with absTol = DBL_MAX and relTol = 2, so the
+        // tolerance expression overflows at the same time as the residual norm does. The residual is
+        // established first, so the reported failure stays the nonrepresentable residual.
+        FourierSymmetryOutcome outcome = FourierConjugateSymmetry.AcceptPair(a, zero, LargestFinite, 2d);
+        Assert.True(outcome.NonrepresentableResidual);
+        Assert.False(outcome.NonrepresentableTolerance);
+        Assert.False(outcome.Accepted);
+        Assert.False(double.IsFinite(outcome.ResidualNorm));
     }
 
     [Fact]

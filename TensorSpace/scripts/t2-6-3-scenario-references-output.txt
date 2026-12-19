@@ -44,8 +44,8 @@ transformed SSE = 0, R-squared = 1, MAE = 0 and population residual RMS = 0 exac
 a trailing window of unit-spaced samples maps cos(2*pi*f*t + phi) onto a scalar
 multiple of cos(2*pi*f*t + psi) at the same frequency, so the windowed series is
 again an exact linear combination of the design columns.
-evaluation artefact at 60 digits (scenario E, mathematical value 0): SSE = 4.15911266187e-119, largest residual = 2.10026765628e-60
-evaluation artefact at 90 digits (scenario E, mathematical value 0): SSE = 7.3471858237e-179, largest residual = 2.70000140591e-90
+evaluation artefact at 60 digits (scenario E, mathematical value 0): SSE = 5.82425154869e-119, largest residual = 2.17805534725e-60
+evaluation artefact at 90 digits (scenario E, mathematical value 0): SSE = 4.40821323821e-179, largest residual = 1.96363738612e-90
 transformed design largest off-diagonal inner product = 0.064967636224339865286
 
 Exactness notes:
