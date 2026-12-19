@@ -25,7 +25,7 @@ through T6.3-R1 are independently accepted.
 | T6.3 | Real-input forward transform and real reconstruction | implementation `31a7344845773629a0c39b14c3b2b9c2d1357096`, workflow **#124**, run `49946752369`, 971/971; independently verified baseline `c0f6269aa71ae1ea732816fd62497f358047d9d5`, workflow **#125**, run `49950716056` |
 | T6.3-R1 | F99–F101 targeted corrections | implementation `0e3668ce03a30e7ea3de32377da33b40928a3284`, workflow **#126**, run `50427145959`, 974/974; SHA-record `53f62fc412f88714d73f4af108b4a79dadac6695`, workflow **#127**, run `50430493298`; closure head `8d778e5fad12ffa947f43eb584845edc355feedb`, workflow **#128**, run `50430874251`, 974/974 |
 | T6.4 | Scientific integration, hardening, final closure | implementation head `3fca4825cc38ac6c95da33c162f9c1bdab8b86df` (pushed from `8d778e5…`, workflow matrix run at that exact head); see `T6.4-VALIDATION.md` §10 |
-| T6.4-R1 | F102-F105 evidence refinement | from the accepted baseline `73f9c11bc368530c42ff54f202a8bf90a280e502` (workflow **#130**, run `50523482525`); implementation head recorded in `T6.4-VALIDATION.md` §10 |
+| T6.4-R1 | F102-F105 evidence refinement | from the accepted baseline `73f9c11bc368530c42ff54f202a8bf90a280e502` (workflow **#130**, run `50523482525`); implementation head `a4d663d2ecf011c0f6f8a606bf3ee0c721acbb7d` |
 
 ## 2. Review-finding dispositions
 
@@ -224,7 +224,12 @@ was retuned.
   external NuGet package-only consumer both passing. The run and job identifiers of workflow **#129**
   were not supplied to this session and are not invented here; the independent reviewer's record of
   #129 at `3fca4825cc38ac6c95da33c162f9c1bdab8b86df` is the authority for that head.
-* **T6.4-R1 implementation head:** recorded in `T6.4-VALIDATION.md` §10 by the SHA-record commit that
-  follows it. The independent **final T6 acceptance** review is requested against those exact SHAs.
+* **T6.4-R1 implementation head:** `a4d663d2ecf011c0f6f8a606bf3ee0c721acbb7d`, pushed to `main`
+  directly from the accepted T6.4-R1 baseline `73f9c11bc368530c42ff54f202a8bf90a280e502`. The
+  documentation-only SHA-record commit that follows is the T6.4-R1 closure head.
+* The independent **final T6 acceptance** review is requested against those exact SHAs - the T6.4
+  implementation head `3fca4825cc38ac6c95da33c162f9c1bdab8b86df`, the accepted T6.4-R1 baseline
+  `73f9c11bc368530c42ff54f202a8bf90a280e502` and the T6.4-R1 implementation head
+  `a4d663d2ecf011c0f6f8a606bf3ee0c721acbb7d`.
 * T6.4-R1 is the last T6 round. No successor milestone is authorized or begun, no package was published
   and no release tag was made.
