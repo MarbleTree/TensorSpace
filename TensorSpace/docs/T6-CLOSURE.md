@@ -24,7 +24,7 @@ through T6.3-R1 are independently accepted.
 | T6.3.0-R1 | F94–F98 corrections to the F28 proposal | head `ae6c8479de56d78f89f0520d8f994442a13defcf`, workflow **#119**, run `49747994091` |
 | T6.3 | Real-input forward transform and real reconstruction | implementation `31a7344845773629a0c39b14c3b2b9c2d1357096`, workflow **#124**, run `49946752369`, 971/971; independently verified baseline `c0f6269aa71ae1ea732816fd62497f358047d9d5`, workflow **#125**, run `49950716056` |
 | T6.3-R1 | F99–F101 targeted corrections | implementation `0e3668ce03a30e7ea3de32377da33b40928a3284`, workflow **#126**, run `50427145959`, 974/974; SHA-record `53f62fc412f88714d73f4af108b4a79dadac6695`, workflow **#127**, run `50430493298`; closure head `8d778e5fad12ffa947f43eb584845edc355feedb`, workflow **#128**, run `50430874251`, 974/974 |
-| T6.4 | Scientific integration, hardening, final closure | this round; see `T6.4-VALIDATION.md` §10 for the hosted evidence at this round's head |
+| T6.4 | Scientific integration, hardening, final closure | implementation head `3fca4825cc38ac6c95da33c162f9c1bdab8b86df` (pushed from `8d778e5…`, workflow matrix run at that exact head); see `T6.4-VALIDATION.md` §10 |
 
 ## 2. Review-finding dispositions
 
@@ -194,7 +194,12 @@ family; no bound was widened and no tolerance was retuned.
 
 ## 7. Final acceptance request
 
-T6.4 is complete and pushed. The independent final T6 acceptance review is
-requested against the exact implementation and validation SHAs recorded in
-`T6.4-VALIDATION.md` §10/§11. No further T6 milestone is authorized; T6.4 is the
-last T6 round and the successor milestone is not begun.
+* **T6.4 implementation head:** `3fca4825cc38ac6c95da33c162f9c1bdab8b86df`, pushed to `main` from the
+  independently verified T6.3-R1 closure head `8d778e5fad12ffa947f43eb584845edc355feedb`. The documentation-only
+  SHA-record commit that follows carries the SHAs above and changes no source, test, script, dependency,
+  package version or serialization surface.
+* The independent **final T6 acceptance** review is requested against those exact SHAs. The hosted workflow,
+  run and job identifiers for this round's head are supplied by the independent reviewer; this session's
+  tooling cannot read the private repository's Actions pages and no identifier is invented here.
+* T6.4 is the last T6 round. No successor milestone is authorized or begun, no package was published and
+  no release tag was made.
