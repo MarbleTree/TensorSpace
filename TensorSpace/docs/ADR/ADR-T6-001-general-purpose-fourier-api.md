@@ -221,4 +221,9 @@ and `1 - 2^-53 = 0x1.fffffffffffffp-1` is stated as exact. The outstanding F98 a
 are completed without reopening T2.6. No new mathematical capability, public API member, dependency,
 package version or serialization change was made; the accepted computed binary64 contract, `NumericContext`
 and `NumericBudget` are unchanged; all 971 existing regression tests are preserved and the expected
-total is 974. **Independent T6.3-R1 acceptance is requested, not claimed here**, and T6.4 is not begun.
+total is 974. The implementation head `0e3668ce03a30e7ea3de32377da33b40928a3284` passed the hosted
+Release gate on both platforms at that exact commit (workflow #126, run 50427145959, Ubuntu job
+155591404846, Windows job 155591405202, both `success`): `0 Warning(s) / 0 Error(s)`, 974/974 tests
+(Core 34, SignalProcessing 916, Serialization.Json 24) with zero failures and zero skips, three
+`1.0.0` packages and both consumers passing. **Independent T6.3-R1 acceptance is requested, not
+claimed here**, and T6.4 is not begun.
