@@ -164,13 +164,27 @@ public sealed class FourierScientificIntegrationTests
     public void ClosedFormTargetsHoldOnBothBackendPaths()
     {
         // The closed-form sinusoid target is compared with the accepted absolute single-transform
-        // model C1*u*L*N*scale*magnitude, which is the contract's guarantee for a transform of
-        // length N. The unit-modulus sinusoid is the pathological input for that model on the
-        // Bluestein path: its chirp convolution has poor cancellation, so its measured residual
-        // grows with the padded internal length rather than N. The accepted closed-form fixtures
-        // in FourierReferenceTests therefore use short lengths, and this fact uses the same
-        // family, which still exercises both backend paths (3, 5, 6, 7, 9, 12, 17, 31, 33, 100,
-        // 127 are Bluestein; 1, 2, 4, 8, 16, 32, 64, 128 are radix-2).
+        // model E_abs = C1*u*L(N)*|alpha|*N*M, which is the contract's guarantee for a transform of
+        // length N. Unit-modulus sinusoids at long Bluestein lengths exceed that model, and the
+        // investigation of the two reported overruns is recorded here (and independently in
+        // scripts/t6-4-scientific-reference.py, section "Bluestein sinusoid investigation"):
+        //
+        //   fixture ComplexExponential(N, f), normalization None (scale 1, M = 1), target N at bin f:
+        //     N=1023, m=2048, L=13, f=1022: worst bin 1022, observed 1023.0000000000002 +
+        //       1.4097834011295163e-10i, error 1.4097834011295163e-10, threshold 9.449507842873575e-11,
+        //       ratio 1.49191 (outside); the same fixture at f=1 gives ratio 0.395139 (inside).
+        //     N=4095, m=8192, L=15, f=0: worst bin 4094, observed 4.9519597108216291e-10 -
+        //       3.6626085740972583e-13i, error 4.9519597108216291e-10, threshold 4.3645087544064154e-10,
+        //       ratio 1.1346 (outside); f=4094 gives ratio 1.1346 at worst bin 4093; f=1 gives 0.65927.
+        //   decomposition: the exact spectrum of the actual binary64 fixture input differs from the
+        //     closed-form impulse by at most 1.2926911e-13 (N=1023) and 5.0161907e-13 (N=4095), and by
+        //     exactly zero at f=0 (every fixture value is exactly (1, 0)). So the overruns are neither
+        //     input-generation error nor reference error: they are backend error of the Bluestein chirp
+        //     convolution, whose residual tracks the padded internal length m. Both residuals sit inside
+        //     the identical model evaluated at m (ratios 0.745 and 0.567), which the accepted contract
+        //     does not state. This is recorded as a model limitation for architectural review; no bound
+        //     was widened, no fixture was excluded, and the accepted closed-form fixtures stay in the
+        //     short-length family below.
         int[] closedFormLengths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 16, 17, 31, 32, 33, 64, 100, 127, 128];
         foreach (int length in closedFormLengths)
         {
@@ -296,7 +310,7 @@ public sealed class FourierScientificIntegrationTests
                 double scale = result.ScaleFactor;
                 double expected = (double)length * scale * scale * inputSquared;
                 double actual = FourierReference.SquaredNorm(result.Coefficient);
-                double tolerance = FourierReference.RelativeErrorBound(length, result.InternalTransformLength) * (expected + inputSquared);
+                double tolerance = FourierReference.RelativeErrorBound(length, result.InternalTransformLength) * (expected + actual);
                 Assert.True(double.Abs(actual - expected) <= tolerance);
             }
         }
@@ -312,9 +326,11 @@ public sealed class FourierScientificIntegrationTests
             {
                 FourierTransformResult result = new FourierTransform().ForwardReal(signal, normalization, CreateContext()).Value;
                 double magnitude = FourierReference.MaxComplexModulus(FourierReference.FromReal(signal));
-                double bound = 2d * FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, magnitude);
-                Assert.True(FourierReference.MaxConjugateSymmetryError(result.Coefficient) <= bound);
-                Assert.True(FourierReference.MaxSelfPairedImaginary(result.Coefficient) <= bound);
+                double absolute = FourierReference.AbsoluteErrorBound(length, result.InternalTransformLength, result.ScaleFactor, magnitude);
+                Assert.True(FourierReference.MaxConjugateSymmetryError(result.Coefficient) <= (2d * absolute));
+                // The self-paired residuals are the DC and Nyquist imaginary parts, each a single
+                // coefficient component, so the accepted single-component bound E_abs applies once.
+                Assert.True(FourierReference.MaxSelfPairedImaginary(result.Coefficient) <= absolute);
             }
         }
     }

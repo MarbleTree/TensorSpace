@@ -182,7 +182,8 @@ F28 proposal is re-specified after independent review. The misuse of Sterbenz's 
 and the residual components are ordinary rounded binary64 operations, with `3.0 - 2^-52` (rounded)
 and `1.0 - 2^-53 = 0x1.fffffffffffffp-1` (exact, but outside Sterbenz's hypothesis) as
 counterexamples; the scaled-norm overflow guarantee is restated (no intermediate
-can overflow, the final product overflows only above `2^1024 - 2^970`, and the earlier
+can overflow, the final product rounds to `+Infinity` only at or above `2^1024 - 2^970` - half
+an ULP above `DBL_MAX`, with equality rounding to `+Infinity` - and the earlier
 "therefore unrepresentable norm" implication is false at `large = DBL_MAX`, `small = +0.0`);
 computed acceptance and exact mathematical acceptance are separated into two named contracts and
 the unsupported universal `2u` divergence band is replaced by named divergence classes; the
@@ -206,9 +207,10 @@ work and memory formulas and the checkpoint ordering stay unchanged. F100 adds t
 subnormal fixture `SN1` (exact norm `sqrt(2) * s` versus computed scaled norm `s` at `s = 2^-1074`,
 computed acceptance `true` and exact mathematical acceptance `false`), the finite-exact-norm
 overflow fixture `NO3` (operands `0x1.00385c67dfe33p+1023` and `0x1.bb471f800f2c7p+1023` read off
-the independently derived bit patterns `0x7fe00385c67dfe33` and `0x7febb471f800f2c7`, both below the
-overflow-rounding threshold `2^1024 - 2^970`, exact squared norm not exceeding `DBL_MAX^2`, so a
-representable exact norm against a non-finite computed norm rejected as a nonrepresentable residual)
+the independently derived bit patterns `0x7fe00385c67dfe33` and `0x7febb471f800f2c7`, both below
+the overflow-rounding threshold `2^1024 - 2^970` (half an ULP above `DBL_MAX`, equality rounding
+to `+Infinity`), with an exact squared norm not exceeding `DBL_MAX^2` so NO3's exact mathematical
+norm lies inside the finite binary64 range (a representable exact norm against a non-finite computed norm rejected as a nonrepresentable residual)
 and the simultaneous residual/tolerance overflow fixture `NO4`; the reference generator now carries
 35 fixtures with a 662-line committed raw output and still exits nonzero on any unexpected decision.
 F101 reconciles the documentation: the accepted T6.3.0-R1 baseline `ae6c8479…` belongs to workflow
@@ -216,7 +218,7 @@ F101 reconciles the documentation: the accepted T6.3.0-R1 baseline `ae6c8479…`
 backward-normalized inverse reconstruction publishes `1/N`, the successful reconstruction checkpoint
 count is `3N + floor(N/2) + 5` and the count through backend completion is `2N + floor(N/2) + 4`,
 the `X4` fixture's real residual overflows while its imaginary residual is zero, the overflow-rounding
-threshold is `2^1024 - 2^970`, the unsupported universal one-ULP norm-divergence guarantee is removed,
+threshold is `2^1024 - 2^970`, half an ULP above `DBL_MAX` with equality rounding to `+Infinity`, the unsupported universal one-ULP norm-divergence guarantee is removed,
 and `1 - 2^-53 = 0x1.fffffffffffffp-1` is stated as exact. The outstanding F98 administrative items
 are completed without reopening T2.6. No new mathematical capability, public API member, dependency,
 package version or serialization change was made; the accepted computed binary64 contract, `NumericContext`

@@ -6,182 +6,189 @@ budget MaxIterations=2147483647, MaxMemoryMegabytes=512, MaxWallClockTime=00:02:
 The benchmark is reproducible evidence, not a CI gate: no elapsed time and no allocation
 count is asserted by any test, and no machine-dependent timing threshold exists.
 documented_work_estimate and documented_memory_estimate_bytes are the accepted preflight
-estimates (logical work units; additional-memory allowance) and are reported beside, never
-substituted for, the measured managed allocation of the operation.
+estimates for that operation (logical work units; operation-owned additional-memory allowance)
+and are reported beside, never substituted for, the measured allocation.
+median_allocated_bytes is GC.GetAllocatedBytesForCurrentThread() around the operation: it
+counts managed allocations on the calling thread only, so vendor per-thread temporaries
+allocated on other threads are outside the counted scope, and the window includes the
+closure indirection of the measured operation while the harness arrays are outside it.
+estimate_minus_measured_difference_bytes is informational only: cumulative calling-thread
+allocation and an operation-owned additional-memory allowance are different quantities, so
+a negative difference does not mean the preflight estimate was exceeded.
 
-kind,length,backend_path,internal_length,normalization,median_ms,throughput_ops_per_second,median_allocated_bytes,documented_work_estimate,documented_memory_estimate_bytes,estimate_minus_measured_bytes,correctness
-forward-complex,1,radix2,1,none,0.026,37879,1072,6,1048,-24,DC sum and conjugate symmetry inside the predeclared model
-forward-real,1,radix2,1,none,0.029,33898,1072,7,1048,-24,DC sum and conjugate symmetry inside the predeclared model
-inverse,1,radix2,1,none,0.029,33898,1072,6,1048,-24,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,1,radix2,1,none,0.030,33557,1072,12,1048,-24,real reconstruction inside the beta-invariant relative model
-shift,1,radix2,1,none,0.024,42553,488,n/a,1048,560,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,1,radix2,1,none,0.004,238095,400,n/a,1048,648,coordinates equal signed index times the resolution bitwise
-forward-complex,1,radix2,1,backward,0.010,103093,1072,6,1048,-24,DC sum and conjugate symmetry inside the predeclared model
-forward-real,1,radix2,1,backward,0.010,102041,1072,7,1048,-24,DC sum and conjugate symmetry inside the predeclared model
-inverse,1,radix2,1,backward,0.010,104167,1072,6,1048,-24,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,1,radix2,1,backward,0.010,101010,1072,12,1048,-24,real reconstruction inside the beta-invariant relative model
-shift,1,radix2,1,backward,0.007,151515,488,n/a,1048,560,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,1,radix2,1,backward,0.003,370370,400,n/a,1048,648,coordinates equal signed index times the resolution bitwise
-forward-complex,1,radix2,1,forward,0.010,99010,1072,6,1048,-24,DC sum and conjugate symmetry inside the predeclared model
-forward-real,1,radix2,1,forward,0.010,97087,1072,7,1048,-24,DC sum and conjugate symmetry inside the predeclared model
-inverse,1,radix2,1,forward,0.010,96154,1072,6,1048,-24,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,1,radix2,1,forward,0.007,149254,1072,12,1048,-24,real reconstruction inside the beta-invariant relative model
-shift,1,radix2,1,forward,0.007,144928,488,n/a,1048,560,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,1,radix2,1,forward,0.003,344828,400,n/a,1048,648,coordinates equal signed index times the resolution bitwise
-forward-complex,1,radix2,1,orthonormal,0.012,85470,1072,6,1048,-24,DC sum and conjugate symmetry inside the predeclared model
-forward-real,1,radix2,1,orthonormal,0.007,151515,1072,7,1048,-24,DC sum and conjugate symmetry inside the predeclared model
-inverse,1,radix2,1,orthonormal,0.012,86207,1072,6,1048,-24,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,1,radix2,1,orthonormal,0.011,88496,1072,12,1048,-24,real reconstruction inside the beta-invariant relative model
-shift,1,radix2,1,orthonormal,0.021,47393,488,n/a,1048,560,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,1,radix2,1,orthonormal,0.003,370370,400,n/a,1048,648,coordinates equal signed index times the resolution bitwise
-forward-complex,8,radix2,8,none,0.029,34130,1296,72,1216,-80,DC sum and conjugate symmetry inside the predeclared model
-forward-real,8,radix2,8,none,0.028,36232,1296,80,1216,-80,DC sum and conjugate symmetry inside the predeclared model
-inverse,8,radix2,8,none,0.028,36232,1296,72,1216,-80,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,8,radix2,8,none,0.030,33557,1240,120,1216,-24,real reconstruction inside the beta-invariant relative model
-shift,8,radix2,8,none,0.022,44444,600,n/a,1216,616,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,8,radix2,8,none,0.017,57471,536,n/a,1216,680,coordinates equal signed index times the resolution bitwise
-forward-complex,8,radix2,8,backward,0.028,36101,1296,72,1216,-80,DC sum and conjugate symmetry inside the predeclared model
-forward-real,8,radix2,8,backward,0.028,36232,1296,80,1216,-80,DC sum and conjugate symmetry inside the predeclared model
-inverse,8,radix2,8,backward,0.028,36364,1296,72,1216,-80,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,8,radix2,8,backward,0.024,41667,1240,120,1216,-24,real reconstruction inside the beta-invariant relative model
-shift,8,radix2,8,backward,0.021,46512,600,n/a,1216,616,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,8,radix2,8,backward,0.003,303030,536,n/a,1216,680,coordinates equal signed index times the resolution bitwise
-forward-complex,8,radix2,8,forward,0.023,43668,1296,72,1216,-80,DC sum and conjugate symmetry inside the predeclared model
-forward-real,8,radix2,8,forward,0.009,112360,1296,80,1216,-80,DC sum and conjugate symmetry inside the predeclared model
-inverse,8,radix2,8,forward,0.008,121951,1296,72,1216,-80,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,8,radix2,8,forward,0.009,111111,1240,120,1216,-24,real reconstruction inside the beta-invariant relative model
-shift,8,radix2,8,forward,0.004,232558,600,n/a,1216,616,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,8,radix2,8,forward,0.003,303030,536,n/a,1216,680,coordinates equal signed index times the resolution bitwise
-forward-complex,8,radix2,8,orthonormal,0.023,43478,1296,72,1216,-80,DC sum and conjugate symmetry inside the predeclared model
-forward-real,8,radix2,8,orthonormal,0.027,36765,1296,80,1216,-80,DC sum and conjugate symmetry inside the predeclared model
-inverse,8,radix2,8,orthonormal,0.023,43290,1296,72,1216,-80,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,8,radix2,8,orthonormal,0.025,39683,1240,120,1216,-24,real reconstruction inside the beta-invariant relative model
-shift,8,radix2,8,orthonormal,0.022,45455,600,n/a,1216,616,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,8,radix2,8,orthonormal,0.002,476190,536,n/a,1216,680,coordinates equal signed index times the resolution bitwise
-forward-complex,64,radix2,64,none,0.044,22883,3088,768,2560,-528,DC sum and conjugate symmetry inside the predeclared model
-forward-real,64,radix2,64,none,0.038,26455,3088,832,2560,-528,DC sum and conjugate symmetry inside the predeclared model
-inverse,64,radix2,64,none,0.040,25063,3088,768,2560,-528,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,64,radix2,64,none,0.044,22779,2584,1152,2560,-24,real reconstruction inside the beta-invariant relative model
-shift,64,radix2,64,none,0.014,71429,1496,n/a,2560,1064,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,64,radix2,64,none,0.005,196078,1656,n/a,2560,904,coordinates equal signed index times the resolution bitwise
-forward-complex,64,radix2,64,backward,0.030,33333,3088,768,2560,-528,DC sum and conjugate symmetry inside the predeclared model
-forward-real,64,radix2,64,backward,0.024,41152,3088,832,2560,-528,DC sum and conjugate symmetry inside the predeclared model
-inverse,64,radix2,64,backward,0.044,22883,3088,768,2560,-528,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,64,radix2,64,backward,0.036,27933,2584,1152,2560,-24,real reconstruction inside the beta-invariant relative model
-shift,64,radix2,64,backward,0.011,91743,1496,n/a,2560,1064,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,64,radix2,64,backward,0.006,153846,1656,n/a,2560,904,coordinates equal signed index times the resolution bitwise
-forward-complex,64,radix2,64,forward,0.029,33898,3088,768,2560,-528,DC sum and conjugate symmetry inside the predeclared model
-forward-real,64,radix2,64,forward,0.029,34483,3088,832,2560,-528,DC sum and conjugate symmetry inside the predeclared model
-inverse,64,radix2,64,forward,0.033,30120,3088,768,2560,-528,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,64,radix2,64,forward,0.034,29586,2584,1152,2560,-24,real reconstruction inside the beta-invariant relative model
-shift,64,radix2,64,forward,0.011,92593,1496,n/a,2560,1064,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,64,radix2,64,forward,0.007,138889,1656,n/a,2560,904,coordinates equal signed index times the resolution bitwise
-forward-complex,64,radix2,64,orthonormal,0.045,22222,3088,768,2560,-528,DC sum and conjugate symmetry inside the predeclared model
-forward-real,64,radix2,64,orthonormal,0.044,22523,3088,832,2560,-528,DC sum and conjugate symmetry inside the predeclared model
-inverse,64,radix2,64,orthonormal,0.025,39526,3088,768,2560,-528,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,64,radix2,64,orthonormal,0.031,32258,2584,1152,2560,-24,real reconstruction inside the beta-invariant relative model
-shift,64,radix2,64,orthonormal,0.011,93458,1496,n/a,2560,1064,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,64,radix2,64,orthonormal,0.006,161290,1656,n/a,2560,904,coordinates equal signed index times the resolution bitwise
-forward-complex,256,radix2,256,backward,0.092,10917,9232,3584,7168,-2064,DC sum and conjugate symmetry inside the predeclared model
-forward-real,256,radix2,256,backward,0.105,9488,9232,3840,7168,-2064,DC sum and conjugate symmetry inside the predeclared model
-inverse,256,radix2,256,backward,0.116,8658,9232,3584,7168,-2064,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,256,radix2,256,backward,0.131,7628,7192,5120,7168,-24,real reconstruction inside the beta-invariant relative model
-shift,256,radix2,256,backward,0.033,30211,4568,n/a,7168,2600,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,256,radix2,256,backward,0.034,29499,5496,n/a,7168,1672,coordinates equal signed index times the resolution bitwise
-forward-complex,1024,radix2,1024,backward,0.504,1986,41048,16384,25600,-15448,DC sum and conjugate symmetry inside the predeclared model
-forward-real,1024,radix2,1024,backward,0.445,2247,41048,17408,25600,-15448,DC sum and conjugate symmetry inside the predeclared model
-inverse,1024,radix2,1024,backward,0.338,2956,40984,16384,25600,-15384,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,1024,radix2,1024,backward,0.455,2198,32816,22528,25600,-7216,real reconstruction inside the beta-invariant relative model
-shift,1024,radix2,1024,backward,0.111,8985,16856,n/a,25600,8744,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,1024,radix2,1024,backward,0.097,10299,20856,n/a,25600,4744,coordinates equal signed index times the resolution bitwise
-forward-complex,4096,radix2,4096,backward,0.984,1017,143584,73728,99328,-44256,DC sum and conjugate symmetry inside the predeclared model
-forward-real,4096,radix2,4096,backward,0.995,1005,143584,77824,99328,-44256,DC sum and conjugate symmetry inside the predeclared model
-inverse,4096,radix2,4096,backward,0.983,1018,143608,73728,99328,-44280,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,4096,radix2,4096,backward,1.573,636,110872,98304,99328,-11544,real reconstruction inside the beta-invariant relative model
-shift,4096,radix2,4096,backward,0.176,5666,66008,n/a,99328,33320,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,4096,radix2,4096,backward,0.164,6098,82296,n/a,99328,17032,coordinates equal signed index times the resolution bitwise
-forward-complex,16384,radix2,16384,backward,3.118,321,541664,327680,394240,-147424,DC sum and conjugate symmetry inside the predeclared model
-forward-real,16384,radix2,16384,backward,3.203,312,541768,344064,394240,-147528,DC sum and conjugate symmetry inside the predeclared model
-inverse,16384,radix2,16384,backward,3.273,306,541800,327680,394240,-147560,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,16384,radix2,16384,backward,4.406,227,410640,425984,394240,-16400,real reconstruction inside the beta-invariant relative model
-shift,16384,radix2,16384,backward,0.451,2216,262616,n/a,394240,131624,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,16384,radix2,16384,backward,0.463,2162,328056,n/a,394240,66184,coordinates equal signed index times the resolution bitwise
-forward-complex,7,bluestein,16,none,0.057,17483,3096,341,1816,-1280,DC sum and conjugate symmetry inside the predeclared model
-forward-real,7,bluestein,16,none,0.059,16892,3096,348,1816,-1280,DC sum and conjugate symmetry inside the predeclared model
-inverse,7,bluestein,16,none,0.071,14025,3096,341,1816,-1280,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,7,bluestein,16,none,0.064,15601,3048,383,1816,-1232,real reconstruction inside the beta-invariant relative model
-shift,7,bluestein,16,none,0.005,200000,584,n/a,1816,1232,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,7,bluestein,16,none,0.003,357143,520,n/a,1816,1296,coordinates equal signed index times the resolution bitwise
-forward-complex,7,bluestein,16,backward,0.060,16779,3096,341,1816,-1280,DC sum and conjugate symmetry inside the predeclared model
-forward-real,7,bluestein,16,backward,0.065,15314,3096,348,1816,-1280,DC sum and conjugate symmetry inside the predeclared model
-inverse,7,bluestein,16,backward,0.060,16639,3120,341,1816,-1304,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,7,bluestein,16,backward,0.058,17212,3048,383,1816,-1232,real reconstruction inside the beta-invariant relative model
-shift,7,bluestein,16,backward,0.008,123457,584,n/a,1816,1232,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,7,bluestein,16,backward,0.004,232558,520,n/a,1816,1296,coordinates equal signed index times the resolution bitwise
-forward-complex,7,bluestein,16,forward,0.057,17668,3096,341,1816,-1280,DC sum and conjugate symmetry inside the predeclared model
-forward-real,7,bluestein,16,forward,0.061,16287,3120,348,1816,-1304,DC sum and conjugate symmetry inside the predeclared model
-inverse,7,bluestein,16,forward,0.055,18215,3096,341,1816,-1280,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,7,bluestein,16,forward,0.070,14286,3072,383,1816,-1256,real reconstruction inside the beta-invariant relative model
-shift,7,bluestein,16,forward,0.005,192308,584,n/a,1816,1232,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,7,bluestein,16,forward,0.003,400000,520,n/a,1816,1296,coordinates equal signed index times the resolution bitwise
-forward-complex,7,bluestein,16,orthonormal,0.063,15823,3096,341,1816,-1280,DC sum and conjugate symmetry inside the predeclared model
-forward-real,7,bluestein,16,orthonormal,0.060,16611,3120,348,1816,-1304,DC sum and conjugate symmetry inside the predeclared model
-inverse,7,bluestein,16,orthonormal,0.069,14430,3096,341,1816,-1280,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,7,bluestein,16,orthonormal,0.077,12903,3072,383,1816,-1256,real reconstruction inside the beta-invariant relative model
-shift,7,bluestein,16,orthonormal,0.005,204082,584,n/a,1816,1232,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,7,bluestein,16,orthonormal,0.003,400000,520,n/a,1816,1296,coordinates equal signed index times the resolution bitwise
-forward-complex,12,bluestein,32,none,0.087,11455,3992,760,2528,-1464,DC sum and conjugate symmetry inside the predeclared model
-forward-real,12,bluestein,32,none,0.079,12723,3992,772,2528,-1464,DC sum and conjugate symmetry inside the predeclared model
-inverse,12,bluestein,32,none,0.072,13812,3968,760,2528,-1440,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,12,bluestein,32,none,0.062,16000,3880,832,2528,-1352,real reconstruction inside the beta-invariant relative model
-shift,12,bluestein,32,none,0.009,116279,664,n/a,2528,1864,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,12,bluestein,32,none,0.003,370370,616,n/a,2528,1912,coordinates equal signed index times the resolution bitwise
-forward-complex,12,bluestein,32,backward,0.079,12594,3992,760,2528,-1464,DC sum and conjugate symmetry inside the predeclared model
-forward-real,12,bluestein,32,backward,0.075,13351,3968,772,2528,-1440,DC sum and conjugate symmetry inside the predeclared model
-inverse,12,bluestein,32,backward,0.067,14859,3968,760,2528,-1440,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,12,bluestein,32,backward,0.071,14085,3880,832,2528,-1352,real reconstruction inside the beta-invariant relative model
-shift,12,bluestein,32,backward,0.008,126582,664,n/a,2528,1864,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,12,bluestein,32,backward,0.004,238095,616,n/a,2528,1912,coordinates equal signed index times the resolution bitwise
-forward-complex,12,bluestein,32,forward,0.050,19841,3968,760,2528,-1440,DC sum and conjugate symmetry inside the predeclared model
-forward-real,12,bluestein,32,forward,0.067,14993,3992,772,2528,-1464,DC sum and conjugate symmetry inside the predeclared model
-inverse,12,bluestein,32,forward,0.042,23585,3968,760,2528,-1440,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,12,bluestein,32,forward,0.077,13038,3904,832,2528,-1376,real reconstruction inside the beta-invariant relative model
-shift,12,bluestein,32,forward,0.008,121951,664,n/a,2528,1864,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,12,bluestein,32,forward,0.005,208333,616,n/a,2528,1912,coordinates equal signed index times the resolution bitwise
-forward-complex,12,bluestein,32,orthonormal,0.042,23641,3968,760,2528,-1440,DC sum and conjugate symmetry inside the predeclared model
-forward-real,12,bluestein,32,orthonormal,0.076,13228,3992,772,2528,-1464,DC sum and conjugate symmetry inside the predeclared model
-inverse,12,bluestein,32,orthonormal,0.085,11737,3992,760,2528,-1464,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,12,bluestein,32,orthonormal,0.094,10593,3904,832,2528,-1376,real reconstruction inside the beta-invariant relative model
-shift,12,bluestein,32,orthonormal,0.024,41841,664,n/a,2528,1864,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,12,bluestein,32,orthonormal,0.004,222222,616,n/a,2528,1912,coordinates equal signed index times the resolution bitwise
-forward-complex,1000,bluestein,2048,backward,0.991,1009,124616,86876,106560,-18056,DC sum and conjugate symmetry inside the predeclared model
-forward-real,1000,bluestein,2048,backward,0.970,1031,124680,87876,106560,-18120,DC sum and conjugate symmetry inside the predeclared model
-inverse,1000,bluestein,2048,backward,1.013,987,124592,86876,106560,-18032,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,1000,bluestein,2048,backward,1.050,953,116648,92876,106560,-10088,real reconstruction inside the beta-invariant relative model
-shift,1000,bluestein,2048,backward,0.102,9766,16472,n/a,106560,90088,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,1000,bluestein,2048,backward,0.090,11161,20376,n/a,106560,86184,coordinates equal signed index times the resolution bitwise
-forward-complex,1023,bluestein,2048,backward,1.083,924,125608,87037,107480,-18128,DC sum and conjugate symmetry inside the predeclared model
-forward-real,1023,bluestein,2048,backward,1.039,962,125720,88060,107480,-18240,DC sum and conjugate symmetry inside the predeclared model
-inverse,1023,bluestein,2048,backward,1.094,914,125720,87037,107480,-18240,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,1023,bluestein,2048,backward,1.088,919,117520,93175,107480,-10040,real reconstruction inside the beta-invariant relative model
-shift,1023,bluestein,2048,backward,0.072,13850,16840,n/a,107480,90640,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,1023,bluestein,2048,backward,0.064,15625,20840,n/a,107480,86640,coordinates equal signed index times the resolution bitwise
-forward-complex,4095,bluestein,8192,backward,2.838,352,474312,397309,426968,-47344,DC sum and conjugate symmetry inside the predeclared model
-forward-real,4095,bluestein,8192,backward,2.702,370,474264,401404,426968,-47296,DC sum and conjugate symmetry inside the predeclared model
-inverse,4095,bluestein,8192,backward,2.817,355,474352,397309,426968,-47384,forward-then-inverse round trip inside the predeclared per-element model
-reconstruct,4095,bluestein,8192,backward,3.075,325,441512,421879,426968,-14544,real reconstruction inside the beta-invariant relative model
-shift,4095,bluestein,8192,backward,0.144,6954,65992,n/a,426968,360976,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
-frequency-axis,4095,bluestein,8192,backward,0.142,7057,82280,n/a,426968,344688,coordinates equal signed index times the resolution bitwise
+kind,length,backend_path,internal_length,normalization,median_ms,throughput_ops_per_second,median_allocated_bytes,documented_work_estimate,documented_memory_estimate_bytes,estimate_minus_measured_difference_bytes,correctness
+forward-complex,1,radix2,1,none,0.007,151515,1072,6,1056,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,1,radix2,1,none,0.006,166667,1072,7,1056,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,1,radix2,1,none,0.006,175439,1072,6,1056,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,1,radix2,1,none,0.025,40486,1072,12,1048,-24,real reconstruction inside the beta-invariant relative model
+shift,1,radix2,1,none,0.004,263158,488,19,528,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,1,radix2,1,none,0.002,625000,400,38,1044,644,coordinates equal signed index times the resolution bitwise
+forward-complex,1,radix2,1,backward,0.006,163934,1072,6,1056,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,1,radix2,1,backward,0.010,102041,1072,7,1056,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,1,radix2,1,backward,0.006,158730,1072,6,1056,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,1,radix2,1,backward,0.006,158730,1072,12,1048,-24,real reconstruction inside the beta-invariant relative model
+shift,1,radix2,1,backward,0.004,263158,488,19,528,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,1,radix2,1,backward,0.001,714286,400,38,1044,644,coordinates equal signed index times the resolution bitwise
+forward-complex,1,radix2,1,forward,0.006,172414,1072,6,1056,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,1,radix2,1,forward,0.006,166667,1072,7,1056,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,1,radix2,1,forward,0.006,166667,1072,6,1056,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,1,radix2,1,forward,0.006,161290,1072,12,1048,-24,real reconstruction inside the beta-invariant relative model
+shift,1,radix2,1,forward,0.003,294118,488,19,528,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,1,radix2,1,forward,0.001,714286,400,38,1044,644,coordinates equal signed index times the resolution bitwise
+forward-complex,1,radix2,1,orthonormal,0.006,175439,1072,6,1056,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,1,radix2,1,orthonormal,0.006,158730,1072,7,1056,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,1,radix2,1,orthonormal,0.009,108696,1072,6,1056,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,1,radix2,1,orthonormal,0.006,153846,1072,12,1048,-24,real reconstruction inside the beta-invariant relative model
+shift,1,radix2,1,orthonormal,0.004,285714,488,19,528,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,1,radix2,1,orthonormal,0.001,714286,400,38,1044,644,coordinates equal signed index times the resolution bitwise
+forward-complex,8,radix2,8,none,0.008,125000,1296,72,1280,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,8,radix2,8,none,0.008,126582,1296,80,1280,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,8,radix2,8,none,0.008,128205,1296,72,1280,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,8,radix2,8,none,0.011,90909,1240,120,1216,-24,real reconstruction inside the beta-invariant relative model
+shift,8,radix2,8,none,0.004,243902,600,61,640,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,8,radix2,8,none,0.002,500000,536,87,1184,648,coordinates equal signed index times the resolution bitwise
+forward-complex,8,radix2,8,backward,0.008,126582,1296,72,1280,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,8,radix2,8,backward,0.008,129870,1296,80,1280,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,8,radix2,8,backward,0.008,129870,1296,72,1280,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,8,radix2,8,backward,0.023,43103,1240,120,1216,-24,real reconstruction inside the beta-invariant relative model
+shift,8,radix2,8,backward,0.009,108696,600,61,640,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,8,radix2,8,backward,0.002,526316,536,87,1184,648,coordinates equal signed index times the resolution bitwise
+forward-complex,8,radix2,8,forward,0.008,125000,1296,72,1280,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,8,radix2,8,forward,0.008,125000,1296,80,1280,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,8,radix2,8,forward,0.008,126582,1296,72,1280,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,8,radix2,8,forward,0.009,116279,1240,120,1216,-24,real reconstruction inside the beta-invariant relative model
+shift,8,radix2,8,forward,0.004,263158,600,61,640,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,8,radix2,8,forward,0.002,526316,536,87,1184,648,coordinates equal signed index times the resolution bitwise
+forward-complex,8,radix2,8,orthonormal,0.008,126582,1296,72,1280,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,8,radix2,8,orthonormal,0.009,116279,1296,80,1280,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,8,radix2,8,orthonormal,0.008,128205,1296,72,1280,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,8,radix2,8,orthonormal,0.009,116279,1240,120,1216,-24,real reconstruction inside the beta-invariant relative model
+shift,8,radix2,8,orthonormal,0.004,250000,600,61,640,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,8,radix2,8,orthonormal,0.002,434783,536,87,1184,648,coordinates equal signed index times the resolution bitwise
+forward-complex,64,radix2,64,none,0.021,46729,3088,768,3072,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,64,radix2,64,none,0.022,45872,3088,832,3072,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,64,radix2,64,none,0.021,46729,3088,768,3072,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,64,radix2,64,none,0.027,36765,2584,1152,2560,-24,real reconstruction inside the beta-invariant relative model
+shift,64,radix2,64,none,0.006,153846,1496,397,1536,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,64,radix2,64,none,0.004,222222,1656,479,2304,648,coordinates equal signed index times the resolution bitwise
+forward-complex,64,radix2,64,backward,0.022,46296,3088,768,3072,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,64,radix2,64,backward,0.021,46512,3088,832,3072,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,64,radix2,64,backward,0.021,46729,3088,768,3072,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,64,radix2,64,backward,0.027,36900,2584,1152,2560,-24,real reconstruction inside the beta-invariant relative model
+shift,64,radix2,64,backward,0.007,151515,1496,397,1536,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,64,radix2,64,backward,0.004,222222,1656,479,2304,648,coordinates equal signed index times the resolution bitwise
+forward-complex,64,radix2,64,forward,0.037,27174,3088,768,3072,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,64,radix2,64,forward,0.021,46512,3088,832,3072,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,64,radix2,64,forward,0.024,41322,3088,768,3072,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,64,radix2,64,forward,0.028,35714,2584,1152,2560,-24,real reconstruction inside the beta-invariant relative model
+shift,64,radix2,64,forward,0.007,147059,1496,397,1536,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,64,radix2,64,forward,0.005,217391,1656,479,2304,648,coordinates equal signed index times the resolution bitwise
+forward-complex,64,radix2,64,orthonormal,0.022,44643,3088,768,3072,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,64,radix2,64,orthonormal,0.023,43103,3088,832,3072,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,64,radix2,64,orthonormal,0.023,44053,3088,768,3072,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,64,radix2,64,orthonormal,0.028,36364,2584,1152,2560,-24,real reconstruction inside the beta-invariant relative model
+shift,64,radix2,64,orthonormal,0.007,147059,1496,397,1536,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,64,radix2,64,orthonormal,0.005,217391,1656,479,2304,648,coordinates equal signed index times the resolution bitwise
+forward-complex,256,radix2,256,backward,0.079,12723,9232,3584,9216,-16,DC sum and conjugate symmetry inside the predeclared model
+forward-real,256,radix2,256,backward,0.150,6676,9232,3840,9216,-16,DC sum and conjugate symmetry inside the predeclared model
+inverse,256,radix2,256,backward,0.076,13141,9232,3584,9216,-16,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,256,radix2,256,backward,0.092,10917,7192,5120,7168,-24,real reconstruction inside the beta-invariant relative model
+shift,256,radix2,256,backward,0.016,61350,4568,1549,4608,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,256,radix2,256,backward,0.014,72464,5496,1823,6144,648,coordinates equal signed index times the resolution bitwise
+forward-complex,1024,radix2,1024,backward,0.482,2076,41072,16384,33792,-7280,DC sum and conjugate symmetry inside the predeclared model
+forward-real,1024,radix2,1024,backward,0.443,2257,41048,17408,33792,-7256,DC sum and conjugate symmetry inside the predeclared model
+inverse,1024,radix2,1024,backward,0.408,2450,41048,16384,33792,-7256,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,1024,radix2,1024,backward,0.550,1818,32840,22528,25600,-7240,real reconstruction inside the beta-invariant relative model
+shift,1024,radix2,1024,backward,0.084,11891,16856,6157,16896,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,1024,radix2,1024,backward,0.092,10846,20856,7199,21504,648,coordinates equal signed index times the resolution bitwise
+forward-complex,4096,radix2,4096,backward,0.936,1068,143648,73728,132096,-11552,DC sum and conjugate symmetry inside the predeclared model
+forward-real,4096,radix2,4096,backward,0.884,1131,143608,77824,132096,-11512,DC sum and conjugate symmetry inside the predeclared model
+inverse,4096,radix2,4096,backward,0.888,1126,143680,73728,132096,-11584,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,4096,radix2,4096,backward,1.200,833,110896,98304,99328,-11568,real reconstruction inside the beta-invariant relative model
+shift,4096,radix2,4096,backward,0.128,7843,66008,24589,66048,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,4096,radix2,4096,backward,0.122,8183,82296,28703,82944,648,coordinates equal signed index times the resolution bitwise
+forward-complex,16384,radix2,16384,backward,3.258,307,541560,327680,525312,-16248,DC sum and conjugate symmetry inside the predeclared model
+forward-real,16384,radix2,16384,backward,3.336,300,541584,344064,525312,-16272,DC sum and conjugate symmetry inside the predeclared model
+inverse,16384,radix2,16384,backward,3.192,313,541560,327680,525312,-16248,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,16384,radix2,16384,backward,4.343,230,410520,425984,394240,-16280,real reconstruction inside the beta-invariant relative model
+shift,16384,radix2,16384,backward,0.386,2592,262616,98317,262656,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,16384,radix2,16384,backward,0.431,2319,328056,114719,328704,648,coordinates equal signed index times the resolution bitwise
+forward-complex,7,bluestein,16,none,0.135,7435,3120,341,1872,-1248,DC sum and conjugate symmetry inside the predeclared model
+forward-real,7,bluestein,16,none,0.130,7704,3120,348,1872,-1248,DC sum and conjugate symmetry inside the predeclared model
+inverse,7,bluestein,16,none,0.111,8993,3120,341,1872,-1248,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,7,bluestein,16,none,0.113,8818,3072,383,1816,-1256,real reconstruction inside the beta-invariant relative model
+shift,7,bluestein,16,none,0.005,208333,584,55,624,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,7,bluestein,16,none,0.002,434783,520,80,1164,644,coordinates equal signed index times the resolution bitwise
+forward-complex,7,bluestein,16,backward,0.105,9560,3120,341,1872,-1248,DC sum and conjugate symmetry inside the predeclared model
+forward-real,7,bluestein,16,backward,0.106,9461,3120,348,1872,-1248,DC sum and conjugate symmetry inside the predeclared model
+inverse,7,bluestein,16,backward,0.095,10549,3120,341,1872,-1248,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,7,bluestein,16,backward,0.091,11025,3072,383,1816,-1256,real reconstruction inside the beta-invariant relative model
+shift,7,bluestein,16,backward,0.005,204082,584,55,624,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,7,bluestein,16,backward,0.003,370370,520,80,1164,644,coordinates equal signed index times the resolution bitwise
+forward-complex,7,bluestein,16,forward,0.091,10965,3120,341,1872,-1248,DC sum and conjugate symmetry inside the predeclared model
+forward-real,7,bluestein,16,forward,0.087,11455,3120,348,1872,-1248,DC sum and conjugate symmetry inside the predeclared model
+inverse,7,bluestein,16,forward,0.091,10941,3120,341,1872,-1248,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,7,bluestein,16,forward,0.090,11148,3072,383,1816,-1256,real reconstruction inside the beta-invariant relative model
+shift,7,bluestein,16,forward,0.005,200000,584,55,624,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,7,bluestein,16,forward,0.003,400000,520,80,1164,644,coordinates equal signed index times the resolution bitwise
+forward-complex,7,bluestein,16,orthonormal,0.089,11287,3120,341,1872,-1248,DC sum and conjugate symmetry inside the predeclared model
+forward-real,7,bluestein,16,orthonormal,0.091,11025,3120,348,1872,-1248,DC sum and conjugate symmetry inside the predeclared model
+inverse,7,bluestein,16,orthonormal,0.090,11086,3120,341,1872,-1248,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,7,bluestein,16,orthonormal,0.095,10504,3072,383,1816,-1256,real reconstruction inside the beta-invariant relative model
+shift,7,bluestein,16,orthonormal,0.005,200000,584,55,624,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,7,bluestein,16,orthonormal,0.003,357143,520,80,1164,644,coordinates equal signed index times the resolution bitwise
+forward-complex,12,bluestein,32,none,0.106,9470,3992,760,2624,-1368,DC sum and conjugate symmetry inside the predeclared model
+forward-real,12,bluestein,32,none,0.097,10309,3992,772,2624,-1368,DC sum and conjugate symmetry inside the predeclared model
+inverse,12,bluestein,32,none,0.091,10953,3992,760,2624,-1368,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,12,bluestein,32,none,0.099,10152,3904,832,2528,-1376,real reconstruction inside the beta-invariant relative model
+shift,12,bluestein,32,none,0.005,181818,664,85,704,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,12,bluestein,32,none,0.003,384615,616,115,1264,648,coordinates equal signed index times the resolution bitwise
+forward-complex,12,bluestein,32,backward,0.116,8621,3992,760,2624,-1368,DC sum and conjugate symmetry inside the predeclared model
+forward-real,12,bluestein,32,backward,0.127,7899,3992,772,2624,-1368,DC sum and conjugate symmetry inside the predeclared model
+inverse,12,bluestein,32,backward,0.093,10718,3992,760,2624,-1368,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,12,bluestein,32,backward,0.101,9930,3904,832,2528,-1376,real reconstruction inside the beta-invariant relative model
+shift,12,bluestein,32,backward,0.005,188679,664,85,704,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,12,bluestein,32,backward,0.003,384615,616,115,1264,648,coordinates equal signed index times the resolution bitwise
+forward-complex,12,bluestein,32,forward,0.100,10000,3992,760,2624,-1368,DC sum and conjugate symmetry inside the predeclared model
+forward-real,12,bluestein,32,forward,0.096,10384,3992,772,2624,-1368,DC sum and conjugate symmetry inside the predeclared model
+inverse,12,bluestein,32,forward,0.095,10493,3992,760,2624,-1368,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,12,bluestein,32,forward,0.099,10081,3904,832,2528,-1376,real reconstruction inside the beta-invariant relative model
+shift,12,bluestein,32,forward,0.005,181818,664,85,704,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,12,bluestein,32,forward,0.003,384615,616,115,1264,648,coordinates equal signed index times the resolution bitwise
+forward-complex,12,bluestein,32,orthonormal,0.061,16447,3968,760,2624,-1344,DC sum and conjugate symmetry inside the predeclared model
+forward-real,12,bluestein,32,orthonormal,0.115,8703,3992,772,2624,-1368,DC sum and conjugate symmetry inside the predeclared model
+inverse,12,bluestein,32,orthonormal,0.095,10493,3992,760,2624,-1368,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,12,bluestein,32,orthonormal,0.086,11574,3904,832,2528,-1376,real reconstruction inside the beta-invariant relative model
+shift,12,bluestein,32,orthonormal,0.006,172414,664,85,704,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,12,bluestein,32,orthonormal,0.003,357143,616,115,1264,648,coordinates equal signed index times the resolution bitwise
+forward-complex,1000,bluestein,2048,backward,1.093,915,124728,86876,114560,-10168,DC sum and conjugate symmetry inside the predeclared model
+forward-real,1000,bluestein,2048,backward,1.097,911,124728,87876,114560,-10168,DC sum and conjugate symmetry inside the predeclared model
+inverse,1000,bluestein,2048,backward,1.047,955,124752,86876,114560,-10192,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,1000,bluestein,2048,backward,1.184,845,116688,92876,106560,-10128,real reconstruction inside the beta-invariant relative model
+shift,1000,bluestein,2048,backward,0.064,15601,16472,6013,16512,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,1000,bluestein,2048,backward,0.060,16779,20376,7031,21024,648,coordinates equal signed index times the resolution bitwise
+forward-complex,1023,bluestein,2048,backward,1.046,956,125808,87037,115664,-10144,DC sum and conjugate symmetry inside the predeclared model
+forward-real,1023,bluestein,2048,backward,1.059,944,125784,88060,115664,-10120,DC sum and conjugate symmetry inside the predeclared model
+inverse,1023,bluestein,2048,backward,1.046,956,125832,87037,115664,-10168,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,1023,bluestein,2048,backward,1.115,897,117608,93175,107480,-10128,real reconstruction inside the beta-invariant relative model
+shift,1023,bluestein,2048,backward,0.065,15504,16840,6151,16880,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,1023,bluestein,2048,backward,0.060,16611,20840,7192,21484,644,coordinates equal signed index times the resolution bitwise
+forward-complex,4095,bluestein,8192,backward,2.659,376,474264,397309,459728,-14536,DC sum and conjugate symmetry inside the predeclared model
+forward-real,4095,bluestein,8192,backward,2.607,384,474176,401404,459728,-14448,DC sum and conjugate symmetry inside the predeclared model
+inverse,4095,bluestein,8192,backward,2.620,382,474200,397309,459728,-14472,forward-then-inverse round trip inside the predeclared per-element model
+reconstruct,4095,bluestein,8192,backward,2.963,337,441448,421879,426968,-14480,real reconstruction inside the beta-invariant relative model
+shift,4095,bluestein,8192,backward,0.128,7819,65992,24583,66032,40,coefficient bits permuted bijectively and Shift composes with InverseShift to identity
+frequency-axis,4095,bluestein,8192,backward,0.135,7391,82280,28696,82924,644,coordinates equal signed index times the resolution bitwise
 
-symmetry-path allocation evidence (F99: no per-compared-pair allocation on the successful reconstruction path)
-kind,length,backend_path,internal_length,compared_pairs,reconstruct_measured_bytes,forward_real_measured_bytes,forward_real_expansion_bytes,reconstruct_minus_forward_real_plus_expansion,bytes_per_compared_pair,documented_memory_estimate_bytes,reconstruct_measured_minus_estimate,verdict
-symmetry-path-allocation,8,radix2,8,5,1240,1296,64,8,1,1216,24,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,64,radix2,64,33,2584,3088,512,8,0,2560,24,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,256,radix2,256,129,7192,9232,2048,8,0,7168,24,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,1024,radix2,1024,513,32824,41008,8192,8,0,25600,7224,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,4096,radix2,4096,2049,110864,143600,32768,32,0,99328,11536,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,16384,radix2,16384,8193,410632,541608,131072,96,0,394240,16392,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,12,bluestein,32,7,3880,3992,96,-16,-2,2528,1352,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,1000,bluestein,2048,501,116696,124616,8000,80,0,106560,10136,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,1023,bluestein,2048,512,117520,125760,8184,-56,0,107480,10040,reconstruction allocates no per-pair diagnostic on the accepted path
-symmetry-path-allocation,4095,bluestein,8192,2048,441536,474312,32760,-16,0,426968,14568,reconstruction allocates no per-pair diagnostic on the accepted path
+symmetry-path allocation evidence (F99 corroboration: reconstruction allocation does not grow with the compared-pair count on the accepted path)
+kind,length,backend_path,internal_length,compared_pairs,reconstruct_measured_bytes,forward_real_measured_bytes,forward_real_expansion_bytes,reconstruct_minus_forward_real_plus_expansion,bytes_per_compared_pair,documented_reconstruction_memory_estimate_bytes,reconstruct_measured_minus_estimate,verdict
+symmetry-path-allocation,8,radix2,8,5,1240,1296,64,8,1,1216,24,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,64,radix2,64,33,2584,3088,512,8,0,2560,24,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,256,radix2,256,129,7192,9232,2048,8,0,7168,24,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,1024,radix2,1024,513,32864,41048,8192,8,0,25600,7264,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,4096,radix2,4096,2049,110824,143608,32768,-16,0,99328,11496,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,16384,radix2,16384,8193,410504,541624,131072,-48,0,394240,16264,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,12,bluestein,32,7,3904,3992,96,8,1,2528,1376,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,1000,bluestein,2048,501,116712,124680,8000,32,0,106560,10152,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,1023,bluestein,2048,512,117544,125760,8184,-32,0,107480,10064,corroborates F99: no allocation growth proportional to the compared-pair count
+symmetry-path-allocation,4095,bluestein,8192,2048,441400,474224,32760,-64,0,426968,14432,corroborates F99: no allocation growth proportional to the compared-pair count

@@ -22,8 +22,15 @@ Console.WriteLine($"budget MaxIterations={maxIterations}, MaxMemoryMegabytes={me
 Console.WriteLine("The benchmark is reproducible evidence, not a CI gate: no elapsed time and no allocation");
 Console.WriteLine("count is asserted by any test, and no machine-dependent timing threshold exists.");
 Console.WriteLine("documented_work_estimate and documented_memory_estimate_bytes are the accepted preflight");
-Console.WriteLine("estimates (logical work units; additional-memory allowance) and are reported beside, never");
-Console.WriteLine("substituted for, the measured managed allocation of the operation.");
+Console.WriteLine("estimates for that operation (logical work units; operation-owned additional-memory allowance)");
+Console.WriteLine("and are reported beside, never substituted for, the measured allocation.");
+Console.WriteLine("median_allocated_bytes is GC.GetAllocatedBytesForCurrentThread() around the operation: it");
+Console.WriteLine("counts managed allocations on the calling thread only, so vendor per-thread temporaries");
+Console.WriteLine("allocated on other threads are outside the counted scope, and the window includes the");
+Console.WriteLine("closure indirection of the measured operation while the harness arrays are outside it.");
+Console.WriteLine("estimate_minus_measured_difference_bytes is informational only: cumulative calling-thread");
+Console.WriteLine("allocation and an operation-owned additional-memory allowance are different quantities, so");
+Console.WriteLine("a negative difference does not mean the preflight estimate was exceeded.");
 Console.WriteLine();
 
 TensorSpace.Fourier.Benchmarks.FourierBenchmark.Run(args.Contains("--reverse-cases", StringComparer.OrdinalIgnoreCase),

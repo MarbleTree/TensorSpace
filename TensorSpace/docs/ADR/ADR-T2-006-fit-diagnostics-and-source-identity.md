@@ -75,8 +75,10 @@ These close (not replace) the lists above; each awaits final independent accepta
 T2.6.3 changes no decision in this ADR. It demonstrates that the decisions above are
 realized together through public APIs: the column-normalized design of a two-tone fixture
 with `N` a multiple of both period lengths is orthonormal, so the retained singular values
-are correctly rounded binary64 values of the analytic value `1` (decision 8 and the F59
-independent-reference rule); the rejected-attempt diagnostics, the three verification tiers
+cluster around the analytic value `1`; no correctly-rounded binary64 relationship to that
+analytic value is claimed (the design entries are not exactly representable, and in the fixture
+three of the five published values are bitwise `1` while two are one ulp away), and the set is
+compared through the predeclared absolute band (decision 8 and the F59 independent-reference rule); the rejected-attempt diagnostics, the three verification tiers
 and the additive `MeanAbsoluteValue` flag are exercised through the isolated NuGet package
 consumer (decisions 15-17 and Q1-Q5); and the in-memory diagnostics carrier and the
 retained source reference remain outside the portable snapshot and JSON schema (decision

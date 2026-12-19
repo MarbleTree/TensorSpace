@@ -155,8 +155,9 @@ AcceptSelfPaired(re, im, absTol, relTol) -> {decision, rho, sigma, tau}:
   neither pair, so the second exactness is established directly (fixture `CR1` makes the
   consequence of the first case observable in the decision). `ComplexNorm` is the accepted overflow-safe scaled
   2-norm of section 8 (`larger * sqrt(1 + (smaller/larger)^2)`), never `sqrt(dr^2 + di^2)`; no
-  intermediate can overflow, and the only overflow risk is the final multiplication, above
-  `2^1024 - 2^970`. A `rho` of `+Infinity` - from a non-finite component or from two finite
+  intermediate can overflow, and the only overflow risk is the final multiplication, which rounds
+  `+Infinity` only at or above `2^1024 - 2^970` - half an ULP above `DBL_MAX`, with equality
+  rounding to `+Infinity`. A `rho` of `+Infinity` - from a non-finite component or from two finite
   components whose norm overflows (fixture `NO1`, `dr = di = 1.3e308`) - is a nonrepresentable
   residual failure with the operands reported. The tolerance product **is** materialized in
   binary64, so an overflowing tolerance is observable and reportable; `Math.ILogB`, `Math.ScaleB`

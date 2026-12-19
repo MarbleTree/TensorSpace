@@ -15,10 +15,26 @@ namespace TensorSpace.Fourier.Benchmarks;
 // header, the warm-up methodology and the median-of-measured-iterations rule printed there.
 //
 // The documented columns are the accepted preflight estimates of T6-IMPLEMENTATION-PLAN.md
-// section 4 and T6.3.0-NUMERICAL-REFINEMENT.md section 6 (work W_path(N) plus the published
-// linear-pass row, memory 24*N + 1024 radix-2 and 40*N + 32*m + 1024 Bluestein). They are
-// resource *estimates* - logical work units and an additional-memory allowance - and are
-// reported beside, never merged with, the measured allocation of the operation.
+// section 4 (work) and section 5 (memory), evaluated per operation: complex forward/inverse
+// W_path(N) + 3N with 32N + 1024 radix-2 / 48N + 32m + 1024 Bluestein; real forward W_path(N) + 4N
+// with the same inventory; real reconstruction W_path(N) + 9N with 24N + 1024 / 40N + 32m + 1024;
+// shift 6N + 13 with 16N + 512; frequency axis 7N + 19 + 2U with 20N + 1024 (U = 6 sampling-unit
+// characters for "second"). They are resource *estimates* - logical work units and an operation-owned
+// additional-memory allowance - reported beside, never merged with, the measured allocation.
+//
+// The measured allocation is GC.GetAllocatedBytesForCurrentThread() around the operation. It counts
+// managed allocations made by the calling thread only, so vendor per-thread temporaries allocated on
+// other threads (MathNet CommonParallel) are outside the counted scope; the window also includes the
+// closure indirection of the measured operation, while the timing/allocation harness arrays are
+// allocated outside the window and the preceding GC.Collect calls are excluded. A negative
+// estimate-minus-measurement difference therefore does NOT mean the preflight estimate was exceeded:
+// cumulative calling-thread allocation and an operation-owned additional-memory allowance are different
+// quantities and are not interchangeable.
+//
+// The symmetry-path section is corroborating evidence for F99, not an independent proof of zero
+// allocations: it measures the differential allocation of reconstruction against the real forward and
+// shows no growth proportional to the compared-pair count, which corroborates the source-level
+// removal of the per-pair diagnostic string construction.
 public sealed class FourierBenchmark
 {
     // binary64 unit roundoff 2^-53 and the predeclared T6 constants (T6-TEST-PLAN.md section 2).
@@ -38,15 +54,15 @@ public sealed class FourierBenchmark
             ? [.. BluesteinLengths, .. Radix2Lengths]
             : [.. Radix2Lengths, .. BluesteinLengths];
 
-        Console.WriteLine("kind,length,backend_path,internal_length,normalization,median_ms,throughput_ops_per_second,median_allocated_bytes,documented_work_estimate,documented_memory_estimate_bytes,estimate_minus_measured_bytes,correctness");
+        Console.WriteLine("kind,length,backend_path,internal_length,normalization,median_ms,throughput_ops_per_second,median_allocated_bytes,documented_work_estimate,documented_memory_estimate_bytes,estimate_minus_measured_difference_bytes,correctness");
         foreach (int length in lengths)
         {
             RunLength(length, warmupCount, measuredCount, maxIterations, memoryBudgetMegabytes, wallClockBudget);
         }
 
         Console.WriteLine();
-        Console.WriteLine("symmetry-path allocation evidence (F99: no per-compared-pair allocation on the successful reconstruction path)");
-        Console.WriteLine("kind,length,backend_path,internal_length,compared_pairs,reconstruct_measured_bytes,forward_real_measured_bytes,forward_real_expansion_bytes,reconstruct_minus_forward_real_plus_expansion,bytes_per_compared_pair,documented_memory_estimate_bytes,reconstruct_measured_minus_estimate,verdict");
+        Console.WriteLine("symmetry-path allocation evidence (F99 corroboration: reconstruction allocation does not grow with the compared-pair count on the accepted path)");
+        Console.WriteLine("kind,length,backend_path,internal_length,compared_pairs,reconstruct_measured_bytes,forward_real_measured_bytes,forward_real_expansion_bytes,reconstruct_minus_forward_real_plus_expansion,bytes_per_compared_pair,documented_reconstruction_memory_estimate_bytes,reconstruct_measured_minus_estimate,verdict");
         foreach (int length in lengths)
         {
             if (length < 8)
@@ -87,36 +103,44 @@ public sealed class FourierBenchmark
         {
             FourierTransformResult forward = service.Forward(expanded, normalization, context).Value;
             WriteMeasurement("forward-complex", length, normalization, warmupCount, measuredCount,
-                WorkEstimate(length) + (3L * length),
+                WorkPath(length) + (3L * length),
+                MemoryComplex(length),
                 () => service.Forward(expanded, normalization, context).Value,
                 VerifyForward(signal, forward));
 
             FourierTransformResult realForward = service.ForwardReal(signal, normalization, context).Value;
             WriteMeasurement("forward-real", length, normalization, warmupCount, measuredCount,
-                WorkEstimate(length) + (4L * length),
+                WorkPath(length) + (4L * length),
+                MemoryComplex(length),
                 () => service.ForwardReal(signal, normalization, context).Value,
                 VerifyForward(signal, realForward));
 
             FourierTransformResult inverse = service.Inverse(forward.Coefficient.AsSpan(), normalization, context).Value;
             WriteMeasurement("inverse", length, normalization, warmupCount, measuredCount,
-                WorkEstimate(length) + (3L * length),
+                WorkPath(length) + (3L * length),
+                MemoryComplex(length),
                 () => service.Inverse(forward.Coefficient.AsSpan(), normalization, context).Value,
                 VerifyRoundTrip(signal, forward, inverse));
 
             FourierRealReconstructionResult reconstructed = reconstructor.Reconstruct(
                 realForward.Coefficient.AsSpan(), normalization, context).Value;
             WriteMeasurement("reconstruct", length, normalization, warmupCount, measuredCount,
-                WorkEstimate(length) + (9L * length),
+                WorkPath(length) + (9L * length),
+                MemoryReconstruction(length),
                 () => reconstructor.Reconstruct(realForward.Coefficient.AsSpan(), normalization, context).Value,
                 VerifyReconstruction(signal, realForward, reconstructed));
 
             FourierShiftResult shifted = shift.Shift(forward.Coefficient.AsSpan(), context).Value;
-            WriteMeasurement("shift", length, normalization, warmupCount, measuredCount, null,
+            WriteMeasurement("shift", length, normalization, warmupCount, measuredCount,
+                WorkPermutation(length),
+                MemoryPermutation(length),
                 () => shift.Shift(forward.Coefficient.AsSpan(), context).Value,
                 VerifyShift(forward.Coefficient, shifted, shift));
 
             FourierFrequencyAxis axis = frequencyUtility.ResolveFrequencyAxis(length, 0.5d, "second", context).Value;
-            WriteMeasurement("frequency-axis", length, normalization, warmupCount, measuredCount, null,
+            WriteMeasurement("frequency-axis", length, normalization, warmupCount, measuredCount,
+                WorkFrequencyAxis(length, "second".Length),
+                MemoryFrequencyAxis(length),
                 () => frequencyUtility.ResolveFrequencyAxis(length, 0.5d, "second", context).Value,
                 VerifyAxis(axis));
         }
@@ -147,7 +171,7 @@ public sealed class FourierBenchmark
         int pairs = (length / 2) + 1;
         long expansion = 8L * length;
         long residual = (reconstructBytes - forwardRealBytes) + expansion;
-        long estimate = MemoryEstimate(length);
+        long estimate = MemoryReconstruction(length);
         Console.WriteLine(string.Join(",",
             "symmetry-path-allocation",
             length,
@@ -162,12 +186,12 @@ public sealed class FourierBenchmark
             estimate,
             reconstructBytes - estimate,
             residual <= 4096L
-                ? "reconstruction allocates no per-pair diagnostic on the accepted path"
-                : "unexpected per-pair allocation; investigate"));
+                ? "corroborates F99: no allocation growth proportional to the compared-pair count"
+                : "unexpected growth proportional to the compared-pair count; investigate"));
     }
 
-    // Documented preflight work rows of T6-IMPLEMENTATION-PLAN.md section 4.
-    private static long WorkEstimate(int length)
+    // Documented preflight work row W_path(N) of T6-IMPLEMENTATION-PLAN.md section 4.
+    private static long WorkPath(int length)
     {
         if (IsPowerOfTwo(length))
         {
@@ -178,11 +202,39 @@ public sealed class FourierBenchmark
         return (3L * internalLength * (CeilingLog2(internalLength) + 1L)) + (4L * length) + (3L * internalLength) + 4L;
     }
 
-    private static long MemoryEstimate(int length)
+    // Accepted operation-owned memory inventories, T6-IMPLEMENTATION-PLAN.md section 5.
+    private static long MemoryComplex(int length)
+    {
+        return IsPowerOfTwo(length)
+            ? (32L * length) + 1024L
+            : (48L * length) + (32L * CeilingToPowerOfTwo((2L * length) - 1L)) + 1024L;
+    }
+
+    private static long MemoryReconstruction(int length)
     {
         return IsPowerOfTwo(length)
             ? (24L * length) + 1024L
             : (40L * length) + (32L * CeilingToPowerOfTwo((2L * length) - 1L)) + 1024L;
+    }
+
+    private static long MemoryFrequencyAxis(int length)
+    {
+        return (20L * length) + 1024L;
+    }
+
+    private static long MemoryPermutation(int length)
+    {
+        return (16L * length) + 512L;
+    }
+
+    private static long WorkPermutation(int length)
+    {
+        return (6L * length) + 13L;
+    }
+
+    private static long WorkFrequencyAxis(int length, int samplingUnitCharacters)
+    {
+        return checked(checked(7L * length) + checked(19L + checked(2L * samplingUnitCharacters)));
     }
 
     private static bool IsPowerOfTwo(int value)
@@ -357,7 +409,8 @@ public sealed class FourierBenchmark
         FourierNormalization normalization,
         int warmupCount,
         int measuredCount,
-        long? documentedWorkEstimate,
+        long documentedWorkEstimate,
+        long documentedMemoryEstimate,
         Func<object> operation,
         string correctness)
     {
@@ -372,9 +425,9 @@ public sealed class FourierBenchmark
             medianMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
             throughput.ToString("F0", System.Globalization.CultureInfo.InvariantCulture),
             medianAllocatedBytes,
-            documentedWorkEstimate?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "n/a",
-            MemoryEstimate(length).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            (MemoryEstimate(length) - medianAllocatedBytes).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            documentedWorkEstimate.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            documentedMemoryEstimate.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            (documentedMemoryEstimate - medianAllocatedBytes).ToString(System.Globalization.CultureInfo.InvariantCulture),
             correctness));
     }
 

@@ -25,6 +25,7 @@ through T6.3-R1 are independently accepted.
 | T6.3 | Real-input forward transform and real reconstruction | implementation `31a7344845773629a0c39b14c3b2b9c2d1357096`, workflow **#124**, run `49946752369`, 971/971; independently verified baseline `c0f6269aa71ae1ea732816fd62497f358047d9d5`, workflow **#125**, run `49950716056` |
 | T6.3-R1 | F99–F101 targeted corrections | implementation `0e3668ce03a30e7ea3de32377da33b40928a3284`, workflow **#126**, run `50427145959`, 974/974; SHA-record `53f62fc412f88714d73f4af108b4a79dadac6695`, workflow **#127**, run `50430493298`; closure head `8d778e5fad12ffa947f43eb584845edc355feedb`, workflow **#128**, run `50430874251`, 974/974 |
 | T6.4 | Scientific integration, hardening, final closure | implementation head `3fca4825cc38ac6c95da33c162f9c1bdab8b86df` (pushed from `8d778e5…`, workflow matrix run at that exact head); see `T6.4-VALIDATION.md` §10 |
+| T6.4-R1 | F102-F105 evidence refinement | from the accepted baseline `73f9c11bc368530c42ff54f202a8bf90a280e502` (workflow **#130**, run `50523482525`); implementation head recorded in `T6.4-VALIDATION.md` §10 |
 
 ## 2. Review-finding dispositions
 
@@ -85,7 +86,7 @@ outside T6 and are not re-listed here.** The T6 findings are F01–F50 and F94�
 | F49 | Double validation of the sampling-unit string and work estimate | Resolved |
 | F50 | Direct evidence that internal plan helpers produce published estimates | Resolved |
 | F94 | Floating-point semantics of the residual (Sterbenz misuse) | Resolved — conditional-lemma misuse removed |
-| F95 | Scaled-norm overflow guarantee | Resolved — overflow only above `2^1024 - 2^970`, no intermediate overflow |
+| F95 | Scaled-norm overflow guarantee | Resolved — the final product rounds to `+Infinity` only at or above `2^1024 - 2^970` (half an ULP above `DBL_MAX`, equality rounding to `+Infinity`), no intermediate overflow |
 | F96 | Checkpoint inventory | Resolved — `3N + floor(N/2) + 5` invocations over eight labels |
 | F97 | Output imaginary-residual threshold `E_imag` | Resolved — overflow-safe evaluation order, complex-modulus convention |
 | F98 | Administrative T2.6 corrections | **Closed.** Completed across T6.3 and T6.3-R1 without reopening T2.6; the residual items were re-verified in T6.4 (`T6.4-VALIDATION.md` §6) |
@@ -99,7 +100,7 @@ The accepted T6 public surface, all of it exercised by the 990-test Release gate
 and by the independent scientific scenarios of T6.4:
 
 * **Complex transforms** — `FourierTransforms.FourierTransform.Forward` and
-  `.Inverse` over `ReadOnlySpan<ComplexNumber>` with the four
+  `.Inverse` over `ReadOnlySpan<System.Numerics.Complex>` with the four
   `FourierNormalization` modes (`None`, `Backward`, `Forward`,
   `Orthonormal`), radix-2 for power-of-two lengths and Bluestein otherwise,
   publishing an immutable `FourierTransformResult` with backend path, internal
@@ -116,11 +117,14 @@ and by the independent scientific scenarios of T6.4:
   is never repaired and unacceptable imaginary content is never discarded.
 * **Frequency coordinates** — `FourierTransforms.FourierFrequencyUtility.ResolveFrequencyAxis`
   with `FrequencyResolution = 1 / (N · ΔT)`, signed index range
-  `-floor((N-1)/2) … ceil((N-1)/2)`, negative Nyquist for even lengths,
-  normalization-independent coordinates.
+  `-floor(N/2) … floor((N - 1)/2)` (the negative Nyquist is included and the positive Nyquist
+  excluded, so the signed interval is `[-1/2, +1/2)` in cycles per sample for even lengths and
+  `[-(N - 1)/(2N), +(N - 1)/(2N)]` for odd lengths), normalization-independent coordinates.
 * **Coefficient shifting** — `FourierTransforms.FourierShift.Shift` and
-  `.InverseShift` with the accepted `ShiftAmount = (N + 1) / 2`, a bitwise
-  bijection, positions moved and coordinates unchanged.
+  `.InverseShift` with direction-specific offsets: `Shift` applies the source-index offset
+  `ceil(N/2) = (N + 1) / 2` and `InverseShift` applies `floor(N/2) = N - ceil(N/2)`, each published
+  as the offset that direction actually applied; the two are a bitwise bijection and compose to the
+  identity, positions move and coordinates do not.
 * **Composition** — callers may compose forward, shift, inverse and reconstruction
   freely; the accepted round-trip model with `beta = IdealRoundTripFactor(...)`
   bounds the composed error. No mandatory analysis pipeline is provided or implied.
@@ -175,19 +179,31 @@ Known limitation, stated rather than worked around: the accepted absolute
 single-transform bound is a function of `N`, whereas the Bluestein chirp
 convolution's error tracks the padded internal length `m`. A unit-modulus sinusoid
 at `N = 1023` or `N = 4095` therefore sits outside the accepted model (measured
-ratios 1.49 and 1.13). Closed-form fixtures stay in the accepted short-length
-family; no bound was widened and no tolerance was retuned.
+ratios 1.49191 and 1.1346 against `C1·u·L·|alpha|·N·M`). The same residuals sit inside
+the identical model evaluated at `m` (ratios 0.745 and 0.567), and the independent
+reference separates the input-generation part of the divergence at at most `5.02e-13`,
+so the overruns are backend error, not input-generation or reference error. Closed-form
+fixtures stay in the accepted short-length family; no bound was widened and no tolerance
+was retuned.
 
 ## 6. Evidence committed by T6.4
 
 * `TensorSpace/scripts/t6-4-scientific-reference.py` and its committed raw output
-  `t6-4-scientific-reference-output.txt` (206 lines, exit 0) — an independent
+  `t6-4-scientific-reference-output.txt` (266 lines, exit 0) — an independent
   oracle deriving every target from the defining DFT sums, closed-form
-  derivations and exact rational Parseval, never from production.
+  derivations and exact rational Parseval, never from production. It now states the
+  stage count as `ceil(log2(m + 1))` plus the Bluestein stage with literal
+  self-checks, separates analytically exact zeros from arbitrary-precision
+  evaluation artefacts, and carries the Bluestein sinusoid decomposition that
+  separates input-generation error from backend error.
 * `TensorSpace/samples/TensorSpace.Fourier.Benchmarks/` and its committed raw
-  output `t6-4-fourier-benchmark-output.txt` (187 lines, exit 0, zero rejected
-  rows) — Release-mode elapsed-time and managed-allocation evidence on both
-  backend paths, with the F99 symmetry-path allocation section.
+  output `t6-4-fourier-benchmark-output.txt` (194 lines, exit 0, zero `rejected`
+  rows) — Release-mode elapsed-time and calling-thread managed-allocation evidence
+  (`GC.GetAllocatedBytesForCurrentThread()`, whose counted scope is the calling thread
+  only) on both backend paths, reporting the accepted operation-specific work and
+  memory estimates for complex transforms, real forward, reconstruction, shift and the
+  frequency axis beside the measurements. The symmetry-path section is corroborating
+  evidence for F99, not an independent proof of zero allocations.
 * 16 new facts: `FourierScientificIntegrationTests.cs` (8) and
   `FourierRealSurfaceHardeningTests.cs` (8), taking `TensorSpace.SignalProcessing`
   from 916 to 932 and the expected total from 974 to **990**.
@@ -195,11 +211,20 @@ family; no bound was widened and no tolerance was retuned.
 ## 7. Final acceptance request
 
 * **T6.4 implementation head:** `3fca4825cc38ac6c95da33c162f9c1bdab8b86df`, pushed to `main` from the
-  independently verified T6.3-R1 closure head `8d778e5fad12ffa947f43eb584845edc355feedb`. The documentation-only
-  SHA-record commit that follows carries the SHAs above and changes no source, test, script, dependency,
-  package version or serialization surface.
-* The independent **final T6 acceptance** review is requested against those exact SHAs. The hosted workflow,
-  run and job identifiers for this round's head are supplied by the independent reviewer; this session's
-  tooling cannot read the private repository's Actions pages and no identifier is invented here.
-* T6.4 is the last T6 round. No successor milestone is authorized or begun, no package was published and
-  no release tag was made.
+  independently verified T6.3-R1 closure head `8d778e5fad12ffa947f43eb584845edc355feedb`.
+* **T6.4-R1 baseline (accepted):** `73f9c11bc368530c42ff54f202a8bf90a280e502`, the documentation-only
+  SHA-record head that follows the T6.4 implementation head.
+* **Independently verified hosted evidence for this round.** Workflow **#129** is the `TensorSpace CI`
+  matrix triggered by the T6.4 implementation-head push of `3fca4825cc38ac6c95da33c162f9c1bdab8b86df`,
+  and workflow **#130** is the matrix triggered by the SHA-record head `73f9c11bc368530c42ff54f202a8bf90a280e502`:
+  run ID `50523482525`, Windows job `155893785991` and Ubuntu job `155893785657`, both `success`. Each
+  platform reported `0 Warning(s) / 0 Error(s)` in the Release build, **990/990** tests (Core 34,
+  `TensorSpace.SignalProcessing` 932, `TensorSpace.Serialization.Json` 24) with zero failures, zero skips,
+  the three `1.0.0` production packages packed, and the scientific smoothing consumer and the isolated
+  external NuGet package-only consumer both passing. The run and job identifiers of workflow **#129**
+  were not supplied to this session and are not invented here; the independent reviewer's record of
+  #129 at `3fca4825cc38ac6c95da33c162f9c1bdab8b86df` is the authority for that head.
+* **T6.4-R1 implementation head:** recorded in `T6.4-VALIDATION.md` §10 by the SHA-record commit that
+  follows it. The independent **final T6 acceptance** review is requested against those exact SHAs.
+* T6.4-R1 is the last T6 round. No successor milestone is authorized or begun, no package was published
+  and no release tag was made.

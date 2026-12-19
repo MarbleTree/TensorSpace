@@ -8,9 +8,14 @@ namespace TensorSpace.SignalProcessing.Tests.Fourier;
 // T6.4 contract-preservation audit. The accepted concurrency, immutability and provider-isolation
 // evidence (FourierConcurrencyTests, FourierProviderIsolationTests, FourierRealExecutionTests) covers
 // the complex one-dimensional surface, but the real surface - ForwardReal together with FourierRealReconstructor
-// - had no equivalent concurrency or provider-selection evidence. These facts close exactly that gap:
-// nothing here changes a numerical contract, every tolerance is the accepted AbsoluteErrorBound model
-// reused through FourierReference, and every determinism comparison is bitwise on published results.
+// - had no equivalent evidence of its own. These facts close exactly that gap and assert only the
+// accepted contracts: bitwise equality of published coefficients, reconstruction values, MaxSymmetryResidual
+// and MaxOutputImaginaryResidual, and internal transform lengths across an 8-way Parallel.For at N = 256,
+// 1024, 1023 and 1025 (and an independent 8-way forward/reconstruct chain at N = 512); non-mutation of the
+// caller-owned real signal; independence of published results from the caller-owned arrays after the call;
+// bitwise identity across independently constructed services; reference agreement inside E_abs on both
+// backend paths; and loop closure inside C4*u*L. No numerical contract, tolerance or public signature is
+// changed, and every determinism comparison is bitwise on published results.
 public sealed class FourierRealSurfaceHardeningTests
 {
     private static NumericContext CreateContext()
@@ -334,14 +339,25 @@ public sealed class FourierRealSurfaceProviderIsolationTests
     public void TheRealSurfaceNeverReachesTheDiscriminatingGlobalProvider()
     {
         double[] signal = RealSignalOfLength(64);
-        FourierTransform service = new();
-        FourierRealReconstructor reconstructor = new();
 
-        MathNet.Numerics.Providers.FourierTransform.IFourierTransformProvider previous = MathNet.Numerics.Providers.FourierTransform.FourierTransformControl.Provider;
+        MathNet.Numerics.Providers.FourierTransform.IFourierTransformProvider previous =
+            MathNet.Numerics.Providers.FourierTransform.FourierTransformControl.Provider;
         DiscriminatingFourierTransformProvider discriminator = new();
         try
         {
             MathNet.Numerics.Providers.FourierTransform.FourierTransformControl.Provider = discriminator;
+
+            // Positive control: the global selection really is the discriminating instance while it is
+            // installed, and the pre-state is the shared managed singleton, so the zero observations
+            // below are not vacuous.
+            Assert.True(MathNet.Numerics.Providers.FourierTransform.FourierTransformControl.Provider
+                == discriminator);
+            Assert.True(previous == MathNet.Numerics.Providers.FourierTransform.ManagedFourierTransformProvider.Instance);
+
+            // The services are constructed only after the discriminating provider is the process-global
+            // selection, so any backend instance they capture privately cannot be that instance.
+            FourierTransform service = new();
+            FourierRealReconstructor reconstructor = new();
 
             NumericResult<FourierTransformResult> forward = service.ForwardReal(signal, FourierNormalization.None, CreateContext());
             Assert.True(forward.IsSuccess);
@@ -351,12 +367,22 @@ public sealed class FourierRealSurfaceProviderIsolationTests
                 CreateContext());
             Assert.True(reconstruction.IsSuccess);
 
-            // The real forward and the real reconstruction never reached the globally selected
-            // discriminating provider: its real and complex entry points all recorded nothing, so
-            // both operations ran on privately owned instances.
+            // Neither the real forward nor the real reconstruction reached the globally selected
+            // discriminator: its real and complex entry points all recorded nothing, so both operations
+            // ran on privately owned instances.
             Assert.Equal(0, discriminator.OtherEntryPointCalls);
             Assert.Equal(0, discriminator.ComplexForwardCalls);
             Assert.Equal(0, discriminator.ComplexBackwardCalls);
+
+            // Positive control: an explicit call through the process-global selection does reach the
+            // discriminator, is recorded exactly once, and delegates to a managed instance that
+            // reproduces the real forward's coefficients bit-for-bit at this radix-2 length.
+            Complex[] work = FourierReference.FromReal(signal);
+            MathNet.Numerics.Providers.FourierTransform.FourierTransformControl.Provider.Forward(
+                work,
+                MathNet.Numerics.Providers.FourierTransform.FourierTransformScaling.NoScaling);
+            Assert.Equal(1, discriminator.ComplexForwardCalls);
+            Assert.Equal(CoefficientBits(forward.Value), Bits(work));
 
             Complex[] expanded = FourierReference.FromReal(signal);
             Complex[] expected = FourierReference.ForwardDft(expanded);
@@ -371,5 +397,17 @@ public sealed class FourierRealSurfaceProviderIsolationTests
         {
             MathNet.Numerics.Providers.FourierTransform.FourierTransformControl.Provider = previous;
         }
+    }
+
+    private static long[] Bits(Complex[] values)
+    {
+        long[] bits = new long[values.Length * 2];
+        for (int index = 0; index < values.Length; index++)
+        {
+            bits[index * 2] = BitConverter.DoubleToInt64Bits(values[index].Real);
+            bits[(index * 2) + 1] = BitConverter.DoubleToInt64Bits(values[index].Imaginary);
+        }
+
+        return bits;
     }
 }
