@@ -1,6 +1,6 @@
 # T6 Fourier Test Plan
 
-**Status:** T6.0-R2 design refinement; the T6.1 subset (complex forward/inverse transforms, normalization, round trips, Parseval, symmetry diagnostics, execution/resource contracts) is implemented in `TensorSpace/tests/TensorSpace.SignalProcessing.Tests/Fourier/`. The §3.5 frequency-bin, §3.6 shift and §3.7 real-reconstruction sections remain design-only (T6.2 and T6.3) and no test for them is written.
+**Status:** historical design-plan record. The T6.1 subset, the T6.2 frequency-bin/shift utilities (§3.5, §3.6), the T6.3 real-input forward transform and real reconstruction (§3.7), the T6.3-R1 closure fixtures and the T6.4 scientific-integration and real-surface hardening classes are all implemented in `TensorSpace/tests/TensorSpace.SignalProcessing.Tests/Fourier/`; the current accepted regression total is 974, and the T6.4 round takes it to 990. Sections written before a stage was authorized keep their original wording and are labelled by that stage; nothing in this plan authorizes the next stage.
 
 **Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining `499e2dff34637386bdea82663d0871fe08fe6392`); T6.1 implementation baseline `e193613999024015c088989c3e7e089c84dead68`. The 588 accepted Release tests (Core 34, SignalProcessing 530, Serialization.Json 24) must remain green and unchanged.
 
@@ -243,9 +243,31 @@ Six new files, **105 facts** after the T6.2 final-closure obligations (91 at T6.
 - **Result invariants (`FourierFrequencyInvariantTests.cs`, 12 facts).** Consistent axes and shift results are reconstructible through the internal constructors; the constructors reject unsupported lengths, non-finite/non-positive intervals, blank units, a resolution that is not the accepted T1 value, coordinate-count mismatch, wrong signed-index endpoints, a misplaced most-negative coordinate, a `-0.0` DC coordinate, and inconsistent shift metadata; **F46** counterexample table for the independent finite-positive resolution rule, including the `N = 1, ΔT = 5e-324` case where the T1 helper itself returns `+Infinity` (so no axis is publishable at that interval), plus zero, negative and `NaN` resolution.
 - **Concurrency (`FourierFrequencyConcurrencyTests.cs`, 6 facts).** Concurrent axis resolution and concurrent shifts on one service are bitwise deterministic; axis and shift operations interleave without interference; caller-owned input is not mutated; concurrent results carry identical metadata and no warnings; concurrent scalar helpers match literal references.
 
+### 3.15 T6.4 scientific-integration and hardening additions
+
+T6.4 adds no new fixture family and no new tolerance. It adds two classes of facts against the
+already accepted contracts:
+
+* **Scientific integration** (`FourierScientificIntegrationTests`, 8 facts): complex forward and inverse
+  against the defining DFT sums on both backend paths, closed-form impulse/sinusoid/Nyquist targets,
+  the `ForwardReal` + `FourierRealReconstructor` scientific loop, frequency coordinates and shifting,
+  caller-composed forward-then-shift-then-inverse composition inside the accepted round-trip model
+  (`beta = 1` for `Backward`+`Forward` then `Backward`+`Inverse`), Parseval at `N = 1023, 1024, 4095, 4096`,
+  and conjugate symmetry of real inputs. Closed-form fixtures stay in the accepted short-length family
+  because the accepted absolute single-transform bound is a function of `N` while the Bluestein chirp
+  convolution's error tracks the padded internal length `m`; that limitation is asserted, not worked around.
+* **Real-surface hardening** (`FourierRealSurfaceHardeningTests`, 8 facts): bitwise stability of the real
+  forward and reconstruction under 8-way `Parallel.For` at `N = 256, 1024, 1023, 1025`, non-interference at
+  `N = 512`, caller-owned non-mutation, publication independence from the caller-owned arrays, independent
+  service instances producing bitwise identical results, reference agreement on both paths, loop closure
+  inside `C4*u*L`, and - inside the existing `FourierProviderSelection` collection - the real surface never
+  reaching the discriminating global provider or the complex entry points.
+
+No new `CollectionDefinition` was introduced and no existing test file was edited.
+
 ## 4. Test-count expectations
 
-Approximate additions per stage, for review only (not a gate): T6.1 ≈ 90–120, T6.2 ≈ 70–90, T6.3 ≈ 50–70, T6.4 ≈ 20–40. Aggregate test counts are not evidence of individual fixture retention; each fixture above is named in the test source.
+Approximate additions per stage, for review only (not a gate): T6.1 ≈ 90–120, T6.2 ≈ 70–90, T6.3 ≈ 50–70, T6.4 ≈ 20–40 (the T6.4 round added 16). Aggregate test counts are not evidence of individual fixture retention; each fixture above is named in the test source.
 
 **T6.1-R1 actual (informational):** 91 Fourier facts across 14 files (64 at T6.1, +27 in T6.1-R1), inside a 679-test regression suite (652 before T6.1-R1). The framework is **xUnit** (`xunit.core` / `xunit.assert` 2.9.3 via `Microsoft.NET.Test.Sdk` 17.14.1), not MSTest.
 
@@ -256,6 +278,8 @@ Approximate additions per stage, for review only (not a gate): T6.1 ≈ 90–120
 **T6.2-R1 actual (informational, F42–F48):** 195 Fourier facts across 20 files (94 carried from the T6.1 closure, +91 in T6.2, +10 in T6.2-R1), inside a **783**-test regression suite (Core 34, SignalProcessing 725, Serialization.Json 24) with zero failed and zero skipped tests, zero build warnings and zero build errors, three `1.0.0` packages, and both the scientific consumer and the extended external package-only consumer passing. Independently inspected hosted evidence: workflow **#78**, run ID **49063003195**, exact commit `1c7bad0d749e96940654da8f53c6c910ed3275d5`, Windows job **150918770394** and Ubuntu job **150918770050**, both platforms 773/773 at the T6.2 implementation commit and 783/783 at the T6.2-R1 documentation commit.
 
 **T6.2 final closure actual (informational, F49–F50):** 199 Fourier facts across 20 files (94 carried from T6.1 closure, +91 in T6.2, +10 in T6.2-R1, +4 at closure), inside a **787**-test regression suite (Core 34, SignalProcessing 729, Serialization.Json 24) with zero failed and zero skipped tests, zero build warnings and zero build errors, three `1.0.0` packages, and both the scientific consumer and the extended external package-only consumer passing. The T6.2 frequency-utility files now hold 105 facts across 2 453 lines. Tests that asserted the superseded contracts (inverse-shift offset, array-only shift signatures, the old budget-boundary figures) were revised to assert the newly approved contracts rather than retained unchanged.
+
+**T6.4 actual (informational):** 16 new Fourier facts across 2 new files (8 scientific integration, 8 real-surface hardening), inside a **990**-test expected regression suite (Core 34, SignalProcessing 932, Serialization.Json 24). All 974 accepted regression tests are preserved unchanged; no tolerance, fixture or accepted assertion was retuned. Locally the Release build reports `0 Warning(s) / 0 Error(s)`, SignalProcessing runs 932/932 and Serialization.Json 24/24; `TensorSpace.Core.Tests.dll` remains blocked by a Windows Application Control policy (`0x800711C7`), so the hosted gate is authoritative for Core 34.
 
 ## 5. Preservation of existing coverage
 

@@ -1,6 +1,6 @@
 # ADR-T6-001: General-purpose Fourier API as an independent capability
 
-- **Status:** T6.0-R2 design refinement **accepted with tracked obligations**; **T6.1 (complex forward/inverse subset) is implemented** — see `T6.1-VALIDATION.md`; **T6.2 (frequency utilities and shift) is implemented including the reviewer-approved T6.2-R1 refinements** — see `T6.2-VALIDATION.md`; **T6.3 (`ForwardReal` and `FourierRealReconstructor`) is implemented from the independently accepted T6.3.0-R1 design head `ae6c8479de56d78f89f0520d8f994442a13defcf`** — see `T6.3-VALIDATION.md`, and that implementation is proposed, not yet independently accepted. The implementation head `31a7344845773629a0c39b14c3b2b9c2d1357096` passed the hosted Release gate on Windows and Ubuntu (workflow #124, run ID 49946752369, Windows job 153948267488, Ubuntu job 153948267096): **971/971** tests, zero failures, zero skips, `0 Warning(s) / 0 Error(s)`, three `1.0.0` packages, and both consumers passing. T0–T5 remain accepted and closed and are not reopened.
+- **Status:** T6.0-R2 design refinement **accepted with tracked obligations**; **T6.1 (complex forward/inverse subset) is implemented and closed**; **T6.2 (frequency utilities and shift) is implemented and closed including the reviewer-approved T6.2-R1 refinements**; **T6.3 (`ForwardReal` and `FourierRealReconstructor`) and T6.3-R1 (F99-F101 closure refinement) are independently accepted** — see `T6.3-VALIDATION.md`; **T6.4 (scientific integration, hardening and final closure) is implemented from the independently accepted closure head `8d778e5fad12ffa947f43eb584845edc355feedb` (workflow #128, run ID 50430874251, 974/974 on both platforms)** — see `T6.4-VALIDATION.md` and `T6-CLOSURE.md`, and that round is proposed, not yet independently accepted. The implementation head `31a7344845773629a0c39b14c3b2b9c2d1357096` passed the hosted Release gate on Windows and Ubuntu (workflow #124, run ID 49946752369, Windows job 153948267488, Ubuntu job 153948267096): **971/971** tests, zero failures, zero skips, `0 Warning(s) / 0 Error(s)`, three `1.0.0` packages, and both consumers passing. T0–T5 remain accepted and closed and are not reopened. F28, F99 and F100 are closed; the residual F98/F101 documentation items are closed in T6.4.
 - **Date:** 2026-11-28 (T6.0); refined 2026-12-02 (T6.0-R1), 2026-12-05 (T6.0-R2); T6.1 implementation 2026-12-09
 - **Decision owner:** TensorSpace numerical review
 - **Baseline:** `d4d84a195bc415e8ec0d87155f36f368efe69632` (refining the T6.0-R1 baseline `689c9a1257f8d29a86c92a114a55e34e71fc938f`, itself refining `499e2dff34637386bdea82663d0871fe08fe6392`). **T6.1 implementation baseline:** `e193613999024015c088989c3e7e089c84dead68`.
@@ -227,3 +227,29 @@ Release gate on both platforms at that exact commit (workflow #126, run 50427145
 (Core 34, SignalProcessing 916, Serialization.Json 24) with zero failures and zero skips, three
 `1.0.0` packages and both consumers passing. **Independent T6.3-R1 acceptance is requested, not
 claimed here**, and T6.4 is not begun.
+
+**Closed by T6.4 scientific integration, hardening and final closure (from the independently accepted
+T6.3-R1 closure head `8d778e5fad12ffa947f43eb584845edc355feedb`, workflow #128, run 50430874251, 974/974
+on both platforms):** no production source file, public signature, numerical contract, tolerance, dependency,
+package version or serialization format changed. The complete T6 public surface is exercised end to end
+through representative independent scientific scenarios (`FourierScientificIntegrationTests`, 8 facts): complex
+forward and inverse against the defining DFT sums, closed-form impulse/sinusoid/Nyquist targets, the real
+forward plus reconstruction scientific loop, frequency coordinates and shifting, caller-composed forward-then-shift-then-inverse
+composition bounded by the accepted round-trip model with `beta = 1`, Parseval at `N = 1023/1024/4095/4096`, and
+conjugate symmetry of real inputs, on both backend paths across odd and even lengths. The accepted absolute
+single-transform bound is a function of `N` while the Bluestein chirp convolution's error tracks the padded internal
+length `m`, so unit-modulus sinusoids at `N = 1023`/`N = 4095` are outside the accepted model; that limitation is
+documented rather than worked around, and no bound was widened. Release-mode benchmark evidence
+(`samples/TensorSpace.Fourier.Benchmarks`, committed raw output `scripts/t6-4-fourier-benchmark-output.txt`) records
+median elapsed time, throughput and measured managed allocation for both backend paths with a 3-warm-up/7-measured
+methodology and an environment header, keeps the accepted work and memory estimates beside (never substituted for)
+the measurements, and re-confirms the F99 absence of per-compared-pair allocation on the successful symmetry path
+through a differential residual of `-56` to `96` bytes per whole operation. No machine-dependent timing assertion is
+a CI gate. The hardening audit found one genuine gap - the real surface had no concurrency, immutability or provider-isolation
+coverage of its own - closed by `FourierRealSurfaceHardeningTests` (8 facts) including the real surface never reaching the
+discriminating global provider or the complex entry points. The remaining F98/F101 documentation items from the independent
+T6.3-R1 review are re-verified and closed, and milestone status is reconciled across the roadmap, this ADR, the T6
+implementation and test plans and the migration log. Sixteen new facts take `TensorSpace.SignalProcessing` from 916 to 932
+and the expected total from 974 to **990**; all 974 accepted regression tests are preserved. **Independent final T6 acceptance
+is requested, not claimed here**; no package publication, release tag, new mathematical capability, public API member,
+`NumericContext`/`NumericBudget` change or successor milestone was made.

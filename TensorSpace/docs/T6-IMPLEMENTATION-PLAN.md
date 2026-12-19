@@ -1,6 +1,6 @@
 # T6 Fourier Implementation Plan
 
-**Status:** T6.0 design, refined at T6.0-R1 and T6.0-R2; the **T6.1 stage is implemented** (complex forward/inverse transforms, normalization, results, backend adapter, budgets, checkpoints). T6.2, T6.3 and T6.4 remain unimplemented and this plan still describes them as pre-committed shapes. Nothing in this plan authorizes the next stage.
+**Status:** historical implementation-plan record. T6.1, T6.2 (frequency utilities and shift), T6.3 (`ForwardReal`, `FourierRealReconstructor`) and T6.3-R1 (F99-F101) are implemented and independently accepted; **T6.4 is implemented as the final T6 round** and adds no production code at all - it contributes the scientific-integration and real-surface hardening test classes, the Release benchmark evidence generator `samples/TensorSpace.Fourier.Benchmarks`, the independent scientific reference `scripts/t6-4-scientific-reference.py`, and the closure documents `T6.4-VALIDATION.md` and `T6-CLOSURE.md`. Sections written before a stage was authorized keep their original wording and are labelled by that stage. Nothing in this plan authorizes a successor milestone.
 
 **T6.3.0 design refinement (F28 resolution proposed, pending independent acceptance).** The
 conjugate-symmetry acceptance comparison drafted for T6.3 is superseded; the replacement contract,
