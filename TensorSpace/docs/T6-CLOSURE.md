@@ -265,10 +265,15 @@ length `N`, and the maximum stage count over the admissible lengths is 32, attai
   **990/990** tests (Core 34, `TensorSpace.SignalProcessing` 932, `TensorSpace.Serialization.Json` 24)
   with zero failures, zero skips and zero skipped tests, the three `1.0.0` production packages packed,
   and both consumer validations passing.
-* **T6.4-R2 implementation head:** `230a9a5ccc2b07998c08b8ecc63ae4e82b3148ea`, pushed to `main` directly from
-  the reviewed T6.4-R1 head `b7a99846d9a56bd0b96f8219a16845ff08ad6346`, so the hosted `TensorSpace CI` matrix
-  ran at that exact commit; its run and job identifiers are supplied by the hosted run and are not invented
-  here. The documentation-only SHA-record commit that follows carries only this record.
+* **T6.4-R2 commit chain (all pushed to `main` from the reviewed T6.4-R1 head
+  `b7a99846d9a56bd0b96f8219a16845ff08ad6346`):** implementation head
+  `230a9a5ccc2b07998c08b8ecc63ae4e82b3148ea` (the F106 probe project and its committed raw stdout, the
+  F107 reference corrections and regenerated output, the F108 documentation reconciliation), then the
+  documentation-only records `bb0073bd237b5e07dd5ddda05e2e262061a6aa08` and
+  `74e43c9c0e5a02bdae4f608d9b634d575b3ff34d`, then the documentation-only **T6.4-R2 closure head**, which
+  is the head of `main` at which the hosted `TensorSpace CI` Windows and Ubuntu matrix runs. None of the
+  documentation-only commits changes source, test, script, dependency, package version or serialization
+  surface; the hosted run and job identifiers are supplied by the hosted run and are not invented here.
 * The independent **final T6 acceptance** review is requested against the exact SHAs of the T6.4
   implementation head, the accepted T6.4-R1 baseline, the T6.4-R1 implementation head, the reviewed
   T6.4-R1 head `b7a99846d9a56bd0b96f8219a16845ff08ad6346` and the T6.4-R2 heads. Acceptance of T6 means
