@@ -1,6 +1,6 @@
 # T7 Curve Fitting Implementation Plan (T7.0 design — no implementation)
 
-**Status:** design only, refined by T7.0-R1 (`T7.0-REVIEW-REFINEMENT.md`). This plan finalizes stage boundaries at T7.0. **No stage is authorized.** Authorization is separate and requires independent acceptance of T7.0 first.
+**Status:** design only, refined by T7.0-R1 and **T7.0-R2** (`T7.0-R2-REVIEW-REFINEMENT.md`). This plan finalizes stage boundaries at T7.0. **No stage is authorized.** Authorization is separate and requires independent acceptance of T7.0 first.
 **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b`. The 990 accepted regression tests (Core 34, `TensorSpace.SignalProcessing` 932, `TensorSpace.Serialization.Json` 24) must remain green and byte-identical throughout T7.
 
 ## 1. Stage boundaries
@@ -34,10 +34,10 @@ No new assembly, no new dependency, no new serialization schema.
 ## 3. Ordered implementation steps (T7.1, when authorized)
 
 1. `ObservationSet` contract + eager validation + `FromSampledSeries` uniform-axis adapter.
-2. `CurveFitOptions` (degree validation, `d ≥ 1` in T7.1), `CurveFitErrorCodes` (no `CurveBasisKind` — monomial only, F113/F116).
+2. `CurveFitOptions` (degree stage guard `d == 1` in T7.1, F123; no `CurveBasisKind` — monomial only, F113/F116; no `SingularValueRetention` or `AllowExtrapolation` published before their stage), `CurveFitErrorCodes`.
 3. Degree-1 design builder + column normalization (reuse the accepted scaled-`sumSquares` recurrence).
 4. Shared kernel: thin-QR solve + SVD-of-`R` rank/condition (reuse the accepted formulas and `MachineEpsilon`).
-5. `CurveFitDiagnostics` + `CurveFitResult` (fitted/residual series, single RMS authority, dof).
+5. `CurveFitDiagnostics` + `CurveFitResult` (fitted/residual **value arrays**, authoritative normalized coefficients, single RMS authority, dof).
 6. `CurveResourceEstimator` (versioned v1) + work/memory preflight before any scan.
 7. `CheckExecution` checkpoints + `_elapsedTimeProvider` hook; final publication checkpoint (atomic).
 8. `CurveFitAttempt` + `CurveFitFailureStage` + `CurveFitFailureDiagnostics` (one shared internal fit).
@@ -45,16 +45,54 @@ No new assembly, no new dependency, no new serialization schema.
 10. Scalar/batch in-domain evaluation (Horner) + `CurveEvaluationResult`.
 11. Algorithm descriptor registration (`AlgorithmCapability.Fit`).
 
-## 4. Work and allocation inventory (T7.1, F115 — versioned, engineering estimates)
+## 4. Work and allocation inventory (T7.1, F115/F122 — versioned engineering estimates)
 
-**Admissible dimensions:** `N ≥ max(2, d + 1)` (D-4); `p = d + 1`; `d ≥ 1` in T7.1. All estimate arithmetic is **checked/saturating** (mirrors `TrendResourceEstimator`); overflow saturates to a sentinel that fails `curve.resource_budget_exceeded` rather than wrapping.
+**Admissible dimensions (T7.1):** `d == 1`, `p = 2`, `N ≥ max(2, d + 1) = 2` (D-4). Degrees outside 1 are rejected `curve.invalid_degree` **before** any estimate is formed (F123). `p` is a stage constant in T7.1, so the formulas are stated in `p` and instantiated at `p = 2`.
 
-**Fit work (v1):** `W_fit(N, d) = 2·N·p + 2·N·p² + 4·p³ + c₀` — design construction (`2·N·p`), column normalization (`2·N·p`), thin-QR (`2·N·p²`), SVD-of-`R` (`4·p³`), plus fixed overhead `c₀` recorded per stage.
-**Fit memory (v1):** design `8·N·p` doubles + fitted/residual `2·8·N` (F109 arrays) + `ObjectAllowanceBytes = 96` + `ArrayHeaderAllowanceBytes = 32` per array. `Source` is retained **by reference** (charged separately, mirrors `RetainSourceSeries`).
-**Singular-value retention (reconciled with the accepted T2.6 allocation policy, D-11):** default `None` adds 0; `Extrema` adds `2·8 + 96`; `FullArray` adds `8·p + 96` (the accepted T2.6 F60 arithmetic). Retention is charged as an additive term, never folded into the base estimate.
-**Attempt wrapper:** the `CurveFitAttempt` record adds a fixed `96`-byte object allowance plus the referenced payload; charged only on the `Attempt` path, not the `Fit` path.
-**Evaluation (scalar):** `O(p)` Horner work, no allocation beyond the `NumericResult` wrapper. **Batch:** `O(count·p)` work, `2·8·count` output doubles. **Adapter `FromSampledSeries`:** `O(N)` work, `2·8·N` for the synthesized coordinate array.
-All estimates are operation-owned engineering estimates, not peak-live memory or cumulative-allocation ceilings.
+All estimate arithmetic is **checked**: every multiply and add is overflow-checked and, on overflow, saturates to a sentinel that fails `curve.resource_budget_exceeded` rather than wrapping. No estimate is ever formed from an unchecked product.
+
+**Fit work (v1, T7.1).** Each phase is charged **exactly once**; the earlier single `2·N·p` term standing for two distinct phases is withdrawn:
+
+| Phase | Charge | Basis |
+|---|---|---|
+| Coordinate normalization + validation | `4·N` | one subtract, one divide, one finite / `≤ 1` check per observation |
+| Design construction (`A[i,0] = 1`, `A[i,1] = x̂[i]`) | `2·N·p` | one write per matrix element |
+| Column-norm accumulation (`Σ A[i,j]²`) | `2·N·p` | one square-and-accumulate per element |
+| Column scaling (`A[i,j] /= ‖Aⱼ‖`) | `2·N·p` | one divide per element |
+| Thin QR of the `N×p` design | `2·N·p²` | Householder, leading-order term |
+| Back-substitution `c = R⁻¹(Qᵀy)` | `2·N·p + p²` | triangular apply plus triangular solve |
+| Response scaling and coefficient recovery | `4·p` | per-column rescale |
+| SVD-of-`R` (`p×p`, vectors suppressed) | `4·p³` | accepted `Svd(R, computeVectors: false)` |
+| Residual RMS (exact limb path, F118) | `N·L` | `TryAddSquare` over `MomentLimbCount = 67` limbs plus one limb conversion |
+| Fixed overhead `c₀` | `c₀` | allocation, wrapper and diagnostic overhead, recorded per stage |
+
+`W_fit(N, p) = 4·N + 6·N·p + 2·N·p² + 2·N·p + p² + 4·p + 4·p³ + N·L + c₀`, which at `p = 2`, `L = 67` is `W_fit(N) = 18·N + 67·N + 32 + c₀ = 85·N + 32 + c₀`. Every term appears exactly once.
+
+**Fit memory (v1, T7.1)** — retained and transient are separated:
+
+| Allocation | Bytes | Retained? |
+|---|---|---|
+| Design `A` (`N×p`, column-normalized in place) | `8·N·p` | transient |
+| `FittedValues` | `8·N` | **retained** |
+| `ResidualValues` | `8·N` | **retained** |
+| `NormalizedCoefficients` (`p`) | `8·p` | **retained** |
+| SSE limb buffer (`67` words) + conversion workspace (`68` words) | `8·135` | transient |
+| `ObjectAllowanceBytes` | `96` per retained object | per retained object |
+| `ArrayHeaderAllowanceBytes` | `32` per retained array | per retained array |
+
+Retained total (T7.1, `RetainSource == false`): `2·8·N + 8·p + 96·k_obj + 32·k_arr`, where `k_obj`/`k_arr` are the result-object and retained-array counts recorded by the estimator. `IndependentValues` is **not** charged as retained — it is the caller's `ImmutableArray` shared by reference (F117). When `RetainSource == true` the additional charge is a reference only; the `ObservationSet` object and its arrays are the caller's and are never copied (mirrors the accepted `RetainSourceSeries` accounting).
+
+**Singular-value retention (F122 — T7-specific, derived; the obsolete T2.6 `FullArray` allowance is not reused).** `None` (the T7.1 default and only published value) adds `0`; `Extrema` adds `2·8 + 96` (two doubles plus one object allowance); `FullArray` adds `8·p + 32` (one `ImmutableArray<double>` of length `p`: payload plus one array-header allowance, and **no** second object allowance, because the array is a field of the existing diagnostics object). These T7 constants are finalized before T7.2 and published from T7.2 on; T7.1 publishes no retention option at all (F123). Retention is always an additive term, never folded into the base estimate.
+
+**Evaluation estimates (versioned v1).** Scalar: `W_eval = 2·p` Horner multiply-adds plus `p` domain comparisons; `M_eval = 0` beyond the `NumericResult<double>` wrapper (`96` object allowance). Batch: `W_eval = 2·count·p + count`, `M_eval = 8·count + 8·count + 2·32 + 96` (`Coordinates`, `Values`, two array headers, one result object). Derivative (T7.3): `W_deriv = 2·p + 2·order` plus the overflow-aware quotient (F120).
+
+**Adapter `FromSampledSeries` (T7.1):** `W = 2·N` (one checked multiply and one finite check per coordinate), `M = 8·N + 32` (one coordinate `ImmutableArray` plus one array header); dependent values are shared by reference and not charged.
+
+**Attempt wrapper (T7.1):** the `CurveFitAttempt` record adds `96` (one object allowance) plus the referenced payload, charged only on the `Attempt` path, never on the `Fit` path. Wrapper publication cost is charged **at the publication checkpoint**, after the fit estimate, so a cancellation at publication never leaves an uncharged allocation.
+
+**Budget equality (accepted):** admission fails only on strict `>` against `MaxIterations` and `MaxMemoryMegabytes · 1 048 576`; an estimate exactly equal to the budget is admitted.
+
+**Validation precedence (fixed, F119/F122/F123):** argument/enum validation → degree stage guard (`curve.invalid_degree`) → resource preflight → finite-input validation → normalization (`curve.numerical_failure` on a non-finite center, a non-finite or non-positive scale, or a non-finite normalized coordinate) → factorization → non-finite singular value (`curve.numerical_failure`) → rank deficiency (`curve.rank_deficient`) → condition number (`curve.ill_conditioned`) → publication. No unbounded work precedes reservation.
 
 **Budget equality (accepted):** admission fails only on strict `>` against `MaxIterations` and `MaxMemoryMegabytes · 1 048 576`; an estimate exactly equal to the budget is admitted (mirrors the accepted `>` comparison).
 **Validation precedence:** resource preflight → finite-input validation → factorization → rank/condition → publication (accepted ordering; no unbounded work precedes reservation).
@@ -68,8 +106,9 @@ All estimates are operation-owned engineering estimates, not peak-live memory or
 
 ## 6. Reuse requirements (no reimplementation)
 
-- Reuse `FixedBinary64Math`/`ExactBinary64Accumulator` (same assembly) for any exact moment/SSE needs rather than re-deriving.
-- Reuse `TrendR2Calculator.TryEvaluate`, `DescriptiveStatisticsAnalyzer`, `ResidualDescriber` (its `SampledSeries` overload) and the `FixedBinary64Math` central moment by calling them over the fit's residual/source series. **Do not call `FitQualityAnalyzer.Analyze`** — it is hard-wired to `HarmonicFitResult` and its result carries `HarmonicFitDiagnostics` (F110); harmonic models are never adapted to feed these APIs.
+- Reuse `FixedBinary64Math`/`ExactBinary64Accumulator` (same assembly) for exact SSE/moment needs rather than re-deriving. The T7.1 residual RMS path (F118) calls `TryAddSquare` and `TryRoundSquareRootRatioToDouble` **directly on `ResidualValues`**.
+- The `SampledSeries`-based owners (`ResidualDescriber`, `DescriptiveStatisticsAnalyzer`, `TrendR2Calculator.TryEvaluate`) are **not** called in T7.1: reaching them would require a synthetic `TimeAxis` or a `HarmonicFitResult`, both forbidden by F118. They remain available in T7.4 only where the caller already owns a genuine `SampledSeries`, with explicit coordinate, unit, ordering and identity semantics.
+- **Do not call `FitQualityAnalyzer.Analyze`** — it is hard-wired to `HarmonicFitResult` and its result carries `HarmonicFitDiagnostics` (F110); harmonic models are never adapted to feed these APIs.
 - Reuse the accepted rank/condition formulas and `IllConditioningPolicy`; do not fork them.
 - Do **not** reuse the harmonic basis block, frequency validation, Nyquist bounds, amplitude/phase publication, or `model.*`/`harmonic.*` codes.
 

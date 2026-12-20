@@ -1,6 +1,6 @@
 # T7 Public Contracts (T7.0 design — not implemented)
 
-**Status:** T7.0 design proposal, **refined by T7.0-R1** (see `T7.0-REVIEW-REFINEMENT.md` §1/§4). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1. Every signature below is a **proposal pending independent review**.
+**Status:** T7.0 design proposal, **refined by T7.0-R1 and T7.0-R2** (see `T7.0-REVIEW-REFINEMENT.md` §1/§4 and `T7.0-R2-REVIEW-REFINEMENT.md`). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1. Every signature below is a **proposal pending independent review**.
 **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b`.
 
 ## 1. What is already public and must not be duplicated
@@ -35,40 +35,61 @@ TensorSpace.SignalProcessing.CurveFitting.ObservationSet
 		IndependentValues, DependentValues : IReadOnlyList<double>  // ImmutableArray-backed
 		this[int] -> dependent
 		TryGetIndependentAt(int index, out double x) -> bool
-	static ObservationSet FromSampledSeries(SampledSeries series)   // uniform axis only
-```
+			static ObservationSet FromSampledSeries(SampledSeries series)   // uniform-axis adapter (T7.1, F123)
+	```
 
-Invariants (eager exceptions at construction): equal non-empty lengths; units non-blank; enums validated; `FromSampledSeries` requires `TryGetUniformSampleInterval` (else throws — the caller maps to `curve.invalid_axis_kind` at the fit boundary). Values may be non-finite at construction; non-finite screening is a fit-time failure, not a construction throw (mirrors `SampledSeries` policies).
+	Invariants (eager exceptions at construction): equal non-empty lengths; units non-blank; enums validated; `FromSampledSeries` requires `TryGetUniformSampleInterval` (else throws — the caller maps to `curve.invalid_axis_kind` at the fit boundary). Values may be non-finite at construction; non-finite screening is a fit-time failure, not a construction throw (mirrors `SampledSeries` policies).
+
+	**`FromSampledSeries` adapter contract (F123 — a uniform-axis conversion, not a reinterpretation):**
+
+	* Axis requirement: `series.TryGetUniformSampleInterval(out interval, out axisUnit)` must return `true`; a `Timestamped` axis throws `ArgumentInvalid`, mapped by the caller to `curve.invalid_axis_kind`. No calendar or timestamp semantics are introduced.
+	* Coordinates: **origin zero** is explicit — `x[i] = i · interval` for `i ∈ [0, N)`; the adapter never infers an origin from the series.
+	* Units: `IndependentUnit = axisUnit`, `DependentUnit = series.ValueUnit`, each trimmed and non-blank or the adapter throws `InvalidArgument`.
+	* Representability: every product `i · interval` must be finite in binary64. A non-finite product throws `NumericalFailure` (the caller maps to `curve.non_finite_input`); the adapter never publishes a partially representable coordinate array.
+	* Allocation/exception behavior: the adapter is a conversion, not a `NumericResult` operation, so it signals with eager throws rather than an error code. It allocates exactly one `ImmutableArray<double>` of length `N` for the coordinates (`8·N` bytes) and shares the series' value `ImmutableArray` by reference for the dependent values (never copied).
 
 ## 4. Fit options and result (T7.1 / T7.2)
 
 ```
 CurveFitOptions (sealed record)
-	int    Degree                              // T7.1: >= 1; degree 0 admitted in T7.2 (D-3)
+	int    Degree                              // T7.1: == 1 ONLY (F123); degree 0 and degree >= 2 begin in T7.2 (D-3),
+											 //   any other value fails curve.invalid_degree
 	// No CurveBasisKind option is published: the basis is normalized monomial only (D-1/F113).
 	IllConditioningPolicy IllConditioningPolicy = Reject   // { Reject, AllowWithWarning } (D-7)
-	CurveSingularValueRetention SingularValueRetention = None   // { None, Extrema, FullArray } (D-11)
+	// CurveSingularValueRetention is NOT published in T7.1: it is introduced in T7.2 with the T7-derived
+	//   retention estimates (D-11/F122). The record shown below is the final T7.2/T7.3 shape.
+	// RetainSource is published from T7.1 (opt-in, default false, D-12/F117).
+	// The T7.1 option record is exactly { Degree, IllConditioningPolicy, RetainSource } (F123).
 	bool   RetainSource = false                // opt-in, default false (D-12)
 	// No option is published for behavior not yet implemented in the current stage (F116).
 
-CurveFitResult (sealed class)                // coordinate-aware representation (F109)
+CurveFitResult (sealed class)                // coordinate-aware representation (F109/F117)
 	CurveFitOptions Options
-	ObservationSet Source                       // the consumed observations, retained BY REFERENCE (never copied)
-	ImmutableArray<double> FittedValues         // ŷ[i], aligned to Source.IndependentValues[i], input order
-	ImmutableArray<double> ResidualValues       // r[i] = y[i] − ŷ[i], same order as input (no sorting)
-	double CenterX, double ScaleX               // normalization record (x0, s) (D-5)
-	double TrainingXMin, double TrainingXMax    // original training coordinate bounds (F112), inclusive domain
-	double ResidualRootMeanSquare               // single RMS authority (no second RMS field)
+	ImmutableArray<double> IndependentValues   // training coordinates, input order; shares the ObservationSet's
+											 //   ImmutableArray by reference (immutable, never copied)
+	string IndependentUnit, string DependentUnit   // retained independently of Source (F117)
+	ImmutableArray<double> NormalizedCoefficients  // AUTHORITATIVE: length p, ascending powers of x̂ (D-1/F113/F117)
+		double CenterX, double ScaleX              // normalization record (x0, s); with the coefficients above this is
+											 //   the complete normalized monomial basis (F113/F117)
+		double TrainingXMin, double TrainingXMax   // original training coordinate bounds (F112), inclusive domain
+	ImmutableArray<double> FittedValues        // ŷ[i], aligned to IndependentValues[i], input order
+	ImmutableArray<double> ResidualValues      // r[i] = y[i] − ŷ[i], same order as input (no sorting)
+		double ResidualRootMeanSquare              // single RMS authority (no second RMS field)
 	int    ResidualDegreesOfFreedom             // N − p
 	CurveFitDiagnostics Diagnostics
 	CurveSolverDiagnostics? SolverDiagnostics   // opt-in retention (T7.2)
+	ObservationSet? Source                     // non-null ONLY when Options.RetainSource; else null (F117)
 ```
 
-No uniform-axis `SampledSeries FittedSeries`/`ResidualSeries` carrier is produced: it cannot preserve arbitrary input coordinates, order or units (F109). `FittedValues`/`ResidualValues` are freshly allocated `ImmutableArray<double>` owned by the result (`2·8·N` bytes retained); `Source` is retained by reference and charged separately (mirrors the accepted `RetainSourceSeries` accounting). The residual-consistency predicate `DoubleToInt64Bits(y[i] − ŷ[i]) == DoubleToInt64Bits(r[i])` is preserved over the aligned arrays.
+No uniform-axis `SampledSeries FittedSeries`/`ResidualSeries` carrier is produced: it cannot preserve arbitrary input coordinates, order or units (F109). Every element the result needs to stand alone — coordinates, units, coefficients, normalization record, training bounds, fitted and residual values — is retained **independently of the optional source object** (F117). `IndependentValues` is the `ObservationSet`'s own `ImmutableArray<double>`, which is immutable, so sharing it never retains the `ObservationSet` object; units, coefficients and the derived arrays belong to the result. `Source` is a **nullable reference** populated only when `RetainSource == true` (D-12); when it is `false` the result holds no reference to the `ObservationSet` object at all, so the object graph reachable from a successful result is bounded by the arrays above.
+
+Retained-memory obligation of a successful result (bytes, excluding the shared coordinate array already owned by the caller): `8·N` `FittedValues` + `8·N` `ResidualValues` + `8·p` `NormalizedCoefficients` + fixed scalar/diagnostic overhead. When `RetainSource == true` the additional charge is the reference only — the `ObservationSet` object and its arrays are the caller's, never copied — mirroring the accepted `RetainSourceSeries` accounting.
+
+**Authoritative coefficient representation (F117):** `NormalizedCoefficients` together with `CenterX`/`ScaleX` (basis kind is fixed monomial, D-1/F113). `FittedValues` and `ResidualValues` are derived from that representation at fit time and are never re-derived by a consumer. `ToModelSnapshot()` is a **complete bridge**: it copies the units, coefficients, normalization record and training bounds into `CurveModelParameters`, so a snapshot is self-contained and never requires the `ObservationSet`.
 
 `CurveFitDiagnostics` (sealed class): `AlgorithmDescriptor`, `SampleCount`, `ParameterCount`, `NumericalRank`, `RankTolerance`, `ConditionNumber`, `bool ConditionNumberAvailable`, `IllConditioningPolicy`, `SolverName`, `SolverVersion`, `ImmutableArray<NumericWarning> Warnings`.
 
-`CurveFitErrorCodes` (proposal): `curve.invalid_axis_kind`, `curve.missing_observation`, `curve.non_finite_input`, `curve.insufficient_samples`, `curve.rank_deficient`, `curve.ill_conditioned`, `curve.numerical_failure`, `curve.cancellation_requested`, `curve.resource_budget_exceeded`, `curve.time_budget_exceeded`, `curve.nonzero_underflow` (warning), `curve.ill_conditioned` (warning when `AllowWithWarning`).
+`CurveFitErrorCodes` (proposal): `curve.invalid_axis_kind`, `curve.missing_observation`, `curve.non_finite_input`, `curve.insufficient_samples`, `curve.invalid_degree` (T7.1 stage guard), `curve.rank_deficient`, `curve.ill_conditioned`, `curve.numerical_failure`, `curve.cancellation_requested`, `curve.resource_budget_exceeded`, `curve.time_budget_exceeded`, `curve.nonzero_underflow` (warning), `curve.ill_conditioned` (warning when `AllowWithWarning`). Identical coordinates with degree ≥ 1 fail `curve.rank_deficient` (F119), not `curve.insufficient_samples` — the sample count is admissible, the design is rank deficient.
 
 ## 5. Model snapshot, descriptor, provenance, bridge (T7.1)
 
@@ -85,6 +106,8 @@ CurveModelParameters (sealed class)
 	string DependentUnit
 	double TrainingXMin, double TrainingXMax   // original training coordinate bounds (F112), inclusive domain
 	ImmutableArray<double> Coefficients        // normalized monomial basis (D-1; no Basis field — monomial only)
+	// complete bridge (F117): units + coefficients + normalization record + training bounds are all
+	// carried here, so a snapshot never requires the ObservationSet to be re-evaluated
 
 CurveModelDescriptor (sealed class)   // mirrors HarmonicModelDescriptor
 	FamilyId, ModelTypeId, SchemaVersion, CapabilityIds (evaluate.scalar/evaluate.batch),
@@ -123,7 +146,7 @@ CurveEvaluationResult (sealed class)
 
 **Evaluation domain (F112):** a coordinate `x` is in-domain when `TrainingXMin ≤ x ≤ TrainingXMax` (inclusive). A non-finite `x` fails `curve.invalid_coordinate` before any domain test. Out-of-domain with `AllowExtrapolation = false` fails `curve.extrapolation_not_allowed`; with `true` it is counted in `ExtrapolatedCoordinateCount` and warned `curve.extrapolation_evaluated` (no predictive accuracy implied).
 
-**Derivative scaling (F113/D-10):** first derivative scales by `1/s`, second by `1/s²` from the normalized monomial basis to original coordinate units; when `1/s` or `1/s²` is not representable (tiny/subnormal `s` from adjacent or subnormal-spaced coordinates) the derivative fails `curve.numerical_failure` — the fit itself is unaffected.
+**Derivative scaling (F113/F120/D-10):** derivatives are reported in **original coordinate units**. From the normalized monomial basis, `d/dx f = f̂′(x̂)/s` and `d²/dx² f = f̂″(x̂)/s²`, where `f̂′`/`f̂″` are the normalized-Bessel evaluations. The scaling is an **overflow-aware product/quotient obligation** (mandatory T7.3 design item, F120): the implementation must not precompute `1/s` and multiply, because `1/s` can be non-representable while the quotient itself is representable. **An unrepresentable inverse scale therefore does not imply an unrepresentable derivative.** Zero-derivative cases are handled explicitly: when the derivative polynomial evaluates to exactly zero (a constant model, or `f̂′(x̂) == 0` at a stationary point), the result is exactly `0` regardless of `s` and no scaling is attempted. A non-zero derivative that is not representable in binary64 fails `curve.numerical_failure`; the fit itself is unaffected. `s²` is likewise formed overflow-aware, as `(f̂″/s)/s` rather than `f̂″/(s·s)`.
 
 `CurveModelErrorCodes` (proposal): `curve.invalid_snapshot`, `curve.unsupported_model_type`, `curve.unsupported_schema_version`, `curve.unsupported_feature`, `curve.invalid_coordinate`, `curve.extrapolation_not_allowed`, `curve.numerical_failure`, `curve.cancellation_requested`, `curve.resource_budget_exceeded`, `curve.time_budget_exceeded`, `curve.extrapolation_evaluated` (warning), `curve.nonzero_underflow` (warning).
 
@@ -132,7 +155,7 @@ CurveEvaluationResult (sealed class)
 1. A successful `CurveFitResult` has `NumericalRank == ParameterCount`; a rank-deficient fit is a failure and never manufactures a successful result.
 2. `ConditionNumberAvailable == false` never coexists with a published finite `ConditionNumber`; `+Infinity` is never published as an ordinary available metric (rank deficiency is decided before the condition division).
 3. `ResidualRootMeanSquare` has a single authority; no second RMS field is added.
-4. SSE, MAE, SST, R² are not fields on `CurveFitResult`; they are obtained by calling the accepted exact owners over `ResidualValues`/`Source` (F110: via `ResidualDescriber`'s `SampledSeries` overload, `DescriptiveStatisticsAnalyzer`, `TrendR2Calculator`, `FixedBinary64Math` — not `FitQualityAnalyzer`).
+4. SSE, MAE, SST and R² are not fields on `CurveFitResult`. In T7.1 the only residual statistic published is `ResidualRootMeanSquare`, computed by the authoritative **coordinate-independent** path in `T7-NUMERICAL-SPEC.md` §8 — exact primitives applied directly to `ResidualValues`, with no `SampledSeries` wrapper, no synthetic `TimeAxis` and no `HarmonicFitResult` (F118). Extended goodness-of-fit (SST, R²) and source-verification integration are **T7.4** obligations with explicit coordinate, unit, ordering and identity semantics; they are not published in T7.1, and no harmonic-specific carrier (`FitQualityResult`, `HarmonicFitDiagnostics`) is reused.
 5. `ExtrapolatedCoordinateCount ∈ [0, count]`; extrapolation success always carries the `curve.extrapolation_evaluated` warning and implies no predictive accuracy.
 6. Derivative order is validated `∈ {1,2}`; any other order is an eager `ArgumentOutOfRange` at the call site.
 7. All result/model types are `sealed`, get-only, `ImmutableArray`-backed; retained source is a reference only, never copied, never serialized.
@@ -160,5 +183,7 @@ CurveFitAttempt (sealed record)          // NOT a CurveFitResult
 - **Rejected fit with diagnostics:** `Success == false`, `FailureCode` a `curve.*` code, `FailureDiagnostics` populated when the stage reached the factorization (rank/condition available).
 - **Execution-control failures** (`curve.cancellation_requested`, `curve.time_budget_exceeded`, `curve.resource_budget_exceeded`) never carry a `FailureDiagnostics` payload (mirrors accepted `HarmonicFitAttempt`).
 - One shared internal fitting implementation serves both `Fit` and `Attempt` (no second fit, no second factorization).
+
+**Stage reconciliation (F123):** T7.1 publishes degree **1 only**. `Degree` is validated `== 1` in T7.1; any other degree is rejected with the proposed code `curve.invalid_degree` (the behavior is not implemented in this stage, so it is not admitted). Degree 0 and degree ≥ 2 begin in T7.2. T7.1 does **not** publish `SingularValueRetention` (extrema/full-array retention is a T7.2 obligation), `AllowExtrapolation` (T7.3), or a `Basis` selector (never published, D-1/F113). The T7.1 option record is therefore exactly `{ Degree, IllConditioningPolicy, RetainSource }`; the fuller record in §4 above is the **final T7.2/T7.3 shape**, shown for reference and reached incrementally — each stage adds only the options whose behavior it implements.
 
 `NumericResult<T>` carries no diagnostics payload, so a dedicated `CurveFitAttempt` entry point (proposed, T7.1) returns a `CurveFitAttempt` record that is **not** a `CurveFitResult`, with `CurveFitFailureStage`, `FailureCode`, `FailureMessage`, `Warnings`, and `CurveFitFailureDiagnostics?`. Execution-control failures (`cancellation_requested`, `time_budget_exceeded`, `resource_budget_exceeded`) never carry a diagnostics payload. One shared internal fitting implementation serves both `Fit` and `Attempt` (no second fit, no second factorization).

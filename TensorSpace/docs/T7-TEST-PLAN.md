@@ -1,6 +1,6 @@
 # T7 Curve Fitting Test Plan (T7.0 design — no implementation)
 
-**Status:** design only, refined by T7.0-R1 (`T7.0-REVIEW-REFINEMENT.md`). Fixtures and tolerances are predeclared before any production code exists. No tolerance is tuned to production output.
+**Status:** design only, refined by T7.0-R1 and **T7.0-R2** (`T7.0-R2-REVIEW-REFINEMENT.md`). Fixtures and tolerances are predeclared before any production code exists. No tolerance is tuned to production output.
 **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b`.
 
 ## 1. Reference strategy (the production backend is never the sole reference)
@@ -13,25 +13,61 @@ Three independent reference families, each justified separately:
 
 The production QR+SVD-of-`R` kernel is **not** used to generate expected values.
 
-## 2. Concrete reproducible fixtures (F114 — replaces the abstract catalogue)
+## 2. Concrete reproducible fixtures (F114/F121 — replaces the abstract catalogue)
 
-Each fixture lists explicit input arrays, the expected **normalized-basis** coefficients (computed offline by an independent ≥ 60-digit reference, **not** by the production kernel), residuals, rank, a condition estimate, the expected failure code, and a **fixture-derived absolute tolerance** recorded before implementation. **No coefficient fixture asserts bitwise equality** — QR + SVD-of-`R` does not recover mathematically representable coefficients bitwise (F114). Normalization convention: `x₀ = xmin + (xmax−xmin)/2`, `s = (xmax−xmin)/2`.
+Each fixture lists explicit input arrays, the normalization record, the expected **normalized-basis** coefficients, residuals, singular values of the column-normalized design, a rank/condition classification with its **margin**, the expected failure code, and a **predeclared absolute tolerance** recorded before implementation. **No coefficient or residual fixture asserts bitwise equality** — QR + SVD-of-`R` does not recover mathematically representable coefficients bitwise (F114).
 
-| ID | Stage | Inputs (x, y) | Expected normalized ĉ | Residuals | Rank / κ | Expected outcome |
+Normalization convention (F119): `x₀` is the sign-aware midpoint and `s = max(|xmin − x₀|, |xmax − x₀|)`.
+
+### 2.1 Tolerance scheme (predeclared, theory-anchored — never tuned to production output)
+
+| Symbol | Value | Justification |
+|---|---|---|
+| `τ_coef` | `2⁻⁴⁵ · max(1, maxⱼ\|ĉⱼ\|)` | the solve's rounding error is `≲ κ(A_s)·ε` relative to coefficient magnitude; every T7.1 fixture here has `κ ≤ 2`, and `2⁻⁴⁵ = 2⁷·ε` gives an eight-fold margin over that bound |
+| `τ_resid` | `2⁻⁴⁵ · max(1, maxᵢ\|y[i]\|)` | residuals are Horner evaluations of the recovered coefficients |
+| `τ_rmse` | `2⁻⁴⁵ · max(1, RMSE_ref)` | the limb path is exact; the only error is the final correctly rounded conversion |
+| `τ_kappa` | `2⁻²⁶ · max(1, κ_ref)` | the binary64 rounding of the column norms perturbs `κ` by `O(ε)` relative; `2⁻²⁶` is a `2²⁶`-fold margin over `ε`. Independently observed at `≈ 1.05e−8` for the orthogonal designs below, which this bound covers |
+| Rank | **no tolerance** | the fixture records the ratio `σ_min / RankTolerance` as its margin, so classification is independent of reference error |
+| `τ_deriv(k)` | `2⁻⁴⁵ · max(1, maxⱼ\|ĉⱼ\|) · d!/(d−k)! / s^k` | the falling factorial of the differentiated monomials, divided by the overflow-aware `s^k` (F120) |
+
+### 2.2 T7.1 fixtures (degree 1 only, F123)
+
+| ID | Inputs `(x, y)` | `x₀`, `s`, `x̂` | Expected `ĉ` | Residuals | `σ(A_s)`, `κ`, rank | Outcome / tolerance |
 |---|---|---|---|---|---|---|
-| L1 | T7.1 | x=[0,1,2,3,4], y=[3,5,7,9,11] (y=3+2x) | x₀=2,s=2 ⇒ ĉ=[7,4] | ≈0 (within τ) | 2 / modest | success |
-| C1 | T7.1 | x=[1,2,3,4], y=[5,5,5,5] | x₀=2.5,s=1.5 ⇒ ĉ=[5,0] | ≈0 | 2 / modest | success; SST=0 ⇒ R² `MathematicallyUndefined` |
-| P1 | T7.2 | x=[0,1,2,3,4], y=[1,2,1,-2,-7] (y=1+2x−x²) | x₀=2,s=2 ⇒ ĉ=[1,-4,-4] | ≈0 | 3 / modest | success |
-| OFF1 | T7.2 | x=[1e9,1e9+1,1e9+2], y=[3,5,7] | x₀=1e9+1,s=1 ⇒ ĉ=[2000000005,2] | ≈0 | 2 / modest | success (normalized stays bounded; expanded original would degrade) |
-| RDEF1 | T7.1 | x=[1,1,1,1], y=[2,3,4,5] | — | — | 1 < p=2 | `curve.rank_deficient` (degenerate range, d≥1) |
-| UDEF1 | T7.2 | x=[0,1], y=[1,2], d=2 (p=3) | — | — | N=2 < p=3 | `curve.insufficient_samples` |
-| COND1 | T7.2 | clustered x, high d (κ > 2²⁶) | — | — | κ > 2²⁶ | `curve.ill_conditioned` (Reject); warning (AllowWithWarning) |
-| DER1 | T7.3 | P1 model, evaluate f′,f″ at x=2 | f′(2)=−2, f″(2)=−2 (analytic) | — | — | within τ tracking 1/s,1/s² |
-| EXT1 | T7.3 | L1 model, evaluate at x=10 | — | — | — | `curve.extrapolation_not_allowed` (false); value + `curve.extrapolation_evaluated` (true) |
-| OVF1 | T7.3 | y near ±DBL_MAX / s subnormal derivative | — | — | — | `curve.numerical_failure` (non-representable); `curve.nonzero_underflow` warning |
-| CXL1 | T7.1 | cancel mid-fit / tiny budget | — | — | — | `curve.cancellation_requested` / `curve.resource_budget_exceeded`; no partial publication |
+| **L1** | `x=[0,1,2,3,4]`, `y=[3,5,7,9,11]` (`y = 3+2x`) | `2`, `2`, `[−1,−0.5,0,0.5,1]` | `[7, 4]` (exact) | `[0,0,0,0,0]` | `[1, 1]` (columns orthogonal, `Σx̂ = 0`), `κ = 1`, rank 2 | success; `τ_coef = 7·2⁻⁴⁵ = 1.989e−13`, `τ_resid = 11·2⁻⁴⁵ = 3.13e−13`, `τ_kappa = 1.49e−8` |
+| **C1** | `x=[1,2,3,4]`, `y=[5,5,5,5]` | `2.5`, `1.5`, `[−1,−⅓,⅓,1]` | `[5, 0]` (exact) | `[0,0,0,0]` | `[1, 1]`, `κ = 1`, rank 2 | success; `τ_coef = 5·2⁻⁴⁵ = 1.421e−13`. Constant response: SST `= 0` ⇒ R² `MathematicallyUndefined` (T7.4 only) |
+| **OFF1** | `x=[1e9, 1e9+1, 1e9+2]`, `y=[3,5,7]` | `1000000001`, `1`, `[−1,0,1]` | **`[5, 2]`** (exact) | `[0,0,0]` | `[1, 1]`, `κ = 1`, rank 2 | success; `τ_coef = 5·2⁻⁴⁵ = 1.421e−13`. The line is `y = 5 + 2(x − x₀)`; the **expanded** original-coordinate intercept would be `−1999999997`, which is the representation the design must **not** publish |
+| **IRR1** | `x=[0,3,7,10]`, `y=[1,4,8,11]` (`y = 1+x`, irregular spacing) | `5`, `5`, `[−1,−0.4,0.4,1]` | `[6, 5]` (exact) | `[0,0,0,0]` | `[1, 1]`, `κ = 1`, rank 2 | success; `τ_coef = 6·2⁻⁴⁵ = 1.705e−13` |
+| **UNO1** | `x=[4,0,2,1,3]`, `y=[11,3,7,5,9]` (L1 reordered) | `2`, `2`, `[1,−1,0,−0.5,0.5]` | `[7, 4]` — **identical to L1** | `[0,0,0,0,0]` in input order | `[1, 1]`, `κ = 1`, rank 2 | success; asserts order-independence of coefficients, `σ` and `κ` |
+| **REP1** | `x=[0,1,1,2,3,4]`, `y=[3,5,5,7,9,11]` (repeated coordinate) | `2`, `2`, `[−1,−0.5,−0.5,0,0.5,1]` | `[7, 4]` (exact) | `[0,0,0,0,0,0]` | `[1.0597601178, 0.9364339339]` (eigenvalues `1 ± 0.5/√16.5`), `κ = 1.1316976857`, rank 2 | success; `τ_coef = 7·2⁻⁴⁵ = 1.989e−13`, `τ_kappa = 1.68e−8`; rank margin `σ_min/RankTolerance = 0.9364/(6·2.2204460492503131e−16·1.0598) = 7.09e14` |
+| **NOISY1** | `x=[0,1,2,3,4]`, `y=[3,5,7,9,12]` (nonzero residuals) | `2`, `2`, `[−1,−0.5,0,0.5,1]` | `[36/5, 22/5] = [7.2, 4.4]` (exact rationals) | `[1/5, 0, −1/5, −2/5, 2/5]` | `[1, 1]`, `κ = 1`, rank 2 | success; `SSE = 2/5` exactly, `RMSE = √(2/25) = 0.282842712474619`; `τ_coef = 7.2·2⁻⁴⁵ = 2.046e−13`, `τ_resid = 12·2⁻⁴⁵ = 3.411e−13`, `τ_rmse = 2.842e−14` |
+| **SSE1** | `x=[−1,0,1]`, `y=[1.7e308, 0, 1.7e308]` (extreme finite, nonzero residuals) | `0`, `1`, `[−1,0,1]` | `[1.1333333333333334e308, 0]` | `[u, −2u, u]`, `u = 5.666666666666666e307` | `[1, 1]`, `κ = 1`, rank 2 | success; `SSE = 6u² ≈ 1.9267e616` **exceeds binary64** — a naive double SSE overflows to `+∞`, so the exact limb accumulation is mandatory; `RMSE = u√2 = 8.013876853447538e307`, `τ_rmse = 8.0139e307·2⁻⁴⁵ = 2.277e294` |
+| **RDEF1** | `x=[1,1,1,1]`, `y=[2,3,4,5]` | `1`, `0` (degenerate) | — | — | design rank `1 < p = 2` | `curve.rank_deficient` (F119: identical coordinates at degree ≥ 1, **not** `curve.insufficient_samples`) |
+| **NRM-OPPOSITE-MAX** | `x=[−DBL_MAX, DBL_MAX]` | `0` (opposite-sign sum is exactly `0`), `DBL_MAX` | — | — | — | normalization admitted: `x̂ = [−1, 1]`; the withdrawn midpoint form overflows here |
+| **NRM-SUBNORMAL-SPAN** | `x=[0, 5e−324]` | `0` (half of `5e−324` rounds to `0`), `5e−324` | — | — | — | normalization admitted (`s` positive, subnormal, finite); fit proceeds |
+| **NRM-ADJACENT** | `x=[1.0, nextUp(1.0)]` | `1.0` (half-ULP ties to even), `2.2204460492503131e−16` | — | — | — | normalization admitted; `x̂ = [0, 1]` |
+| **NRM-DEGENERATE** | `x=[1.0, 1.0]` | `1.0`, `0` | — | — | — | `curve.rank_deficient` (degree 1) |
+| **CXL1** | any admissible T7.1 input, cancelled mid-fit / budget below estimate | — | — | — | — | `curve.cancellation_requested` / `curve.resource_budget_exceeded` / `curve.time_budget_exceeded`; **no** `FailureDiagnostics` payload, no partial publication |
 
-Tolerances: coefficient/residual fixtures use a fixture-derived absolute bound `τ(N,d)` (reference contributes no meaningful error at 60 digits; `τ` is the implementation's construction + normalization + factorization error). Rank/condition classification fixtures carry their **margin** from the strict `>` threshold in the fixture source. Derivative fixtures track the `1/s`, `1/s²` scaling in `τ`.
+### 2.3 T7.2 fixtures (degree 0 and degree ≥ 2)
+
+| ID | Inputs | Expected | Outcome |
+|---|---|---|---|
+| **P1** | `x=[0,1,2,3,4]`, `y=[1,2,1,−2,−7]` (`y = 1+2x−x²`), `d=2` | `x₀=2, s=2, x̂=[−1,−0.5,0,0.5,1]`; `ĉ=[1,−4,−4]` (exact); residuals `[0,0,0,0,0]` | success; `σ(A_s) = [1.3292723531, 1.0, 0.4827370000]`, `κ = 2.7536160543`, rank 3; `τ_coef = 4·2⁻⁴⁵ = 1.137e−13` |
+| **D0** | `x=[0,1,2]`, `y=[4,4,4]`, `d=0` | `ĉ=[4]`, residuals `[0,0,0]` | success; degree 0 admitted from T7.2 |
+| **D0-DEGEN** | `x=[1,1,1]`, `y=[2,3,4]`, `d=0` | convention `x₀=1, s=1`, `x̂≡0`; `ĉ=[3]` (mean of `y`) | success — degree-0 fits permit identical coordinates (approved decision) |
+| **UDEF1** | `x=[0,1]`, `y=[1,2]`, `d=2` (`p=3`) | — | `curve.insufficient_samples` (`N = 2 < p = 3`) |
+| **COND1** | `x=[0, 1, 1+2⁻³⁰]`, `y=[1,2,3]`, `d=2` | `x₀ = 0.5000000004656613`, `s = 0.5000000004656613`, `x̂ = [−1, 0.9999999981373549, 1]`; `ĉ = [−268435453.5, 1, 268435455.5]` (exact rationals); residuals `[0, 1.862645149230957e−09, 0]` | `curve.ill_conditioned` under `Reject`, success + `curve.ill_conditioned` warning under `AllowWithWarning`. `σ(A_s) = [1.4789132057, 0.9015629373, 1.0753986790e−9]`, `κ = 1.3752e9 > 2²⁶ = 6.7108864e7` (margin `1.31e9`); rank **3** — `RankTolerance = 3·2.2204460492503131e−16·1.4789132057 = 9.857e−16` and `σ_min = 1.0754e−9` exceeds it by `1.09e6`, so this is a condition failure, not a rank failure |
+
+### 2.4 T7.3 fixtures (evaluation, derivatives, extrapolation)
+
+| ID | Fixture | Expected | Outcome |
+|---|---|---|---|
+| **DER1** | P1 model, `x = 2` (`x̂ = 0`), orders 1 and 2 | `f̂′(0) = −4`, `f̂″(0) = −8`; `f′(2) = −4/2 = −2`, `f″(2) = −8/4 = −2` (matches the analytic `f′ = 2−2x`, `f″ = −2`) | success; `τ_deriv(1) = 4·2·2⁻⁴⁵/2 = 1.137e−13`, `τ_deriv(2) = 4·2·2⁻⁴⁵/4 = 5.684e−14` |
+| **SC1** (F120 witness) | `x=[0, 5e−324, 1e−323]`, `y=[1,2,3]`, `d=1` | `x₀ = 5e−324`, `s = 5e−324` (subnormal), `x̂ = [−1,0,1]`; `ĉ = [2, 1e−323]`; `1/s = +∞` (non-representable) yet `f′ = ĉ₁/s = 1e−323/5e−324 = 2` | success, derivative `= 2` within `τ_deriv(1) = 2·2⁻⁴⁵ = 5.684e−14`. A precomputed-inverse implementation would return `+∞` — this fixture pins the overflow-aware quotient obligation |
+| **ZD1** (F120 zero derivative) | `x=[0,1,2]`, `y=[5,5,5]`, `d=1` | `ĉ = [5, 0]`; `f′(x) = 0` for **every** finite `s`, including subnormal `s` whose reciprocal overflows | success; derivative asserted **exactly** `0` (structural zero, no scaling attempted) |
+| **EXT1** | L1 model, evaluate at `x = 10` (outside `[0,4]`) | — | `curve.extrapolation_not_allowed` (default); with `AllowExtrapolation = true`, value `23` plus `curve.extrapolation_evaluated` warning and `ExtrapolatedCoordinateCount = 1` |
+| **OVF1** | model with tiny `s` and a non-zero derivative large enough to exceed binary64 | — | `curve.numerical_failure` on the derivative only; the fit and in-domain evaluation remain successful; a non-zero rounding to zero emits `curve.nonzero_underflow` |
 
 ## 3. Classification fixtures (rank/condition)
 

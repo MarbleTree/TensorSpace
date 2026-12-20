@@ -1,9 +1,9 @@
 # ADR-T7-001: General-purpose curve fitting and regression as an independent capability
 
-- **Status:** T7.0 architectural direction **accepted in principle**; final acceptance pending resolution of F109–F116, addressed by `T7.0-REVIEW-REFINEMENT.md` (T7.0-R1). No implementation is authorized and none exists. T0–T6 (including T2.6) remain accepted and closed and are not reopened. T7.1 is not begun.
-- **Date:** 2026-12 (T7.0 design)
+- **Status:** T7.0 architectural direction **accepted in principle**; F109–F116 resolved by `T7.0-REVIEW-REFINEMENT.md` (T7.0-R1) and F117–F123 resolved by `T7.0-R2-REVIEW-REFINEMENT.md` (T7.0-R2). No implementation is authorized and none exists. T0–T6 (including T2.6) remain accepted and closed and are not reopened. T7.1 is not begun.
+- **Date:** 2026-12 (T7.0 design; refined T7.0-R1, T7.0-R2)
 - **Decision owner:** TensorSpace numerical review
-- **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b` (documentation-only acceptance head; last accepted T6 source head `650b83d5871809ae22aa2937927d84808ad3bc41`, 990/990 tests on Windows and Ubuntu).
+- **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b` (documentation-only acceptance head; last accepted T6 source head `650b83d5871809ae22aa2937927d84808ad3bc41`, 990/990 tests on Windows and Ubuntu). **T7.0-R2 reviewed baseline:** `426696e9f0357062f2b719a843fbb150b848f668` (CI #138, run 50609371434, Windows job 156161987702, Ubuntu job 156161987772 — 990/990 on both platforms).
 
 ## Context
 
@@ -27,7 +27,7 @@ Add an independent curve-fitting capability inside the existing `TensorSpace.Sig
 - **Explicit degree** `d ≥ 1` in T7.1; **degree zero begins in T7.2** (D-3); `p = d + 1` parameters; minimum `N ≥ max(2, d + 1)` (D-4).
 - **New `curve.*` error codes** (`curve.insufficient_samples`, `curve.rank_deficient`, `curve.ill_conditioned`, `curve.non_finite_input`, `curve.numerical_failure`, `curve.cancellation_requested`, `curve.time_budget_exceeded`, `curve.resource_budget_exceeded`, `curve.invalid_axis_kind`) and warnings (`curve.extrapolation_evaluated`, `curve.nonzero_underflow`). The `model.*` and `harmonic.*` namespaces are **not** reused.
 - **Immutable fitted model** (`CurveFitResult` → `CurveModelSnapshot` bridge) with descriptor/provenance, and a separate **evaluation surface** (`CurveModelEvaluator.Evaluate`/`EvaluateMany`) with first/second derivatives in original coordinate units and explicit extrapolation over the observed x-range (default reject, opt-in warning).
-- **Diagnostics** reusing the accepted single authorities (`TrendR2Calculator`, `DescriptiveStatisticsAnalyzer`, `ResidualDescriber`, `FitQualityAnalyzer`) over the fit's residual/source series, and the `AnalysisMetric` three-state mechanism to distinguish unavailable / mathematically-undefined / failed.
+- **Diagnostics** reusing the accepted exact numerical primitives (`FixedBinary64Math.TryAddSquare`, `TryRoundSquareRootRatioToDouble`, `TryAddAbsoluteValue`, `TryRoundSignedRationalToDouble`, `TrendR2Calculator`) and the `AnalysisMetric` three-state mechanism to distinguish unavailable / mathematically-undefined / failed. `FitQualityAnalyzer.Analyze` is **not** reused (F110: hard-wired to `HarmonicFitResult`; `FitQualityResult` carries `HarmonicFitDiagnostics`). In T7.1 the only published residual statistic is `ResidualRootMeanSquare` on a **coordinate-independent** path (F118); SST, R² and source verification are **T7.4** obligations with explicit coordinate, unit, ordering and identity semantics, and no synthetic `TimeAxis` or `HarmonicFitResult` is ever constructed.
 - **No new dependency, no new assembly, no new serialization schema.**
 
 Fitting a mathematical curve does not establish predictive validity; no automatic forecasting behavior is introduced.
@@ -39,7 +39,7 @@ Fitting a mathematical curve does not establish predictive validity; no automati
 - **Two independent solver implementations (linear separate from polynomial):** reject. A shared foundation avoids duplication and keeps rank/conditioning semantics identical across degrees.
 - **Normal equations (`(AᵀA)c = Aᵀy`):** reject on evidence. `κ(AᵀA) = κ(A)²` loses roughly half the significant digits; not selected for implementation convenience.
 - **Full SVD as the primary solver:** deferred. It would enable a minimum-norm solution for rank-deficient systems, but changes the accepted "rank deficiency is always a failure" policy and adds a distinct numerical path; recorded as a future candidate.
-- **Expanded original-coordinate coefficients:** reject for large offsets/narrow ranges. They are catastrophically ill-conditioned; the normalized representation bounds `κ(A_s)`.
+- **Expanded original-coordinate coefficients:** reject for large offsets/narrow ranges. They are catastrophically ill-conditioned; the normalized representation is chosen for **coefficient recovery**, **not** because it bounds `κ(A_s)` — no bounded-conditioning claim is made (F119/F123), conditioning is reported empirically.
 - **Chebyshev basis as the default:** deferred (D-1). Best-conditioned but non-textbook coefficients; **not a published option** in T7 — normalized monomial only (F113/F116). Recorded as a future candidate.
 - **Bind `ObservationSet` to `SampledSeries`/`TimeAxis` as the primary input:** reject. A general fit is domain-free; the sampled-series adapter is a convenience entry point only.
 - **Automatic polynomial-degree selection:** reject for T7 (explicit exclusion).
@@ -53,21 +53,25 @@ Fitting a mathematical curve does not establish predictive validity; no automati
 - **Negative:** a new numerical surface requiring independent validation; rank deficiency and ill-conditioning remain failures (no minimum-norm fallback in T7); the normalized representation's coefficients are in normalized coordinates (interpretability tradeoff, Q-1).
 - **Neutral:** the harmonic and detrending contracts are untouched; the capability matrix records them as consumers, not engines.
 
-## Decision register (finalized at T7.0-R1; authoritative register is `T7.0-REVIEW-REFINEMENT.md` §4)
+## Decision register (finalized at T7.0-R2; authoritative register is `T7.0-R2-REVIEW-REFINEMENT.md` §3)
 
 | ID | Question | Decision | Status |
 |---|---|---|---|
 | Q-1 | Basis: normalized monomial vs Chebyshev | **D-1** normalized monomial only; Chebyshev deferred, not published | decided |
 | Q-2 | Solver: QR+SVD-of-`R` vs full SVD | **D-2** QR+SVD-of-`R`; normal equations rejected (`κ²`); full SVD deferred | decided |
-| Q-3 | Degree-zero scope | **D-3** degree zero begins in T7.2 (T7.1 is degree ≥ 1) | decided |
-| Q-4 | Normalization center/spread | **D-5** midpoint + half-range; degenerate convention `x₀=xmin, s=1` (degree 0 only) | decided |
+| Q-3 | Degree-zero scope | **D-3** degree zero begins in T7.2; **T7.1 is degree 1 only** (F123) | decided |
+| Q-4 | Normalization center/spread | **D-15** sign-aware midpoint, `s = max` distance from center to either endpoint, validated finite center / positive finite scale / `x̂ ∈ [−1,1]`; degenerate convention `x₀ = xmin, s = 1` for degree 0 only (F119; supersedes the D-5 midpoint + half-range form) | decided |
 | Q-5 | Rank-deficient: always-fail vs min-norm | **D-6** always-fail | decided |
 | Q-6 | Evaluation: Horner vs Clamped | **Horner** (representability-checked); Clamped not published | decided |
 | Q-7 | `ObservationSet` location | **D-13** `TensorSpace.SignalProcessing.CurveFitting` | decided |
 | Q-8 | Duplicate/unordered coordinates | **D-8** permitted; rank/condition reported | decided |
 | Q-9 | Extrapolation default | **D-9** reject; model stores inclusive `[TrainingXMin, TrainingXMax]` | decided |
-| Q-10 | Derivative order set | **D-10** {1, 2} in original units, overflow-aware `1/s`, `1/s²` | decided |
-| Q-11 | Singular-value retention default | **D-11** `None` (was `Extrema` in T7.0 — corrected) | decided |
+| Q-10 | Derivative order set | **D-10** {1, 2} in original units, **overflow-aware quotient** scaling by `s`/`s²` and explicit zero-derivative handling (F120) | decided |
+| Q-11 | Singular-value retention default | **D-11** `None`; T7-specific retention estimates, the obsolete T2.6 `FullArray` allowance is not reused (F122) | decided |
 | Q-12 | Condition-number interpretation | **D-12** empirical, not a bound | decided |
+| Q-13 | Result ownership / source retention | **D-16** coordinates, units, coefficients, fitted and residual values retained independently of `Source`; `Source` nullable, populated only when `RetainSource` (F117) | decided |
+| Q-14 | Residual-statistics path | **D-17** coordinate-independent primitive path in T7.1; goodness-of-fit and source verification in T7.4 (F118) | decided |
+| Q-15 | Stage-published options | **D-18** T7.1 publishes only `{Degree(==1), IllConditioningPolicy, RetainSource}`; out-of-stage degrees fail `curve.invalid_degree` (F123) | decided |
+| Q-16 | Rank/condition precedence | **D-19** non-finite singular value → rank deficiency → condition division (F119) | decided |
 
-Genuinely unresolved (require further review before T7.1): U-1 (dedicated degenerate-range code vs `curve.rank_deficient`), U-2 (caller-defined alternative evaluation domain — deferred), U-3 (exact polynomial-design checkpoint/work constants — finalized as versioned estimates in T7.1).
+Genuinely unresolved (require further review before T7.1): U-2 (caller-defined alternative evaluation domain — deferred), U-3 (exact polynomial-design checkpoint/work constants — finalized as versioned estimates in T7.1), U-4 (T7.4 goodness-of-fit and source-verification bridge semantics — the accepted metric owners are `SampledSeries`-bound and must be reached without a synthetic axis; deferred to T7.4 design). U-1 (dedicated degenerate-range code) is **resolved** by D-15: identical coordinates at degree ≥ 1 fail `curve.rank_deficient`.
