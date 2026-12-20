@@ -4,8 +4,12 @@ This document closes the T6 milestone family. It records every T6 review-finding
 disposition, the capabilities that are actually supported, the capabilities that
 were deliberately deferred, and the validation evidence for each accepted head.
 
-Status of this round: **T6.4 is proposed, not yet independently accepted.** T6.0
-through T6.3-R1 are independently accepted.
+Status of this round: **T6.4-R2 is independently accepted and the T6 milestone family is
+accepted and closed.** The accepted head is `650b83d5871809ae22aa2937927d84808ad3bc41`, verified by
+`TensorSpace CI` workflow **#134** (run ID `50584090381`, Windows job `156083393641`, Ubuntu job
+`156083393842`), 990/990 tests on each platform. T6.0 through T6.3-R1 remain independently accepted,
+the F102-F108 dispositions are accepted, the F106 Bluestein accuracy limitation is accepted with
+further improvement deferred, and no T6.4-R3 is required. Section 8 records the acceptance.
 
 ## 1. Milestone chain and accepted heads
 
@@ -26,7 +30,7 @@ through T6.3-R1 are independently accepted.
 | T6.3-R1 | F99–F101 targeted corrections | implementation `0e3668ce03a30e7ea3de32377da33b40928a3284`, workflow **#126**, run `50427145959`, 974/974; SHA-record `53f62fc412f88714d73f4af108b4a79dadac6695`, workflow **#127**, run `50430493298`; closure head `8d778e5fad12ffa947f43eb584845edc355feedb`, workflow **#128**, run `50430874251`, 974/974 |
 | T6.4 | Scientific integration, hardening, final closure | implementation head `3fca4825cc38ac6c95da33c162f9c1bdab8b86df` (pushed from `8d778e5…`, workflow matrix run at that exact head); see `T6.4-VALIDATION.md` §10 |
 | T6.4-R1 | F102-F105 evidence refinement | from the accepted baseline `73f9c11bc368530c42ff54f202a8bf90a280e502` (workflow **#130**, run `50523482525`); implementation head `a4d663d2ecf011c0f6f8a606bf3ee0c721acbb7d`; reviewed head `b7a99846d9a56bd0b96f8219a16845ff08ad6346` (workflow **#131**, run `50556792767`) |
-| T6.4-R2 | Final evidence and administrative closure (F106–F108) | from the reviewed T6.4-R1 head `b7a99846d9a56bd0b96f8219a16845ff08ad6346`; implementation head recorded in `T6.4-VALIDATION.md` §12 |
+| T6.4-R2 | Final evidence and administrative closure (F106–F108) | from the reviewed T6.4-R1 head `b7a99846d9a56bd0b96f8219a16845ff08ad6346`; implementation head `230a9a5ccc2b07998c08b8ecc63ae4e82b3148ea`; **accepted and closed** at the closure head `650b83d5871809ae22aa2937927d84808ad3bc41`, workflow **#134**, run `50584090381`, 990/990 per platform |
 
 ## 2. Review-finding dispositions
 
@@ -281,5 +285,33 @@ length `N`, and the maximum stage count over the admissible lengths is 32, attai
   no milestone-acceptance wording here implies a universally proven FFT error bound, since the accepted
   model bounds a transform of length `N` while the Bluestein chirp convolution tracks `m` and no bound is
   claimed for the chirp construction.
-* T6 remains pending final independent architectural acceptance. T6.4-R2 is the last T6 round: no successor
-  milestone is authorized or begun, no package was published and no release tag was made.
+* **T6.4-R2 closure head:** `650b83d5871809ae22aa2937927d84808ad3bc41`, the documentation-only head of `main`
+  reached after the implementation head `230a9a5ccc2b07998c08b8ecc63ae4e82b3148ea` and the two documentation-only
+  records `bb0073bd237b5e07dd5ddda05e2e262061a6aa08` and `74e43c9c0e5a02bdae4f608d9b634d575b3ff34d`, and the head
+  at which the hosted `TensorSpace CI` Windows and Ubuntu matrix ran for the final review.
+* T6.4-R2 is the last T6 round: no successor milestone is authorized or begun, no package was published and no
+  release tag was made. The final independent acceptance is recorded in section 8.
+
+## 8. Final independent acceptance record
+
+* **Status:** **ACCEPTED AND CLOSED** (2026-12-19). The independent final T6 architectural acceptance was
+  granted against the accepted head `650b83d5871809ae22aa2937927d84808ad3bc41`, the T6.4-R2 closure head, whose
+  implementation head is `230a9a5ccc2b07998c08b8ecc63ae4e82b3148ea`. No T6.4-R3 is required.
+* **Hosted gate at the accepted head.** `TensorSpace CI` workflow **#134**, run ID `50584090381`, Windows job
+  `156083393641` and Ubuntu job `156083393842`, both `success`. Each platform reported `0 Warning(s) / 0 Error(s)`
+  in the Release build of `TensorSpace/TensorSpace.slnx`, **990/990** tests (Core 34, `TensorSpace.SignalProcessing`
+  932, `TensorSpace.Serialization.Json` 24) with zero failures and zero skips, all three `1.0.0` NuGet packages
+  created, and both the scientific smoothing consumer and the isolated external NuGet package-only consumer passing.
+* **Accepted findings.** The F102-F108 dispositions in section 2 and in `T6.4-VALIDATION.md` §11/§12 are accepted,
+  and the F106 Bluestein accuracy limitation is **accepted with further improvement deferred**. The accepted
+  accuracy statement remains exactly as accepted: the per-element bound `C1*u*L(N)*|alpha|*N*M` bounds a transform
+  of length `N`, the Bluestein chirp convolution's observed error tracks the padded internal length `m`, and no
+  bound is claimed for the chirp construction. Nothing in the accepted record asserts a universally proven FFT
+  error bound, a proven bound obtained by substituting `m` into the same algebraic expression, or correctly rounded
+  exact results.
+* **What acceptance does and does not authorize.** It closes T6 and freezes the accepted production implementation
+  of T6.0-T6.3-R1 plus the T6.4/T6.4-R1/T6.4-R2 evidence and documentation. It authorizes documentation-only updates
+  that record the acceptance. It does not authorize a production-source change, a public API change, a numerical
+  contract or tolerance change, a dependency or package-version change, a serialization change, a `NumericContext`
+  or `NumericBudget` change, package publication, a release tag, a T2.6 reopening, an Aetherion or DataBench change,
+  or any successor milestone; any such work requires new authorization.
