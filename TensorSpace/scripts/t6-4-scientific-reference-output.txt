@@ -14,6 +14,15 @@ reference: defining O(N^2) DFT sums; production and the vendor backend are never
   N=1024: path radix2, internal m=1024, L=11, expected 11
   N=4095: path bluestein, internal m=8192, L=15, expected 15
   N=4096: path radix2, internal m=4096, L=13, expected 13
+  N=536870911: path bluestein, internal m=1073741824, L=32, expected 32
+  N=536870912: path radix2, internal m=536870912, L=30, expected 30
+
+== maximum stage count over the admissible lengths (allocation-free) ==
+N <= 2^29 (F18), so m = CeilingToPowerOfTwo(2N - 1) <= 2^30, ceil(log2(m + 1)) <= 31,
+and the Bluestein path adds one stage: L(N) <= 32. The previously documented bound of 31
+understated it; equality holds at N = 2^29 - 1, where m = 2^30 and L = 31 + 1 = 32.
+  N = 2^29 - 1 = 536870911: path bluestein, m = 1073741824, L(N) = 32, expected m = 2^30 = 1073741824 and L = 32
+  this check allocates no transform-sized array; it evaluates the length formulas only.
 
 == scenario N=8 (radix2, internal 8, stage count 4) ==
   signal generator: x[n] = ((n % 5) - 2) * (1 + (n % 3)) + 0.125 * (n % 4)
@@ -225,42 +234,57 @@ N=12: applied shift offset = 6, applied inverse-shift offset = 6
 == Bluestein sinusoid investigation (input-generation versus backend error) ==
 fixture: ComplexExponential(N, f) with x[n] = (cos(a), sin(a)), a = fl(2*pi*fl((n*f) mod N)/N)
 target : N at bin f, zero elsewhere (the closed-form impulse of the exact chirp)
-decomposition: exact spectrum of the binary64 input = target + DFT(eps), eps[n] = x[n] - exp(i*a)
-N=1023, f=1022: max |1 - |x[n]|| = 8.42684e-17
-  input-generation error max_k |X_exact[k] - target[k]| = 1.2926911e-13 at bin 1022
-  input-generation deviation at the target bin = 1.2926911e-13
-  exact spectrum value at bin 1022 = 1.566162881007e-16 + -1.2926901922092e-13 i
-N=1023, f=1: max |1 - |x[n]|| = 8.42684e-17
-  input-generation error max_k |X_exact[k] - target[k]| = 1.2926911e-13 at bin 1
-  input-generation deviation at the target bin = 1.2926911e-13
-  exact spectrum value at bin 1 = 1.566162881007e-16 + -1.2926901922092e-13 i
-N=4095, f=4094: max |1 - |x[n]|| = 9.22811e-17
-  input-generation error max_k |X_exact[k] - target[k]| = 5.0161907e-13 at bin 4094
-  input-generation deviation at the target bin = 5.0161907e-13
-  exact spectrum value at bin 4094 = -1.2828440205983e-15 + -5.0161742469856e-13 i
-N=4095, f=0: every fixture value is exactly (1, 0), so eps is identically zero and
-  the input-generation deviation of the closed-form target is exactly zero.
+decomposition: spectrum(binary64 input) = ideal impulse spectrum + DFT(eps),
+  eps[n] = x[n] - exp(i*2*pi*n*f/N). DFT(eps) is the deviation from the ideal spectrum,
+  not the complete spectrum of the rounded input.
+input source: the binary64 component bit patterns exported by the T6.4-R2 probe artefact
+  t6-4-r2-bluestein-probe-output.txt (rebuilt exactly here, not re-derived from a transcendental library).
+N=1023, f=1022: 1023 complex inputs rebuilt from the exported patterns; checksum -4988146163577156931 agrees.
+  max |1 - |x[n]|| = 8.4268381e-17 (40-digit evaluation of the exact binary64 inputs)
+  deviation from the ideal spectrum max_k |DFT(eps)[k]| = 1.2926911e-13 at bin 1022
+  deviation at the target bin 1022 = 1.2926911e-13
+  production error (established convention) = 1.4097834e-10; the deviation accounts for at most
+    0.000917 of it, so the remainder is attributed to backend error of the Bluestein path
+    (an attribution from the decomposition, not a proof of a backend bound).
+  diagnostic observation only: the model with L(m)=12 and m substituted is 1.74623e-10 (ratio 0.807);
+    the model with the transform stage count L=13 and m substituted is 1.89175e-10 (ratio 0.745).
+    Neither figure is a proven bound for the Bluestein chirp convolution; the accepted
+    contract bounds a transform of length N and no bound was widened here.
 
-Production measurements for the same fixtures, recorded from the Release run at this head
-(reported here as labelled measurements, not derived by this reference):
-  N=1023, m=2048, L=13, f=1022, normalization None: worst bin 1022, expected 1023 + 0i,
-    observed 1023.0000000000002 + 1.4097834011295163e-10i, error 1.4097834011295163e-10,
-    threshold C1*u*L*N*M = 9.449507842873575e-11, ratio 1.49191 (outside)
-  N=4095, m=8192, L=15, f=0, normalization None: worst bin 4094, expected 0 + 0i,
-    observed 4.9519597108216291e-10 - 3.6626085740972583e-13i, error 4.9519597108216291e-10,
-    threshold C1*u*L*N*M = 4.3645087544064154e-10, ratio 1.1346 (outside)
-  N=4095, m=8192, L=15, f=4094, normalization None: worst bin 4093, error 4.9519857656574833e-10,
-    threshold 4.3645087544064164e-10, ratio 1.1346 (outside)
-  The input-generation deviations above are at most 5.02e-13, so the overruns are backend
-  error, not input-generation or reference error. The same residuals sit inside the
-  identical model evaluated at the padded internal length m (ratios 0.745 at N=1023 and
-  0.567 at N=4095), which is the documented Bluestein chirp-convolution limitation: the
-  accepted contract bounds a transform of length N, and no bound was widened here.
+N=4095, f=0: 4095 complex inputs rebuilt from the exported patterns; checksum -4607182418800017408 agrees.
+  every exported component pattern is 3ff0000000000000 / 0000000000000000, so the
+  fixture is exactly the ideal chirp: eps is identically zero and the input-generation
+  deviation of the closed-form target is exactly zero (a mathematically exact statement).
+  production error (established convention) = 4.9519597e-10 against threshold 4.3645088e-10 (ratio 1.1346),
+    so the whole observed error is backend error, with zero input-generation deviation.
+  diagnostic observation only: the model with L(m)=14 and m substituted is 8.14907e-10 (ratio 0.608);
+    the model with the transform stage count L=15 and m substituted is 8.73115e-10 (ratio 0.567).
+    Neither figure is a proven bound for the Bluestein chirp convolution; the accepted
+    contract bounds a transform of length N and no bound was widened here.
+
+N=4095, f=4094: 4095 complex inputs rebuilt from the exported patterns; checksum -6339093268807216646 agrees.
+  max |1 - |x[n]|| = 9.2281106e-17 (40-digit evaluation of the exact binary64 inputs)
+  deviation from the ideal spectrum max_k |DFT(eps)[k]| = 5.0161907e-13 at bin 4094
+  deviation at the target bin 4094 = 5.0161907e-13
+  production error (established convention) = 4.9519858e-10; the deviation accounts for at most
+    0.00101 of it, so the remainder is attributed to backend error of the Bluestein path
+    (an attribution from the decomposition, not a proof of a backend bound).
+  diagnostic observation only: the model with L(m)=14 and m substituted is 8.14907e-10 (ratio 0.608);
+    the model with the transform stage count L=15 and m substituted is 8.73115e-10 (ratio 0.567).
+    Neither figure is a proven bound for the Bluestein chirp convolution; the accepted
+    contract bounds a transform of length N and no bound was widened here.
+
+The probe artefact also records, for each scenario, the internal length, stage count, input
+magnitude, worst bin, expected and actual coefficients, error, threshold, ratio and verdict;
+a model overrun there is a reported measurement, not a regression-gate failure.
 
 == predeclared tolerance policy (T6-TEST-PLAN.md section 2) ==
 C1 = 64, C2 = 128, C3 = 256, C4 = 256, u = 1.1102230246251565e-16
 per element C1*u*L(N)*|alpha|*N*M; round trip C2*u*L(N)*|beta|*sqrt(N)*M;
 Parseval relative C3*u*L(N); relative reconstruction C4*u*L(N);
 conjugate-symmetry residual 2*C1*u*L(N)*|alpha|*N*M
+finiteness of the checked thresholds: C1*u = 2^-47 is exact and L(N) <= 32, so
+(C1*u)*L <= 2^-47 * 32 = 2^-42 is exact; with |alpha|*N <= 2^29*(1+u) the leading factor
+is at most 2^-42 * 2^29 * (1+u) < 1, so the per-element threshold cannot overflow for finite M.
 
 All reference self-checks agree with their predeclared expectations.

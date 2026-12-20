@@ -25,7 +25,8 @@ through T6.3-R1 are independently accepted.
 | T6.3 | Real-input forward transform and real reconstruction | implementation `31a7344845773629a0c39b14c3b2b9c2d1357096`, workflow **#124**, run `49946752369`, 971/971; independently verified baseline `c0f6269aa71ae1ea732816fd62497f358047d9d5`, workflow **#125**, run `49950716056` |
 | T6.3-R1 | F99–F101 targeted corrections | implementation `0e3668ce03a30e7ea3de32377da33b40928a3284`, workflow **#126**, run `50427145959`, 974/974; SHA-record `53f62fc412f88714d73f4af108b4a79dadac6695`, workflow **#127**, run `50430493298`; closure head `8d778e5fad12ffa947f43eb584845edc355feedb`, workflow **#128**, run `50430874251`, 974/974 |
 | T6.4 | Scientific integration, hardening, final closure | implementation head `3fca4825cc38ac6c95da33c162f9c1bdab8b86df` (pushed from `8d778e5…`, workflow matrix run at that exact head); see `T6.4-VALIDATION.md` §10 |
-| T6.4-R1 | F102-F105 evidence refinement | from the accepted baseline `73f9c11bc368530c42ff54f202a8bf90a280e502` (workflow **#130**, run `50523482525`); implementation head `a4d663d2ecf011c0f6f8a606bf3ee0c721acbb7d` |
+| T6.4-R1 | F102-F105 evidence refinement | from the accepted baseline `73f9c11bc368530c42ff54f202a8bf90a280e502` (workflow **#130**, run `50523482525`); implementation head `a4d663d2ecf011c0f6f8a606bf3ee0c721acbb7d`; reviewed head `b7a99846d9a56bd0b96f8219a16845ff08ad6346` (workflow **#131**, run `50556792767`) |
+| T6.4-R2 | Final evidence and administrative closure (F106–F108) | from the reviewed T6.4-R1 head `b7a99846d9a56bd0b96f8219a16845ff08ad6346`; implementation head recorded in `T6.4-VALIDATION.md` §12 |
 
 ## 2. Review-finding dispositions
 
@@ -93,6 +94,13 @@ outside T6 and are not re-listed here.** The T6 findings are F01–F50 and F94�
 | F99 | Per-pair diagnostic allocation on the successful symmetry path | **Closed** at T6.3-R1; recurrence absence re-measured in T6.4 (`t6-4-fourier-benchmark-output.txt` symmetry-path section) |
 | F100 | Numerical boundary coverage (`SN1`, `NO3`, `NO4`) | **Closed** at T6.3-R1 |
 | F101 | Documentation reconciliation | **Closed** at T6.3-R1; re-verified in T6.4 |
+| F102 | Scientific-reference stage count, exactness claims and output regeneration | **Closed** at T6.4-R1 (regenerated again at T6.4-R2, see F107) |
+| F103 | Scientific-integration comparison policies and the recorded Bluestein overruns | **Closed** at T6.4-R1; the overruns are re-measured reproducibly in T6.4-R2 (F106) |
+| F104 | Benchmark evidence (operation-specific estimates, allocation API, difference column) | **Closed** at T6.4-R1; the `Stopwatch` allocation is documented as inside the measured window (F108) |
+| F105 | Administrative F98/F101 corrections in the affected files | **Closed** at T6.4-R1 |
+| F106 | Bluestein numerical limitation | **Accepted as a limitation, with further improvement deferred.** A reproducible non-gating diagnostic probe (`TensorSpace/samples/TensorSpace.Fourier.NumericalDiagnostics`, committed stdout `scripts/t6-4-r2-bluestein-probe-output.txt`, 131 lines, exit 0) re-measures the three counterexamples and exports their actual binary64 input bit patterns; a model overrun is a reported measurement, never a gate failure, and an execution failure is reported distinctly. No bound is claimed from the padded internal length. |
+| F107 | Numerical-reference corrections (deviation wording, exported inputs, evaluation labelling, stage count 32, finiteness derivation) | **Closed** at T6.4-R2 in `scripts/t6-4-scientific-reference.py`; committed output regenerated at 290 lines, exit 0 |
+| F108 | Administrative corrections (finding dispositions, artefact line counts, allocation window, hosted evidence, accepted limitation, acceptance wording) | **Closed** at T6.4-R2 across `T6-CLOSURE.md`, `T6.4-VALIDATION.md`, `T6-NUMERICAL-SPEC.md`, `T6-TEST-PLAN.md`, `T6-FOURIER-CONTRACTS.md`, `T6.3.0-NUMERICAL-REFINEMENT.md`, `docs/ROADMAP.md`, `ADR-T6-001` and `migration-log.md |
 
 ## 3. Supported capabilities
 
@@ -186,16 +194,40 @@ so the overruns are backend error, not input-generation or reference error. Clos
 fixtures stay in the accepted short-length family; no bound was widened and no tolerance
 was retuned.
 
+T6.4-R2 re-measured those counterexamples reproducibly with the non-gating diagnostic
+probe (`scripts/t6-4-r2-bluestein-probe-output.txt`, 131 lines, exit 0): measured ratios
+1.4919119858635983, 1.134597268437627 and 1.1346032381440292, with informational
+controls at `f = 1` inside the model (0.39513937624923007 and 0.6592701181114063). The
+limitation is **accepted by the architect, with further improvement of the backend
+accuracy deferred**; the `m`-substituted figures (0.807 with `L(m)` and 0.745 with `L(N)`
+at `N = 1023`; 0.608 and 0.567 at `N = 4095`) are diagnostic observations only and
+establish **no** numerical bound for the chirp construction. Nothing in this round
+implies a universally proven FFT error bound: the accepted model bounds a transform of
+length `N`, and the maximum stage count over the admissible lengths is 32, attained at
+`N = 2^29 - 1` with `m = 2^30`.
+
 ## 6. Evidence committed by T6.4
 
 * `TensorSpace/scripts/t6-4-scientific-reference.py` and its committed raw output
-  `t6-4-scientific-reference-output.txt` (266 lines, exit 0) — an independent
+  `t6-4-scientific-reference-output.txt` (**290 lines**, exit 0) — an independent
   oracle deriving every target from the defining DFT sums, closed-form
   derivations and exact rational Parseval, never from production. It now states the
   stage count as `ceil(log2(m + 1))` plus the Bluestein stage with literal
-  self-checks, separates analytically exact zeros from arbitrary-precision
-  evaluation artefacts, and carries the Bluestein sinusoid decomposition that
-  separates input-generation error from backend error.
+  self-checks (including the allocation-free maximum-stage check `N = 2^29 - 1`,
+  `m = 2^30`, `L = 32`), separates analytically exact zeros from arbitrary-precision
+  evaluation artefacts, rebuilds the Bluestein fixtures from the binary64 bit patterns
+  exported by the probe, and labels every printed figure as an exact statement, an
+  arbitrary-precision evaluation or a measurement. The 266-line figure recorded at the
+  T6.4 and T6.4-R1 heads is the historical artefact size at those heads.
+* `TensorSpace/samples/TensorSpace.Fourier.NumericalDiagnostics/` and its committed raw
+  output `t6-4-r2-bluestein-probe-output.txt` (**131 lines**, exit 0) — the T6.4-R2
+  non-gating numerical diagnostic probe: per counterexample the transform length, internal
+  length, stage count, input magnitude, worst coefficient index, expected and actual
+  coefficients, absolute error, the original predeclared threshold, the error-to-threshold
+  ratio and the verdict, plus the actual binary64 input component bit patterns and a
+  wrapping 64-bit checksum. Execution failure is reported distinctly from a numerical-model
+  overrun; a known overrun is a measurement and leaves the exit status 0. The project is a
+  non-test executable registered in the solution and contributes no test count.
 * `TensorSpace/samples/TensorSpace.Fourier.Benchmarks/` and its committed raw
   output `t6-4-fourier-benchmark-output.txt` (194 lines, exit 0, zero `rejected`
   rows) — Release-mode elapsed-time and calling-thread managed-allocation evidence
@@ -227,9 +259,21 @@ was retuned.
 * **T6.4-R1 implementation head:** `a4d663d2ecf011c0f6f8a606bf3ee0c721acbb7d`, pushed to `main`
   directly from the accepted T6.4-R1 baseline `73f9c11bc368530c42ff54f202a8bf90a280e502`. The
   documentation-only SHA-record commit that follows is the T6.4-R1 closure head.
-* The independent **final T6 acceptance** review is requested against those exact SHAs - the T6.4
-  implementation head `3fca4825cc38ac6c95da33c162f9c1bdab8b86df`, the accepted T6.4-R1 baseline
-  `73f9c11bc368530c42ff54f202a8bf90a280e502` and the T6.4-R1 implementation head
-  `a4d663d2ecf011c0f6f8a606bf3ee0c721acbb7d`.
-* T6.4-R1 is the last T6 round. No successor milestone is authorized or begun, no package was published
-  and no release tag was made.
+* **T6.4-R1 reviewed head (independently reviewed, not yet accepted as final):** `b7a99846d9a56bd0b96f8219a16845ff08ad6346`,
+  verified by hosted workflow **#131**: run ID `50556792767`, Windows job `155997921583`, Ubuntu job
+  `155997921184`, both `success`, each reporting `0 Warning(s) / 0 Error(s)` in the Release build,
+  **990/990** tests (Core 34, `TensorSpace.SignalProcessing` 932, `TensorSpace.Serialization.Json` 24)
+  with zero failures, zero skips and zero skipped tests, the three `1.0.0` production packages packed,
+  and both consumer validations passing.
+* **T6.4-R2 implementation head:** recorded in `T6.4-VALIDATION.md` §12 and here by the SHA-record commit
+  that follows it; the hosted `TensorSpace CI` matrix runs at that exact commit and its identifiers are
+  reported once the hosted run supplies them. No run or job identifier is invented here.
+* The independent **final T6 acceptance** review is requested against the exact SHAs of the T6.4
+  implementation head, the accepted T6.4-R1 baseline, the T6.4-R1 implementation head, the reviewed
+  T6.4-R1 head `b7a99846d9a56bd0b96f8219a16845ff08ad6346` and the T6.4-R2 heads. Acceptance of T6 means
+  acceptance of the accepted numerical model **including the accepted Bluestein accuracy limitation**:
+  no milestone-acceptance wording here implies a universally proven FFT error bound, since the accepted
+  model bounds a transform of length `N` while the Bluestein chirp convolution tracks `m` and no bound is
+  claimed for the chirp construction.
+* T6 remains pending final independent architectural acceptance. T6.4-R2 is the last T6 round: no successor
+  milestone is authorized or begun, no package was published and no release tag was made.

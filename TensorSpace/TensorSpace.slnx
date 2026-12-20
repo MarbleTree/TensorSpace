@@ -14,5 +14,6 @@
     <Project Path="samples/TensorSpace.Scientific.Smoothing.Consumer/TensorSpace.Scientific.Smoothing.Consumer.csproj" />
     <Project Path="samples/TensorSpace.Smoothing.Benchmarks/TensorSpace.Smoothing.Benchmarks.csproj" />
     <Project Path="samples/TensorSpace.Fourier.Benchmarks/TensorSpace.Fourier.Benchmarks.csproj" />
+    <Project Path="samples/TensorSpace.Fourier.NumericalDiagnostics/TensorSpace.Fourier.NumericalDiagnostics.csproj" />
   </Folder>
 </Solution>

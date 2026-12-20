@@ -196,6 +196,8 @@ These relationships hold for **normal-range** arithmetic. They are **not** exten
 
 Additional error sources verified in the pinned source are **named, not bounded**: per-butterfly `Complex.Cos`/`Complex.Sin` twiddles of a rounded exponent argument, the chirp sequence `exp(i π k² / N)` whose angle reaches `π N` (so the chirp argument alone carries representation error of order `π · N · u`, which the `N` factor of the per-element model absorbs but does not prove bounded), the pointwise complex multiply, and the internal `(1/m)` rescale with a chirp conjugate multiply. **A logarithmic stage-count model alone does not establish a proven error bound for the chirp construction** (§10).
 
+**Accepted accuracy limitation, re-measured in T6.4-R2 (F106).** The non-gating diagnostic sample project `TensorSpace/samples/TensorSpace.Fourier.NumericalDiagnostics` re-measures the three reported closed-form sinusoid counterexamples on the Bluestein path (`N = 1023, f = 1022`; `N = 4095, f = 0`; `N = 4095, f = 4094`, normalization `None`) and commits its raw stdout as `scripts/t6-4-r2-bluestein-probe-output.txt` (131 lines, exit 0), including the actual binary64 input component bit patterns. Measured against the original predeclared threshold `C₁·u·L·|α|·N·M` the observed errors sit at ratios 1.49191, 1.13460 and 1.13460; each scenario is reported as a **numerical-model overrun (a measurement)**, never as a gate failure, and an execution failure would be reported distinctly. The independent reference rebuilds those exact inputs from the exported patterns and shows the input-generation deviation from the ideal spectrum to be at most `1.2926911e-13` and `5.0161907e-13` (exactly zero at `f = 0`), so the overruns are backend error of the chirp convolution. Evaluating the same algebraic expression with `m` substituted is recorded as a **diagnostic observation only** (ratios 0.807 with `L(m)` and 0.745 with `L(N)` at `N = 1023`; 0.608 and 0.567 at `N = 4095`) and establishes **no** numerical bound. The limitation is accepted by the architect, the real-reconstruction imaginary-residual acceptance policy is unchanged, and further improvement of the backend accuracy is deferred.
+
 **No ordering law (F02).** Nothing in the source and nothing in the analysis establishes that `c_bl ≥ c_bt`, or that Bluestein error is larger than radix-2 error for the same `N`: the chirp twiddles are evaluated at angles up to `2π` while the radix-2 twiddles reach `π`, and the convolution result is itself scaled by `1/m`, which shrinks intermediates. The previous draft asserted `E_abs_Bluestein ≥ E_abs_Radix2`; that assertion is **removed**. Non-power-of-two lengths are covered by the same formula with the internal length `m` available in the result metadata (`InternalTransformLength`) and by a separate, larger safety constant `C₃` (§5.3). The design states the model, **not** a closed-form constant, and does not compare the two paths.
 
 **Tolerance definitions used by tests (defined independently of production output).** For a fixture with input magnitude scale `M = max|x[n]|`, transform length `N`, and Bluestein internal length `m`, with the path-applicable stage-count model:
@@ -217,10 +219,12 @@ E_rel(N)                = C₃ · u · L(N)                               (Parse
 **Evaluation order of the per-element threshold (F97, T6.3.0-R1).** Every threshold of the form
 `C · u · L(N) · |α| · N · M` is evaluated as `((C · u) · L) · (|α| · N) · M`, left to right as
 written, and never with `M · N` formed first. `C₁ = 64 = 2⁶`, `C₂ = 128 = 2⁷` and `C₃ = 256 = 2⁸`
-are powers of two, so `C · u` is exact; `L(N) ≤ 31` for every admissible length, so `(C · u) · L`
+are powers of two, so `C · u` is exact; `L(N) ≤ 32` for every admissible length (the maximum is
+attained at `N = 2²⁹ − 1`, where `m = 2³⁰` and `L = ⌈log₂(2³⁰ + 1)⌉ + 1 = 32`; the figure `31` in the
+earlier record understated it and is corrected here without changing any constant), so `(C · u) · L`
 is exact; and `|α| · N ≤ N · (1 + u) ≤ 2²⁹ · (1 + u)` because `α` is the reported binary64
 `ScaleFactor` and `N ≤ 2²⁹`. For the per-element threshold the leading factor is therefore at most
-`2⁻⁴⁷ · 31 · 2²⁹ · (1 + u) < 1`, so `E_abs` (and the output threshold `E_imag = E_abs(N, x, α_i)`
+`2⁻⁴⁷ · 32 · 2²⁹ · (1 + u) < 1`, so `E_abs` (and the output threshold `E_imag = E_abs(N, x, α_i)`
 of `T6-FOURIER-CONTRACTS.md` §4) cannot overflow for finite `M`, while forming `M · N` first does
 overflow at `N = 2²⁹`, `M = DBL_MAX` (`+Inf` against the mandated order's `2.057296525797633e+304`).
 A threshold that rounds to a subnormal value is compared as an ordinary binary64 value, and a

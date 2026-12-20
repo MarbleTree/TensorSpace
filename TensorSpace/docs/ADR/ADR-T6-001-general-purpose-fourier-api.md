@@ -255,3 +255,22 @@ implementation and test plans and the migration log. Sixteen new facts take `Ten
 and the expected total from 974 to **990**; all 974 accepted regression tests are preserved. **Independent final T6 acceptance
 is requested, not claimed here**; no package publication, release tag, new mathematical capability, public API member,
 `NumericContext`/`NumericBudget` change or successor milestone was made.
+
+**T6.4-R2 (final evidence and administrative closure, F106-F108).** This round changes no API decision, no
+signature, no numerical contract, no tolerance constant and no production path. It adds one non-gating
+executable diagnostic, `TensorSpace/samples/TensorSpace.Fourier.NumericalDiagnostics`, which re-measures the
+three reported Bluestein closed-form sinusoid counterexamples and commits its raw stdout as
+`scripts/t6-4-r2-bluestein-probe-output.txt` (131 lines, exit 0), including the actual binary64 input
+component bit patterns; a numerical-model overrun there is a reported measurement, an execution failure
+(a failed `NumericResult`) is reported distinctly, and no test or CI gate consumes the artefact. The
+general-purpose Fourier API therefore keeps its accepted accuracy statement in the form it was accepted in:
+the per-element bound `C1*u*L(N)*|alpha|*N*M` bounds a transform of length `N`, the Bluestein chirp
+convolution's observed error tracks the padded internal length `m`, and the resulting limitation is
+**accepted by the architect with further improvement deferred**. Nothing in this ADR, and nothing in any
+milestone-acceptance wording, claims a universally proven FFT error bound or a proven bound for the chirp
+construction; evaluating the same algebraic expression with `m` substituted is a diagnostic observation only.
+The documented maximum stage count over the admissible lengths is 32 (attained at `N = 2^29 - 1` with
+`m = 2^30`), correcting the figure 31 in earlier records without changing any constant. The independent
+reference generator consumes the exported bit patterns and regenerates its committed output at 290 lines,
+exit 0. T6 remains pending final independent architectural acceptance; no package publication, release tag
+or successor milestone was made.

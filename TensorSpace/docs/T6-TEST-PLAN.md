@@ -32,7 +32,7 @@ The constants are **predeclared numbers**, justified from the corrected theoreti
 C₁ = 64      C₂ = 128     C₃ = 256     C₄ = 256
 ```
 
-Justification (recorded verbatim in the test source): `L(N) ≤ 31` for every supported length (`N ≤ 2²⁹` radix-2, `m ≤ 2³⁰` Bluestein, `T6-IMPLEMENTATION-PLAN.md` §4.3); the constants are powers of two so they are exact binary64 values and cannot round inside the tolerance computation; `C₂ = 2 · C₁` because a round trip composes two transforms and **no assumption is made that either single-transform constant falls below `C₁ / 2`** (F26); `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes, sums `N` terms, and compares two independently computed transforms; the independent compensated reference's own error (`7.8e-15 ≈ 1.1 · u · N` at `N ≤ 64`, `M = 1`) is a **stated component** of the threshold against `E_abs = 64 · u · 7 · 64 ≈ 3.2e-12` at `N = 64` (F29: the earlier `2.9e-12` example used `u = 2⁻⁵³` rounded to `6.5e-17` per factor and is corrected here); and, as corroboration only, measured ratios against the corrected model `u · L(N) · N · M` are at most `0.13` (radix-2) and `17.2` (Bluestein), so `C₁ = 64` keeps a margin of at least `3.7×` at the worst measured length.
+Justification (recorded verbatim in the test source): `L(N) ≤ 32` for every supported length (`N ≤ 2²⁹` radix-2, `m ≤ 2³⁰` Bluestein; the maximum is attained at `N = 2²⁹ − 1`, where `m = 2³⁰` and `L = ⌈log₂(2³⁰ + 1)⌉ + 1 = 32` — the figure `31` printed in the earlier design record understated it, corrected in T6.4-R2 without changing any constant, `T6-IMPLEMENTATION-PLAN.md` §4.3); the constants are powers of two so they are exact binary64 values and cannot round inside the tolerance computation; `C₂ = 2 · C₁` because a round trip composes two transforms and **no assumption is made that either single-transform constant falls below `C₁ / 2`** (F26); `C₃ = 4 · C₁` because the Parseval comparison squares magnitudes, sums `N` terms, and compares two independently computed transforms; the independent compensated reference's own error (`7.8e-15 ≈ 1.1 · u · N` at `N ≤ 64`, `M = 1`) is a **stated component** of the threshold against `E_abs = 64 · u · 7 · 64 ≈ 3.2e-12` at `N = 64` (F29: the earlier `2.9e-12` example used `u = 2⁻⁵³` rounded to `6.5e-17` per factor and is corrected here); and, as corroboration only, measured ratios against the corrected model `u · L(N) · N · M` are at most `0.13` (radix-2) and `17.2` (Bluestein), so `C₁ = 64` keeps a margin of at least `3.7×` at the worst measured length.
 
 With `u = 2⁻⁵³`, `M = max|x[n]|` (**maximum complex modulus**, F35 — the test helper computes an overflow-safe hypotenuse per element, so `‖x‖₂ ≤ √N · M`; the component-wise variant would only support `√(2N) · M`), `‖x‖₂` the input 2-norm, `m = CeilingToPowerOfTwo(2N − 1)`, and the path-applicable stage-count model `L(N) = ⌈log₂(N + 1)⌉` (radix-2) or `⌈log₂(m + 1)⌉ + 1` (Bluestein):
 
@@ -265,6 +265,22 @@ already accepted contracts:
 
 No new `CollectionDefinition` was introduced and no existing test file was edited.
 
+### 3.16 T6.4-R2 numerical-diagnostic probe (evidence, not a gate)
+
+T6.4-R2 adds **no fact, no fixture and no tolerance**. It adds one non-gating executable diagnostic,
+`TensorSpace/samples/TensorSpace.Fourier.NumericalDiagnostics`, which re-measures the three reported
+Bluestein closed-form sinusoid counterexamples (`N = 1023, f = 1022`; `N = 4095, f = 0`; `N = 4095, f = 4094`,
+all with normalization `None`) and prints, per scenario, the transform length, the padded internal length,
+the stage count, the input magnitude, the worst coefficient index under the established comparison
+convention, the expected and actual coefficients there, the absolute error, the original predeclared
+threshold, the error-to-threshold ratio and whether the observed error exceeds that threshold. It also
+exports the actual binary64 input component bit patterns so the independent Python reference can
+evaluate the identical fixture inputs. The probe distinguishes an **execution failure** (a failed
+`NumericResult`, which is not a numerical overrun) from an **observed numerical-model overrun**, which
+is a reported measurement: no test asserts any probe figure, the probe is not run by the CI gate, and a
+known overrun never fails a regression gate. The accepted Bluestein accuracy limitation stays accepted,
+with further improvement deferred.
+
 ## 4. Test-count expectations
 
 Approximate additions per stage, for review only (not a gate): T6.1 ≈ 90–120, T6.2 ≈ 70–90, T6.3 ≈ 50–70, T6.4 ≈ 20–40 (the T6.4 round added 16). Aggregate test counts are not evidence of individual fixture retention; each fixture above is named in the test source.
@@ -280,6 +296,8 @@ Approximate additions per stage, for review only (not a gate): T6.1 ≈ 90–120
 **T6.2 final closure actual (informational, F49–F50):** 199 Fourier facts across 20 files (94 carried from T6.1 closure, +91 in T6.2, +10 in T6.2-R1, +4 at closure), inside a **787**-test regression suite (Core 34, SignalProcessing 729, Serialization.Json 24) with zero failed and zero skipped tests, zero build warnings and zero build errors, three `1.0.0` packages, and both the scientific consumer and the extended external package-only consumer passing. The T6.2 frequency-utility files now hold 105 facts across 2 453 lines. Tests that asserted the superseded contracts (inverse-shift offset, array-only shift signatures, the old budget-boundary figures) were revised to assert the newly approved contracts rather than retained unchanged.
 
 **T6.4 actual (informational):** 16 new Fourier facts across 2 new files (8 scientific integration, 8 real-surface hardening), inside a **990**-test expected regression suite (Core 34, SignalProcessing 932, Serialization.Json 24). All 974 accepted regression tests are preserved unchanged; no tolerance, fixture or accepted assertion was retuned. Locally the Release build reports `0 Warning(s) / 0 Error(s)`, SignalProcessing runs 932/932 and Serialization.Json 24/24; `TensorSpace.Core.Tests.dll` remains blocked by a Windows Application Control policy (`0x800711C7`), so the hosted gate is authoritative for Core 34.
+
+**T6.4-R2 actual (informational, F106–F108):** no new fact and no new fixture; the test total stays **990** (Core 34, SignalProcessing 932, Serialization.Json 24) with all 990 accepted regression tests byte-identical. The round adds the non-gating numerical-diagnostic sample project and regenerates the independent reference output (290 lines, exit 0).
 
 ## 5. Preservation of existing coverage
 
