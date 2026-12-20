@@ -132,7 +132,7 @@ CurveEvaluationResult (sealed class)
 1. A successful `CurveFitResult` has `NumericalRank == ParameterCount`; a rank-deficient fit is a failure and never manufactures a successful result.
 2. `ConditionNumberAvailable == false` never coexists with a published finite `ConditionNumber`; `+Infinity` is never published as an ordinary available metric (rank deficiency is decided before the condition division).
 3. `ResidualRootMeanSquare` has a single authority; no second RMS field is added.
-4. SSE, MAE, SST, R² are not fields on `CurveFitResult`; they are obtained by calling the accepted owners over `ResidualSeries`/`Source`.
+4. SSE, MAE, SST, R² are not fields on `CurveFitResult`; they are obtained by calling the accepted exact owners over `ResidualValues`/`Source` (F110: via `ResidualDescriber`'s `SampledSeries` overload, `DescriptiveStatisticsAnalyzer`, `TrendR2Calculator`, `FixedBinary64Math` — not `FitQualityAnalyzer`).
 5. `ExtrapolatedCoordinateCount ∈ [0, count]`; extrapolation success always carries the `curve.extrapolation_evaluated` warning and implies no predictive accuracy.
 6. Derivative order is validated `∈ {1,2}`; any other order is an eager `ArgumentOutOfRange` at the call site.
 7. All result/model types are `sealed`, get-only, `ImmutableArray`-backed; retained source is a reference only, never copied, never serialized.
