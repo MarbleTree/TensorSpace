@@ -1,6 +1,6 @@
 # T7 General-Purpose Curve Fitting and Regression — Architecture and Design
 
-**Status:** T7.0 design proposal only. No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1. Every decision below is a **proposal pending independent architectural and numerical review**.
+**Status:** T7.0 design proposal, **refined by T7.0-R1** (see `T7.0-REVIEW-REFINEMENT.md`). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1. Decisions below reflect the finalized register (D-1…D-14).
 **T7.0 baseline:** the documentation-only acceptance head `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b`. The last independently accepted T6 source head is `650b83d5871809ae22aa2937927d84808ad3bc41`; T0–T6 (including T2.6) remain accepted and closed and are not reopened by this document.
 **Method:** every "existing implementation" claim below was read from the accepted TensorSpace source tree in this workspace at that baseline. The harmonic solver's numerical contracts were inspected, not assumed (§3 records what was verified).
 
@@ -106,9 +106,9 @@ Defined input policy (all proposals):
 | Coordinate and value units | `IndependentUnit` and `DependentUnit` are carried, never converted (mirrors `ValueUnit` handling). |
 | Duplicate coordinates | Permitted. Duplicate `x` does not by itself make the design rank-deficient for a degree-`d ≥ 1` fit, but a design whose columns become linearly dependent is caught by the rank check. |
 | Unordered coordinates | Permitted. No sorting is imposed; the design rows follow input order. |
-| Minimum sample counts | `N ≥ p = d + 1` required (else `curve.insufficient_samples`); `N ≥ 2` for any fit. |
+| Minimum sample counts | `N ≥ max(2, d + 1)` required (D-4); else `curve.insufficient_samples`. |
 | Non-finite observations | `NaN` ⇒ `curve.missing_observation`; `±Infinity` ⇒ `curve.non_finite_input` (no imputation; mirrors harmonic screening). |
-| Degenerate coordinate ranges | All-`x`-equal ⇒ design rank-deficient for `d ≥ 1` ⇒ `curve.rank_deficient` (or a dedicated `curve.degenerate_coordinate_range`, an open question Q-11). |
+| Degenerate coordinate ranges | All-`x`-equal ⇒ design rank-deficient for `d ≥ 1` ⇒ `curve.rank_deficient`. For `d == 0` (T7.2) the convention `x₀ = xmin, s = 1` makes the constant fit succeed (D-5). A dedicated `curve.degenerate_coordinate_range` code is unresolved (U-1); lean is `curve.rank_deficient`. |
 | Rank-deficient / underdetermined | `rank < p` ⇒ failure (initial scope); minimum-norm/pseudoinverse is a deferred future candidate, not implemented. |
 
 No financial or calendar semantics are introduced. `ObservationSet` is unit-free mathematics; units are opaque strings carried for the caller.
@@ -118,13 +118,10 @@ No financial or calendar semantics are introduced. `ObservationSet` is unit-free
 **One coherent numerical foundation shared by linear and polynomial regression**, not two independent solvers. A polynomial fitter of degree `d` builds a `d+1`-column design; the linear case is `d = 1`. The same kernel, conditioning pipeline, rank policy and resource estimator serve both.
 
 - **Ordinary, unweighted least squares** only in the initial scope. No weights, no IRLS, no regularization.
-- **Intercept:** the constant column `φ₀ ≡ 1` is always present (affine fit). Degree `d = 0` fits a constant; **degree zero is supported** and returns the mean of `y` (open question Q-3 whether degree 0 is in T7.1 or T7.2 scope).
+- **Intercept:** the constant column `φ₀ ≡ 1` is always present (affine fit). Degree `d = 0` fits a constant and returns the mean of `y`; **degree zero begins in T7.2** (D-3), so T7.1 is degree ≥ 1. Minimum sample count is `N ≥ max(2, d + 1)` (D-4).
 - **Design matrix:** `A[i, j] = φⱼ(x̂[i])` where `x̂` is the normalized abscissa (§4.2 coordinate normalization) and `φⱼ` is the chosen basis.
-- **Coordinate normalization and scaling:** the abscissa is shifted and scaled before the basis is built — `x̂ = (x − x₀)/s` with `x₀` a center (e.g. mean or midpoint of the observed `x`) and `s` a spread (e.g. half-range or standard deviation). This is the accepted column-normalization approach generalized to a **coordinate** transform, and it is the reason a normalized representation is preferred over expanded original-coordinate coefficients (large offsets, narrow ranges).
-- **Polynomial basis — open question Q-1 (the central decision):**
-  - **Option A — normalized monomial basis** `φⱼ(x̂) = x̂ʲ`. Simple, directly interpretable coefficients in the normalized coordinate; still ill-conditioned for high `d`.
-  - **Option B — shifted/scaled Chebyshev basis** `Tⱼ(x̂)`. Best-conditioned, most stable evaluation and differentiation via recurrence, but coefficients are not the "textbook polynomial" and require a documented conversion.
-  - **Recommendation:** carry the model in a **normalized basis** (Option A as the initial proposal, Option B as a recorded alternative) and **never** publish expanded original-coordinate monomial coefficients as the primary representation. Justify in `T7-NUMERICAL-SPEC.md` with conditioning evidence.
+- **Coordinate normalization and scaling (D-5, F111):** the abscissa is shifted and scaled before the basis is built — `x̂ = (x − x₀)/s` with `x₀ = xmin + (xmax − xmin)/2` (overflow-safe midpoint) and `s = (xmax − xmin)/2` (half-range). Normalization is **required from T7.1** and is overflow-aware (degenerate ranges, adjacent binary64 coordinates, extreme finite inputs, subnormal differences — see `T7-NUMERICAL-SPEC.md` §4). Normalization improves the practical spread of design columns but **does not bound conditioning**; no bounded-`κ` claim is made. A normalized representation is still preferred over expanded original-coordinate coefficients because the latter are catastrophically ill-conditioned for large offsets and narrow ranges.
+- **Polynomial basis — finalized (D-1, F113):** **normalized monomial basis only**, `φⱼ(x̂) = x̂ʲ`. Chebyshev is **deferred as a future candidate and is not a published option** (no `CurveBasisKind` option is exposed — F116). Expanded original-coordinate monomial coefficients are never published. Coefficients are ill-conditioned for high `d`; conditioning is reported empirically, not asserted.
 - **Solver selection — open question Q-2 (QR vs SVD), justified in `T7-NUMERICAL-SPEC.md`:**
   - **QR (thin) for the solve + SVD-of-`R` for rank/condition** — the accepted harmonic approach. Chosen for T7: it reuses the existing Math.NET dependency, matches the accepted conditioning semantics, and avoids a second solver.
   - **Full SVD for the solve** — would permit a minimum-norm solution for rank-deficient systems and direct singular-value access, but changes the accepted "rank deficiency is always a failure" policy and adds a different numerical path. Deferred.
@@ -148,8 +145,8 @@ Defined evaluation policy (proposals):
 
 | Concern | Proposed policy |
 |---|---|
-| In-range evaluation | `x` within the observed `[x_min, x_max]` evaluates normally. |
-| Explicit extrapolation | `CurveEvaluationOptions { AllowExtrapolation = false }` (reject by default). The range is the observed **x-range**, not a sample-index interval. Out-of-range with `AllowExtrapolation = false` ⇒ `curve.extrapolation_not_allowed`; with `true` ⇒ counted as `ExtrapolatedCoordinateCount` and warned `curve.extrapolation_evaluated`. |
+| In-range evaluation | The immutable model stores original `TrainingXMin`/`TrainingXMax` explicitly (F112). `x` within the **inclusive** `[TrainingXMin, TrainingXMax]` evaluates normally; a non-finite `x` fails `curve.invalid_coordinate` before the domain test. |
+| Explicit extrapolation | `CurveEvaluationOptions { AllowExtrapolation = false }` (reject by default, D-9). The domain is the stored inclusive `[TrainingXMin, TrainingXMax]`, not a sample-index interval. Out-of-domain with `false` ⇒ `curve.extrapolation_not_allowed`; with `true` ⇒ counted as `ExtrapolatedCoordinateCount` and warned `curve.extrapolation_evaluated`. Caller-defined alternative domains are deferred (U-2). |
 | First / second derivatives | `order ∈ {1, 2}`. Derivatives are expressed in **original coordinate units** (the `1/s` and `1/s²` scaling factors from the normalized basis are applied). Higher orders are out of scope. |
 | Overflow / underflow | Scaled compensated accumulation + finiteness guards (mirrors `ScaledCompensatedSum`); a non-representable result ⇒ `curve.numerical_failure`. Underflow of a nonzero to zero warns `curve.nonzero_underflow`. |
 | Stable evaluation | Horner's rule on the normalized basis (Clamped/binary splitting for overflow safety is an open question Q-8). Trig reduction is **not** used (that is harmonic-specific). |
@@ -165,8 +162,8 @@ Diagnostics reuse the accepted three-channel mechanism and the accepted metric o
 - **Numerical rank:** reuse `max(m,p)·ε·σ_max` tolerance, strict `>`.
 - **Condition number and its precise interpretation:** `κ = σ_max/σ_min` of the **column-normalized, coordinate-normalized** design; the contract states `A = A_s·diag(sⱼ)` so `κ(A) ≠ κ(A_s)` in general (same trap as T2.6 row 11).
 - **Singular-value retention:** `CurveSingularValueRetention { None, Extrema, FullArray }` mirroring `HarmonicSingularValueRetention`; carrier `CurveSolverDiagnostics` (T7.2). Values are of the normalized design, published unordered, never in a portable snapshot or serialization.
-- **Fitted observations and residuals:** `CurveFitResult.FittedSeries` and `ResidualSeries` at the observed coordinates; residual definition `y[i] − ŷ[i] == r[i]` (bitwise), enabling the accepted consistency predicate.
-- **SSE, RMSE, MAE, SST, R²:** **consumed from the accepted owners** (`ResidualDescriber.Energy`, `DescriptiveStatisticsAnalyzer`, `FitQualityAnalyzer`/`TrendR2Calculator`), not re-derived. The curve-fit layer may carry references to those results, never duplicate fields.
+- **Fitted observations and residuals (F109):** `CurveFitResult.FittedValues` and `ResidualValues`, aligned to the consumed `ObservationSet` coordinates in input order; residual definition `y[i] − ŷ[i] == r[i]` (bitwise), enabling the accepted consistency predicate. No uniform-axis `SampledSeries` carrier is produced.
+- **SSE, RMSE, MAE, SST, R² (F110):** consumed from the accepted **exact primitives** — `ResidualDescriber.Energy` via its `SampledSeries` overload (exact SSE), `DescriptiveStatisticsAnalyzer` (RMSE/MAE over a residual series), `TrendR2Calculator.TryEvaluate` (exact R² rational), and the `FixedBinary64Math` central moment `C = N·Q − S²` (SST). `FitQualityAnalyzer.Analyze` is **not** reused (it is hard-wired to `HarmonicFitResult` and its result carries `HarmonicFitDiagnostics`); harmonic models are never adapted to feed these APIs. The curve-fit layer may carry references to those results, never duplicate fields.
 - **Source identity and verification:** reuse `SourceVerificationMode`/`SourceVerificationVerdict` tiers and the bitwise predicate; a stored fingerprint remains deferred (mirrors T2.6 row 16).
 - **Unavailable vs undefined vs failed:** `AnalysisMetricState { NotRequested, Available, MathematicallyUndefined }` + reason codes for per-metric state; `NumericResult.Failure` with `curve.*` codes for operation failure. `ConditionNumberAvailable` distinguishes unavailable diagnostics from numerical failure (mirrors `HarmonicFitFailureDiagnostics`).
 
@@ -201,21 +198,23 @@ The exact boundaries are finalized during T7.0 (this document) without beginning
 
 Multivariate regression; weighted and robust regression; nonlinear optimization; splines and LOESS; automatic polynomial-degree selection; automatic forecasting; machine learning; financial analysis and trading logic; new serialization schemas; new production dependencies or packages without approval. These are recorded as **future candidates, not implementation commitments**.
 
-## 7. Open architectural questions (decision register Q-1 … Q-12)
+## 7. Decision register (finalized at T7.0-R1)
 
-Each is unresolved at T7.0 and requires independent review before T7.1. None is resolved by this document; they are recorded explicitly.
+The **authoritative** decision register is `T7.0-REVIEW-REFINEMENT.md` §4 (D-1…D-14). This document defers to it; the earlier Q-1…Q-12 open questions are resolved as follows:
 
-| Q | Question | Alternatives / current lean |
-|---|---|---|
-| Q-1 | Polynomial basis: normalized monomial vs Chebyshev? | Lean: normalized monomial as primary, Chebyshev as recorded alternative; justified by conditioning evidence in `T7-NUMERICAL-SPEC.md`. |
-| Q-2 | Solver: QR+SVD-of-R vs full SVD vs normal equations? | Lean: QR+SVD-of-R (reuse accepted approach). Normal equations **rejected** (squares `κ`). Full SVD deferred. |
-| Q-3 | Degree zero in T7.1 or T7.2? | Lean: T7.2 (keep T7.1 to genuine degree-1 linear). |
-| Q-4 | Coordinate normalization: center = mean vs midpoint; spread = half-range vs std-dev? | Lean: midpoint + half-range (deterministic, no extra pass); recorded alternative mean + std-dev. |
-| Q-5 | Rank-deficient systems: always-fail vs minimum-norm? | Lean: always-fail (initial scope); minimum-norm deferred. |
-| Q-6 | Extrapolation range: observed `[x_min, x_max]` vs a caller-supplied domain? | Lean: observed x-range, with an optional explicit domain in T7.3. |
-| Q-7 | Derivative orders: fixed {1,2} vs a general order? | Lean: fixed {1,2}; general order out of scope. |
-| Q-8 | Stable evaluation: Horner vs Clamped/binary splitting? | Lean: Horner with scaled compensated accumulation; Clamped recorded as an overflow-safety alternative. |
-| Q-9 | Error-code namespace: `curve.*` (new) vs reuse `model.*`? | Lean: new `curve.*`; `model.*` is the accepted harmonic contract and must not be shared. |
-| Q-10 | Source verification tiers for curve fits: reuse `SourceVerificationMode`/`Verdict` unchanged vs a curve-specific tier? | Lean: reuse unchanged; fingerprint deferred. |
-| Q-11 | Degenerate coordinate range: dedicated code vs `curve.rank_deficient`? | Lean: `curve.rank_deficient` (no new code) unless review finds the distinction necessary. |
-| Q-12 | `ObservationSet` in `TensorSpace.Core` vs `TensorSpace.SignalProcessing.CurveFitting`? | Lean: SignalProcessing (Core is frozen; a new Core type would change accepted Core boundaries). |
+| Was | Finalized |
+|---|---|
+| Q-1 basis | **D-1** normalized monomial only; Chebyshev deferred, not published |
+| Q-2 solver | **D-2** thin QR + SVD-of-`R`; normal equations rejected; full SVD deferred |
+| Q-3 degree zero | **D-3** begins in T7.2 (T7.1 is degree ≥ 1) |
+| Q-4 normalization | **D-5** midpoint + half-range; degenerate convention `x₀=xmin, s=1` (degree 0 only) |
+| Q-5 rank-deficient | **D-6** always fails |
+| Q-6 extrapolation domain | **D-9** stored inclusive `[TrainingXMin, TrainingXMax]`; alternative domain deferred (U-2) |
+| Q-7 derivative orders | **D-10** restricted to {1, 2}, original units, overflow-aware `1/s`, `1/s²` |
+| Q-8 stable evaluation | **Horner** on the normalized monomial basis (representability-checked); Clamped not published |
+| Q-9 error namespace | **`curve.*`** new; `model.*`/`harmonic.*` not shared |
+| Q-10 source verification | reuse generic `SourceVerificationMode`/`Verdict` tiers; fingerprint deferred |
+| Q-11 degenerate range | **U-1** unresolved: dedicated code vs `curve.rank_deficient` (lean: `curve.rank_deficient`) |
+| Q-12 ObservationSet location | **D-13** `TensorSpace.SignalProcessing.CurveFitting` |
+
+Genuinely unresolved (require further review before T7.1): U-1 (degenerate-range code), U-2 (caller-defined alternative domain), U-3 (exact polynomial-design checkpoint/work constants — finalized as versioned estimates in T7.1).

@@ -1,6 +1,6 @@
 # T7 Curve Fitting Implementation Plan (T7.0 design — no implementation)
 
-**Status:** design only. This plan finalizes stage boundaries at T7.0. **No stage is authorized.** Authorization is separate and requires independent acceptance of T7.0 first.
+**Status:** design only, refined by T7.0-R1 (`T7.0-REVIEW-REFINEMENT.md`). This plan finalizes stage boundaries at T7.0. **No stage is authorized.** Authorization is separate and requires independent acceptance of T7.0 first.
 **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b`. The 990 accepted regression tests (Core 34, `TensorSpace.SignalProcessing` 932, `TensorSpace.Serialization.Json` 24) must remain green and byte-identical throughout T7.
 
 ## 1. Stage boundaries
@@ -18,7 +18,7 @@
 ```
 src/TensorSpace.SignalProcessing/CurveFitting/
 	ObservationSet.cs
-	CurveFitOptions.cs            CurveBasisKind.cs            CurveFitErrorCodes.cs
+	CurveFitOptions.cs            CurveFitErrorCodes.cs        CurveModelErrorCodes.cs
 	CurveFitResult.cs             CurveFitDiagnostics.cs
 	CurveRegressor.cs             CurveResourceEstimator.cs    CurveFitFailureStage.cs
 	CurveFitAttempt.cs            CurveFitFailureDiagnostics.cs
@@ -26,7 +26,6 @@ src/TensorSpace.SignalProcessing/CurveFitting/
 	CurveModelSnapshot.cs         CurveModelParameters.cs      CurveModelDescriptor.cs
 	CurveFitProvenance.cs         CurveFitResultExtensions.cs  (ToModelSnapshot)
 	CurveModelEvaluator.cs        CurveEvaluationResult.cs     CurveEvaluationOptions.cs
-	CurveModelErrorCodes.cs
 tests/TensorSpace.SignalProcessing.Tests/CurveFitting/
 ```
 
@@ -35,7 +34,7 @@ No new assembly, no new dependency, no new serialization schema.
 ## 3. Ordered implementation steps (T7.1, when authorized)
 
 1. `ObservationSet` contract + eager validation + `FromSampledSeries` uniform-axis adapter.
-2. `CurveFitOptions` (degree validation), `CurveBasisKind`, `CurveFitErrorCodes`.
+2. `CurveFitOptions` (degree validation, `d ≥ 1` in T7.1), `CurveFitErrorCodes` (no `CurveBasisKind` — monomial only, F113/F116).
 3. Degree-1 design builder + column normalization (reuse the accepted scaled-`sumSquares` recurrence).
 4. Shared kernel: thin-QR solve + SVD-of-`R` rank/condition (reuse the accepted formulas and `MachineEpsilon`).
 5. `CurveFitDiagnostics` + `CurveFitResult` (fitted/residual series, single RMS authority, dof).
@@ -46,11 +45,19 @@ No new assembly, no new dependency, no new serialization schema.
 10. Scalar/batch in-domain evaluation (Horner) + `CurveEvaluationResult`.
 11. Algorithm descriptor registration (`AlgorithmCapability.Fit`).
 
-## 4. Work and memory estimates (proposed, versioned)
+## 4. Work and allocation inventory (T7.1, F115 — versioned, engineering estimates)
 
-- **Work (v1):** `W(N, d) = 2·N·p + 2·N·p² + 4·p³ + c₀` with `p = d + 1` (same shape as the accepted harmonic model, re-derived for the polynomial basis; `c₀` fixed overhead recorded per stage).
-- **Memory (v1):** `8·(design doubles) + retention + wrapper`, with `ObjectAllowanceBytes = 96`, `ArrayHeaderAllowanceBytes = 32` (accepted allowances). Retention (`Extrema`/`FullArray`) and the `Attempt` wrapper are charged separately (mirrors T2.6 F60 arithmetic: `8p + 96` for a full array).
-- Estimates are operation-owned engineering estimates, not peak-live memory or cumulative-allocation ceilings.
+**Admissible dimensions:** `N ≥ max(2, d + 1)` (D-4); `p = d + 1`; `d ≥ 1` in T7.1. All estimate arithmetic is **checked/saturating** (mirrors `TrendResourceEstimator`); overflow saturates to a sentinel that fails `curve.resource_budget_exceeded` rather than wrapping.
+
+**Fit work (v1):** `W_fit(N, d) = 2·N·p + 2·N·p² + 4·p³ + c₀` — design construction (`2·N·p`), column normalization (`2·N·p`), thin-QR (`2·N·p²`), SVD-of-`R` (`4·p³`), plus fixed overhead `c₀` recorded per stage.
+**Fit memory (v1):** design `8·N·p` doubles + fitted/residual `2·8·N` (F109 arrays) + `ObjectAllowanceBytes = 96` + `ArrayHeaderAllowanceBytes = 32` per array. `Source` is retained **by reference** (charged separately, mirrors `RetainSourceSeries`).
+**Singular-value retention (reconciled with the accepted T2.6 allocation policy, D-11):** default `None` adds 0; `Extrema` adds `2·8 + 96`; `FullArray` adds `8·p + 96` (the accepted T2.6 F60 arithmetic). Retention is charged as an additive term, never folded into the base estimate.
+**Attempt wrapper:** the `CurveFitAttempt` record adds a fixed `96`-byte object allowance plus the referenced payload; charged only on the `Attempt` path, not the `Fit` path.
+**Evaluation (scalar):** `O(p)` Horner work, no allocation beyond the `NumericResult` wrapper. **Batch:** `O(count·p)` work, `2·8·count` output doubles. **Adapter `FromSampledSeries`:** `O(N)` work, `2·8·N` for the synthesized coordinate array.
+All estimates are operation-owned engineering estimates, not peak-live memory or cumulative-allocation ceilings.
+
+**Budget equality (accepted):** admission fails only on strict `>` against `MaxIterations` and `MaxMemoryMegabytes · 1 048 576`; an estimate exactly equal to the budget is admitted (mirrors the accepted `>` comparison).
+**Validation precedence:** resource preflight → finite-input validation → factorization → rank/condition → publication (accepted ordering; no unbounded work precedes reservation).
 
 ## 5. Cancellation, deadline and atomic-publication contract
 
@@ -62,7 +69,7 @@ No new assembly, no new dependency, no new serialization schema.
 ## 6. Reuse requirements (no reimplementation)
 
 - Reuse `FixedBinary64Math`/`ExactBinary64Accumulator` (same assembly) for any exact moment/SSE needs rather than re-deriving.
-- Reuse `TrendR2Calculator`, `DescriptiveStatisticsAnalyzer`, `ResidualDescriber`, `FitQualityAnalyzer` by calling them over the fit's residual/source series.
+- Reuse `TrendR2Calculator.TryEvaluate`, `DescriptiveStatisticsAnalyzer`, `ResidualDescriber` (its `SampledSeries` overload) and the `FixedBinary64Math` central moment by calling them over the fit's residual/source series. **Do not call `FitQualityAnalyzer.Analyze`** — it is hard-wired to `HarmonicFitResult` and its result carries `HarmonicFitDiagnostics` (F110); harmonic models are never adapted to feed these APIs.
 - Reuse the accepted rank/condition formulas and `IllConditioningPolicy`; do not fork them.
 - Do **not** reuse the harmonic basis block, frequency validation, Nyquist bounds, amplitude/phase publication, or `model.*`/`harmonic.*` codes.
 

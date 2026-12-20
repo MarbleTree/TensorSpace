@@ -1,11 +1,11 @@
 # T7 Curve Fitting Numerical Specification (T7.0 design — no implementation)
 
-**Status:** design only. No production code exists; no tolerance below is tuned against any production output. Every constant is **predeclared** and justified from theory and independent references.
+**Status:** design only, refined by T7.0-R1 (`T7.0-REVIEW-REFINEMENT.md`). No production code exists; no tolerance below is tuned against any production output. Every constant is **predeclared** and justified from theory and independent references.
 **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b`.
 
 ## 1. Definitions
 
-Given observations `(x[i], y[i])`, `i = 0..N-1`, a degree-`d` polynomial fit has `p = d + 1` parameters. The abscissa is normalized `x̂[i] = (x[i] − x₀)/s` (Q-4: `x₀` midpoint, `s` half-range proposed). The design is `A[i, j] = φⱼ(x̂[i])`, `j = 0..d`. The column-normalized design is `A_s = A·diag(‖Aⱼ‖₂⁻¹)`.
+Given observations `(x[i], y[i])`, `i = 0..N-1`, a degree-`d` polynomial fit has `p = d + 1` parameters. The abscissa is normalized `x̂[i] = (x[i] − x₀)/s` (D-5: `x₀ = xmin + (xmax − xmin)/2` overflow-safe midpoint, `s = (xmax − xmin)/2` half-range). The design is `A[i, j] = φⱼ(x̂[i])`, `j = 0..d`, with `φⱼ` the normalized monomial basis (D-1). The column-normalized design is `A_s = A·diag(‖Aⱼ‖₂⁻¹)`.
 
 ## 2. Solver selection — QR vs SVD vs normal equations (Q-2)
 
@@ -24,14 +24,25 @@ The Gram-matrix route (`sqrt(eig(A_sᵀA_s))`) is **never authoritative** for sm
 - `ConditionNumber = σ_max / σ_min`; `IllConditioningThreshold = 1/√MachineEpsilon = 2²⁶ = 67 108 864`; rejection is strict `κ > threshold` (equality accepted).
 - `σ_min == 0` ⇒ non-finite condition ⇒ `curve.numerical_failure`; rank deficiency is decided **before** the condition division, so `+Infinity` is never published as an available metric.
 
-## 4. Representation and conditioning (Q-1)
+## 4. Representation and conditioning (D-1, F111)
 
-**Normalized representation is preferred over expanded original-coordinate coefficients.** For large coordinate offsets (e.g. `x ≈ 1e9`) and narrow ranges, expanded monomial coefficients in original coordinates are catastrophically ill-conditioned: the design columns `x⁰, x¹, …, xᵈ` become nearly linearly dependent, `κ(A)` grows, and coefficient recovery loses digits. Normalizing `x̂` into a bounded range before building the basis keeps the design columns comparable and bounds `κ(A_s)`.
+**Normalized representation is preferred over expanded original-coordinate coefficients.** For large coordinate offsets (e.g. `x ≈ 1e9`) and narrow ranges, expanded monomial coefficients in original coordinates are catastrophically ill-conditioned: the design columns `x⁰, x¹, …, xᵈ` become nearly linearly dependent and coefficient recovery loses digits. Normalizing `x̂` before building the basis improves the practical spread of design columns. **The earlier claim that normalization "bounds `κ(A_s)`" is withdrawn** — normalization does not guarantee bounded conditioning; conditioning is reported empirically through `ConditionNumber` and (T7.2) singular-value retention, never asserted as a bound.
 
-- **Option A — normalized monomial** `φⱼ(x̂) = x̂ʲ`: coefficients interpretable in the normalized coordinate; still grows in `κ` with `d`.
-- **Option B — Chebyshev** `φⱼ(x̂) = Tⱼ(x̂)`: best-conditioned, stable evaluation/differentiation by recurrence; coefficients are not textbook polynomial coefficients.
+- **Basis (D-1):** normalized monomial `φⱼ(x̂) = x̂ʲ` only. Chebyshev is deferred and not published.
 
-**Limitations stated:** the normalized representation does not claim a universally proven error bound for arbitrary high-degree designs; conditioning is reported empirically through `ConditionNumber` and (T7.2) singular-value retention, not asserted as a bound.
+**Overflow-aware normalization (F111):**
+- `x₀ = xmin + (xmax − xmin)/2` (no `xmin + xmax` overflow); `s = (xmax − xmin)/2`.
+- **Degenerate range** (`xmax == xmin`): `s` would be zero. For `d ≥ 1` the design is rank-deficient ⇒ `curve.rank_deficient`. For `d == 0` (T7.2) the convention `x₀ = xmin, s = 1` applies, so `x̂ ≡ 0` and the constant fit returns the mean of `y`.
+- **Adjacent binary64 coordinates / subnormal differences:** `s` may be a tiny half-ULP or subnormal; `x̂` stays in `[-1, 1]` (computed with a scaled compensated accumulator), but the derivative scale factors `1/s`, `1/s²` can overflow — a derivative-time `curve.numerical_failure`, not a fit-time rejection.
+- **Extreme finite inputs** (`x` near `±DBL_MAX`): `x − x₀` is representability-checked; a non-representable difference ⇒ `curve.numerical_failure` (no silent clamp).
+
+**Response scaling:** the dependent column is scaled by `ymax = max|y[i]|` before the solve (mirrors accepted observation scaling); coefficients are rescaled back via the accepted `TryScaleProductQuotient`. **All-zero response** (`ymax == 0`): the scaling factor is defined as `1` (no division by zero); the fit yields all-zero coefficients with rank/condition from the design alone.
+
+**Column normalization:** each design column is divided by its Euclidean norm (accepted scaled-`sumSquares` recurrence). A **zero-norm column** (e.g. the `x̂¹` column when all `x̂ = 0`) cannot be divided and is treated as a rank-deficient design ⇒ `curve.rank_deficient` for `d ≥ 1`.
+
+**Coefficient recovery:** the solve runs in the (coordinate-normalized, column-normalized, response-scaled) space; coefficients are rescaled back to **normalized-basis coefficients** (undo column normalization and response scaling) and stored with `(x₀, s)`. Expanded original-coordinate coefficients are never published.
+
+**Rank/condition failure precedence (fixed):** (1) rank deficiency (`σⱼ ≤ max(N,p)·ε·σ_max` for some `j < p`) ⇒ `curve.rank_deficient`, decided **before** the condition division so `+Infinity` is never published; (2) ill-conditioning (`κ = σ_max/σ_min > 1/√ε`, strict) ⇒ `curve.ill_conditioned` under `Reject`, warning under `AllowWithWarning`; (3) non-finite singular value ⇒ `curve.numerical_failure`.
 
 ## 5. Evaluation and derivative error model (T7.3)
 
@@ -47,7 +58,8 @@ No correctly rounded fit, no universally proven error bound for arbitrary design
 
 | Comparison | Tolerance | Justification |
 |---|---|---|
-| Exact linear/constant fixtures with representable coefficients | **bitwise** | the contract establishes exact floating-point behavior for those inputs |
+| Coefficients vs an analytic closed-form reference (exact linear/constant fixtures) | fixture-derived absolute bound, **not bitwise** | QR + SVD-of-`R` does **not** recover mathematically representable coefficients bitwise (F114); the residual is the factorization/back-substitution error, bounded per fixture |
+| Fitted/residual values vs reference (in-domain evaluation) | fixture-derived absolute bound | evaluation is Horner on normalized coefficients; not asserted bitwise |
 | Coefficients vs an independent high-precision (≥ 60-digit) reference | fixture-derived absolute bound `τ(N, d)` | reference contributes no meaningful error at 60 digits; the bound is the implementation's design-construction, normalization and factorization error |
 | Coefficients vs an **analytic** closed-form reference | absolute `‖ĉ − c‖ ≤ 2⁻⁴⁵ · σ_max`-scaled bound where components are individually bounded | mirrors the accepted T2.6 singular-value rule; relative tolerance not used for small values |
 | Rank-threshold classification fixtures | no tolerance; the **fixture** carries the margin (recorded per fixture before implementation) | classification must be independent of reference error |

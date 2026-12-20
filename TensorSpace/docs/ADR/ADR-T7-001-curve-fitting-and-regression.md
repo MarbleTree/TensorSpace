@@ -1,6 +1,6 @@
 # ADR-T7-001: General-purpose curve fitting and regression as an independent capability
 
-- **Status:** T7.0 design **proposed, pending independent architectural and numerical review**. No implementation is authorized and none exists. T0–T6 (including T2.6) remain accepted and closed and are not reopened. T7.1 is not begun.
+- **Status:** T7.0 architectural direction **accepted in principle**; final acceptance pending resolution of F109–F116, addressed by `T7.0-REVIEW-REFINEMENT.md` (T7.0-R1). No implementation is authorized and none exists. T0–T6 (including T2.6) remain accepted and closed and are not reopened. T7.1 is not begun.
 - **Date:** 2026-12 (T7.0 design)
 - **Decision owner:** TensorSpace numerical review
 - **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b` (documentation-only acceptance head; last accepted T6 source head `650b83d5871809ae22aa2937927d84808ad3bc41`, 990/990 tests on Windows and Ubuntu).
@@ -23,8 +23,8 @@ Add an independent curve-fitting capability inside the existing `TensorSpace.Sig
 
 - **A domain-independent `ObservationSet`** carrying explicit `(x, y)` pairs as `ImmutableArray<double>` with irregular spacing allowed, no calendar or financial semantics, and a `FromSampledSeries` convenience adapter for uniform axes only.
 - **A shared numerical foundation for linear and polynomial regression** (not two solvers): thin-QR solve + SVD-of-`R` rank/condition, reusing the accepted `MachineEpsilon`, rank-tolerance and conditioning formulas and `IllConditioningPolicy`.
-- **A normalized polynomial representation** (`x̂ = (x − x₀)/s`) preferred over expanded original-coordinate coefficients, with a `CurveBasisKind { NormalizedMonomial, Chebyshev }` (Q-1 open: default proposed `NormalizedMonomial`).
-- **Explicit degree** `d ≥ 0` (degree 0 = constant fit, Q-3 open), `p = d + 1` parameters, `N ≥ p` required.
+- **A normalized monomial polynomial representation** (`x̂ = (x − x₀)/s`, `x₀ = xmin + (xmax−xmin)/2`, `s = (xmax−xmin)/2`) preferred over expanded original-coordinate coefficients; **normalized monomial basis only** (Chebyshev deferred, not a published option — D-1/F113). Normalization is required from T7.1 and is overflow-aware; it does **not** bound conditioning (the bounded-`κ` claim is withdrawn — F111).
+- **Explicit degree** `d ≥ 1` in T7.1; **degree zero begins in T7.2** (D-3); `p = d + 1` parameters; minimum `N ≥ max(2, d + 1)` (D-4).
 - **New `curve.*` error codes** (`curve.insufficient_samples`, `curve.rank_deficient`, `curve.ill_conditioned`, `curve.non_finite_input`, `curve.numerical_failure`, `curve.cancellation_requested`, `curve.time_budget_exceeded`, `curve.resource_budget_exceeded`, `curve.invalid_axis_kind`) and warnings (`curve.extrapolation_evaluated`, `curve.nonzero_underflow`). The `model.*` and `harmonic.*` namespaces are **not** reused.
 - **Immutable fitted model** (`CurveFitResult` → `CurveModelSnapshot` bridge) with descriptor/provenance, and a separate **evaluation surface** (`CurveModelEvaluator.Evaluate`/`EvaluateMany`) with first/second derivatives in original coordinate units and explicit extrapolation over the observed x-range (default reject, opt-in warning).
 - **Diagnostics** reusing the accepted single authorities (`TrendR2Calculator`, `DescriptiveStatisticsAnalyzer`, `ResidualDescriber`, `FitQualityAnalyzer`) over the fit's residual/source series, and the `AnalysisMetric` three-state mechanism to distinguish unavailable / mathematically-undefined / failed.
@@ -40,7 +40,7 @@ Fitting a mathematical curve does not establish predictive validity; no automati
 - **Normal equations (`(AᵀA)c = Aᵀy`):** reject on evidence. `κ(AᵀA) = κ(A)²` loses roughly half the significant digits; not selected for implementation convenience.
 - **Full SVD as the primary solver:** deferred. It would enable a minimum-norm solution for rank-deficient systems, but changes the accepted "rank deficiency is always a failure" policy and adds a distinct numerical path; recorded as a future candidate.
 - **Expanded original-coordinate coefficients:** reject for large offsets/narrow ranges. They are catastrophically ill-conditioned; the normalized representation bounds `κ(A_s)`.
-- **Chebyshev basis as the default:** open (Q-1). Best-conditioned but non-textbook coefficients; proposed default is normalized monomial with Chebyshev available.
+- **Chebyshev basis as the default:** deferred (D-1). Best-conditioned but non-textbook coefficients; **not a published option** in T7 — normalized monomial only (F113/F116). Recorded as a future candidate.
 - **Bind `ObservationSet` to `SampledSeries`/`TimeAxis` as the primary input:** reject. A general fit is domain-free; the sampled-series adapter is a convenience entry point only.
 - **Automatic polynomial-degree selection:** reject for T7 (explicit exclusion).
 - **Automatic forecasting / prediction:** reject. Fitting does not establish predictive validity.
@@ -53,19 +53,21 @@ Fitting a mathematical curve does not establish predictive validity; no automati
 - **Negative:** a new numerical surface requiring independent validation; rank deficiency and ill-conditioning remain failures (no minimum-norm fallback in T7); the normalized representation's coefficients are in normalized coordinates (interpretability tradeoff, Q-1).
 - **Neutral:** the harmonic and detrending contracts are untouched; the capability matrix records them as consumers, not engines.
 
-## Decision register (open questions, T7.0)
+## Decision register (finalized at T7.0-R1; authoritative register is `T7.0-REVIEW-REFINEMENT.md` §4)
 
-| ID | Question | Proposed default | Status |
+| ID | Question | Decision | Status |
 |---|---|---|---|
-| Q-1 | Basis: normalized monomial vs Chebyshev | `NormalizedMonomial` default, `Chebyshev` available | open |
-| Q-2 | Solver: QR+SVD-of-`R` vs full SVD | QR+SVD-of-`R` (normal equations rejected) | decided |
-| Q-3 | Degree-zero scope | degree 0 supported (constant fit) | open |
-| Q-4 | Normalization center/spread | midpoint / half-range | open |
-| Q-5 | Rank-deficient: always-fail vs min-norm | always-fail (matches accepted policy) | decided |
-| Q-6 | Evaluation: Horner vs Clamped | Horner with compensated accumulator | open |
-| Q-7 | `ObservationSet` in Core vs SignalProcessing | SignalProcessing (proposed) | open |
-| Q-8 | Duplicate coordinates policy | allowed; rank/condition reported | open |
-| Q-9 | Extrapolation default | reject over observed x-range | decided |
-| Q-10 | Derivative order set | {1, 2} in original units | decided |
-| Q-11 | Singular-value retention default | `Extrema` | open |
-| Q-12 | Condition-number interpretation wording | empirical, not a bound | decided |
+| Q-1 | Basis: normalized monomial vs Chebyshev | **D-1** normalized monomial only; Chebyshev deferred, not published | decided |
+| Q-2 | Solver: QR+SVD-of-`R` vs full SVD | **D-2** QR+SVD-of-`R`; normal equations rejected (`κ²`); full SVD deferred | decided |
+| Q-3 | Degree-zero scope | **D-3** degree zero begins in T7.2 (T7.1 is degree ≥ 1) | decided |
+| Q-4 | Normalization center/spread | **D-5** midpoint + half-range; degenerate convention `x₀=xmin, s=1` (degree 0 only) | decided |
+| Q-5 | Rank-deficient: always-fail vs min-norm | **D-6** always-fail | decided |
+| Q-6 | Evaluation: Horner vs Clamped | **Horner** (representability-checked); Clamped not published | decided |
+| Q-7 | `ObservationSet` location | **D-13** `TensorSpace.SignalProcessing.CurveFitting` | decided |
+| Q-8 | Duplicate/unordered coordinates | **D-8** permitted; rank/condition reported | decided |
+| Q-9 | Extrapolation default | **D-9** reject; model stores inclusive `[TrainingXMin, TrainingXMax]` | decided |
+| Q-10 | Derivative order set | **D-10** {1, 2} in original units, overflow-aware `1/s`, `1/s²` | decided |
+| Q-11 | Singular-value retention default | **D-11** `None` (was `Extrema` in T7.0 — corrected) | decided |
+| Q-12 | Condition-number interpretation | **D-12** empirical, not a bound | decided |
+
+Genuinely unresolved (require further review before T7.1): U-1 (dedicated degenerate-range code vs `curve.rank_deficient`), U-2 (caller-defined alternative evaluation domain — deferred), U-3 (exact polynomial-design checkpoint/work constants — finalized as versioned estimates in T7.1).
