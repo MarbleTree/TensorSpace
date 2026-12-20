@@ -53,7 +53,7 @@ TensorSpace.SignalProcessing.CurveFitting.ObservationSet
 ```
 CurveFitOptions (sealed record)
 	int    Degree                              // T7.1: == 1 ONLY (F123); degree 0 and degree >= 2 begin in T7.2 (D-3),
-											 //   any other value fails curve.invalid_degree
+	                                         //   any other value fails curve.invalid_degree
 	// No CurveBasisKind option is published: the basis is normalized monomial only (D-1/F113).
 	IllConditioningPolicy IllConditioningPolicy = Reject   // { Reject, AllowWithWarning } (D-7)
 	// CurveSingularValueRetention is NOT published in T7.1: it is introduced in T7.2 with the T7-derived
@@ -66,15 +66,15 @@ CurveFitOptions (sealed record)
 CurveFitResult (sealed class)                // coordinate-aware representation (F109/F117)
 	CurveFitOptions Options
 	ImmutableArray<double> IndependentValues   // training coordinates, input order; shares the ObservationSet's
-											 //   ImmutableArray by reference (immutable, never copied)
+	                                         //   ImmutableArray by reference (immutable, never copied)
 	string IndependentUnit, string DependentUnit   // retained independently of Source (F117)
 	ImmutableArray<double> NormalizedCoefficients  // AUTHORITATIVE: length p, ascending powers of x̂ (D-1/F113/F117)
-		double CenterX, double ScaleX              // normalization record (x0, s); with the coefficients above this is
-											 //   the complete normalized monomial basis (F113/F117)
-		double TrainingXMin, double TrainingXMax   // original training coordinate bounds (F112), inclusive domain
+	double CenterX, double ScaleX              // normalization record (x0, s); with the coefficients above this is
+	                                         //   the complete normalized monomial basis (F113/F117)
+	double TrainingXMin, double TrainingXMax   // original training coordinate bounds (F112), inclusive domain
 	ImmutableArray<double> FittedValues        // ŷ[i], aligned to IndependentValues[i], input order
 	ImmutableArray<double> ResidualValues      // r[i] = y[i] − ŷ[i], same order as input (no sorting)
-		double ResidualRootMeanSquare              // single RMS authority (no second RMS field)
+	double ResidualRootMeanSquare              // single RMS authority (no second RMS field)
 	int    ResidualDegreesOfFreedom             // N − p
 	CurveFitDiagnostics Diagnostics
 	CurveSolverDiagnostics? SolverDiagnostics   // opt-in retention (T7.2)
