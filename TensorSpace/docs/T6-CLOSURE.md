@@ -265,9 +265,10 @@ length `N`, and the maximum stage count over the admissible lengths is 32, attai
   **990/990** tests (Core 34, `TensorSpace.SignalProcessing` 932, `TensorSpace.Serialization.Json` 24)
   with zero failures, zero skips and zero skipped tests, the three `1.0.0` production packages packed,
   and both consumer validations passing.
-* **T6.4-R2 implementation head:** recorded in `T6.4-VALIDATION.md` §12 and here by the SHA-record commit
-  that follows it; the hosted `TensorSpace CI` matrix runs at that exact commit and its identifiers are
-  reported once the hosted run supplies them. No run or job identifier is invented here.
+* **T6.4-R2 implementation head:** `230a9a5ccc2b07998c08b8ecc63ae4e82b3148ea`, pushed to `main` directly from
+  the reviewed T6.4-R1 head `b7a99846d9a56bd0b96f8219a16845ff08ad6346`, so the hosted `TensorSpace CI` matrix
+  ran at that exact commit; its run and job identifiers are supplied by the hosted run and are not invented
+  here. The documentation-only SHA-record commit that follows carries only this record.
 * The independent **final T6 acceptance** review is requested against the exact SHAs of the T6.4
   implementation head, the accepted T6.4-R1 baseline, the T6.4-R1 implementation head, the reviewed
   T6.4-R1 head `b7a99846d9a56bd0b96f8219a16845ff08ad6346` and the T6.4-R2 heads. Acceptance of T6 means
