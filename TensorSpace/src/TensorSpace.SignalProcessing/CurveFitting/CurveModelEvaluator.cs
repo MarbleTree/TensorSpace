@@ -1,0 +1,273 @@
+using System.Collections;
+using System.Collections.Immutable;
+using System.Diagnostics;
+using TensorSpace.Core.Diagnostics;
+using TensorSpace.Core.Execution;
+
+namespace TensorSpace.SignalProcessing.CurveFitting;
+
+public sealed class CurveModelEvaluator
+{
+    private const long BytesPerMegabyte = 1024L * 1024L;
+
+    private readonly Func<string, TimeSpan>? _elapsedTimeProvider;
+
+    public CurveModelEvaluator()
+    {
+    }
+
+    internal CurveModelEvaluator(Func<string, TimeSpan> elapsedTimeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(elapsedTimeProvider);
+        _elapsedTimeProvider = elapsedTimeProvider;
+    }
+
+    public NumericResult<double> Evaluate(
+        CurveModelSnapshot model,
+        double coordinate,
+        NumericContext context)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(context);
+
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        NumericResult<CurveEvaluationResult> batchResult = EvaluateManyCore(
+            model,
+            new SingleCoordinateList(coordinate),
+            context,
+            stopwatch,
+            true);
+
+        if (!batchResult.IsSuccess)
+        {
+            return NumericResult<double>.Failure(batchResult.ErrorCode, batchResult.ErrorMessage, batchResult.Warnings);
+        }
+
+        NumericResult<bool>? executionFailure = CheckExecution(context, stopwatch, "scalar result completion");
+        return executionFailure is null
+            ? NumericResult<double>.Success(batchResult.Value.Values[0], batchResult.Warnings)
+            : NumericResult<double>.Failure(executionFailure.ErrorCode, executionFailure.ErrorMessage);
+    }
+
+    public NumericResult<CurveEvaluationResult> EvaluateMany(
+        CurveModelSnapshot model,
+        IReadOnlyList<double> coordinates,
+        NumericContext context)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(coordinates);
+        ArgumentNullException.ThrowIfNull(context);
+
+        return EvaluateManyCore(model, coordinates, context, Stopwatch.StartNew(), false);
+    }
+
+    private NumericResult<CurveEvaluationResult> EvaluateManyCore(
+        CurveModelSnapshot model,
+        IReadOnlyList<double> coordinates,
+        NumericContext context,
+        Stopwatch stopwatch,
+        bool scalarPath)
+    {
+        NumericResult<bool>? executionFailure = CheckExecution(context, stopwatch, "evaluation preflight");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        if (model.Descriptor.ModelTypeId != CurveModelDescriptor.SupportedModelTypeId)
+        {
+            return Failure(CurveModelErrorCodes.UnsupportedModelType, "The snapshot model type is not supported by the curve model evaluator.");
+        }
+
+        if (!model.Descriptor.SchemaVersion.Equals(CurveModelDescriptor.Current.SchemaVersion))
+        {
+            return Failure(CurveModelErrorCodes.UnsupportedSchemaVersion, "The snapshot schema version is not supported by the curve model evaluator.");
+        }
+
+        if (!model.Descriptor.CapabilityIds.Contains(CurveModelDescriptor.ScalarEvaluationCapabilityId)
+            || !model.Descriptor.CapabilityIds.Contains(CurveModelDescriptor.BatchEvaluationCapabilityId))
+        {
+            return Failure(CurveModelErrorCodes.UnsupportedFeature, "The snapshot does not advertise scalar and batch evaluation.");
+        }
+
+        int coordinateCount = coordinates.Count;
+        if (coordinateCount < 0)
+        {
+            return Failure(CurveModelErrorCodes.InvalidCoordinate, "The coordinate collection reported a negative count.");
+        }
+
+        long estimatedWork = scalarPath
+            ? CurveResourceEstimator.ScalarEvaluationWork()
+            : CurveResourceEstimator.BatchEvaluationWork(coordinateCount);
+        if (estimatedWork > context.Budget.MaxIterations)
+        {
+            return Failure(
+                CurveModelErrorCodes.ResourceBudgetExceeded,
+                $"Estimated evaluation work v{CurveResourceEstimator.EstimateVersion} {estimatedWork} exceeds MaxIterations {context.Budget.MaxIterations}.");
+        }
+
+        long estimatedMemoryBytes = scalarPath
+            ? CurveResourceEstimator.ScalarEvaluationMemoryBytes()
+            : CurveResourceEstimator.BatchEvaluationMemoryBytes(coordinateCount);
+        long memoryBudgetBytes = SaturatingMultiply(context.Budget.MaxMemoryMegabytes, BytesPerMegabyte);
+        if (estimatedMemoryBytes > memoryBudgetBytes)
+        {
+            return Failure(
+                CurveModelErrorCodes.ResourceBudgetExceeded,
+                $"Estimated evaluation memory v{CurveResourceEstimator.EstimateVersion} {estimatedMemoryBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
+        }
+
+        executionFailure = CheckExecution(context, stopwatch, "coordinate allocation");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        double centerX = model.Parameters.CenterX;
+        double scaleX = model.Parameters.ScaleX;
+        double trainingXMin = model.Parameters.TrainingXMin;
+        double trainingXMax = model.Parameters.TrainingXMax;
+        double intercept = model.Parameters.Coefficients[0];
+        double slope = model.Parameters.Coefficients[1];
+
+        ImmutableArray<double>.Builder evaluatedCoordinates = ImmutableArray.CreateBuilder<double>(coordinateCount);
+        ImmutableArray<double>.Builder evaluatedValues = ImmutableArray.CreateBuilder<double>(coordinateCount);
+        for (int index = 0; index < coordinateCount; index++)
+        {
+            executionFailure = CheckExecution(context, stopwatch, "coordinate validation");
+            if (executionFailure is not null)
+            {
+                return Fail(executionFailure);
+            }
+
+            double x = coordinates[index];
+            if (!double.IsFinite(x))
+            {
+                return Failure(CurveModelErrorCodes.InvalidCoordinate, $"The coordinate at position {index} is not finite.");
+            }
+
+            if (x < trainingXMin || x > trainingXMax)
+            {
+                return Failure(
+                    CurveModelErrorCodes.ExtrapolationNotAllowed,
+                    $"The coordinate {x:G17} lies outside the training domain [{trainingXMin:G17}, {trainingXMax:G17}]; extrapolation is not published in T7.1.");
+            }
+
+            if (!TryEvaluateNormalizedLinear(intercept, slope, (x - centerX) / scaleX, out double value))
+            {
+                return Failure(
+                    CurveModelErrorCodes.NumericalFailure,
+                    $"The model value at coordinate {x:G17} cannot be represented as a finite double.");
+            }
+
+            evaluatedCoordinates.Add(x);
+            evaluatedValues.Add(value);
+        }
+
+        executionFailure = CheckExecution(context, stopwatch, "evaluation result publication");
+        if (executionFailure is not null)
+        {
+            return Fail(executionFailure);
+        }
+
+        CurveEvaluationResult result = new(
+            evaluatedCoordinates.MoveToImmutable(),
+            evaluatedValues.MoveToImmutable(),
+            model.Parameters.DependentUnit,
+            model.Descriptor.ModelTypeId,
+            model.Descriptor.SchemaVersion,
+            0);
+
+        return NumericResult<CurveEvaluationResult>.Success(result);
+    }
+
+    private NumericResult<bool>? CheckExecution(NumericContext context, Stopwatch stopwatch, string phase)
+    {
+        if (context.CancellationToken.IsCancellationRequested)
+        {
+            return NumericResult<bool>.Failure(
+                CurveModelErrorCodes.CancellationRequested,
+                $"Cancellation was requested during {phase}.");
+        }
+
+        if (context.Budget.MaxWallClockTime.HasValue)
+        {
+            TimeSpan elapsed = _elapsedTimeProvider?.Invoke(phase) ?? stopwatch.Elapsed;
+            if (elapsed >= context.Budget.MaxWallClockTime.Value)
+            {
+                return NumericResult<bool>.Failure(
+                    CurveModelErrorCodes.TimeBudgetExceeded,
+                    $"MaxWallClockTime was exceeded during {phase}.");
+            }
+        }
+
+        return null;
+    }
+
+    private static NumericResult<CurveEvaluationResult> Failure(string errorCode, string message)
+    {
+        return NumericResult<CurveEvaluationResult>.Failure(errorCode, message);
+    }
+
+    private static NumericResult<CurveEvaluationResult> Fail(NumericResult<bool> failure)
+    {
+        return NumericResult<CurveEvaluationResult>.Failure(failure.ErrorCode, failure.ErrorMessage, failure.Warnings);
+    }
+
+    private static long SaturatingMultiply(long left, long right)
+    {
+        if (left == 0 || right == 0)
+        {
+            return 0;
+        }
+
+        return left > long.MaxValue / right ? long.MaxValue : left * right;
+    }
+
+    private static bool TryEvaluateNormalizedLinear(double intercept, double slope, double coordinate, out double value)
+    {
+        value = 0;
+        if (!double.IsFinite(intercept) || !double.IsFinite(slope) || !double.IsFinite(coordinate))
+        {
+            return false;
+        }
+
+        if (slope == 0)
+        {
+            value = intercept;
+            return true;
+        }
+
+        double product = slope * coordinate;
+        if (!double.IsFinite(product))
+        {
+            return false;
+        }
+
+        double sum = intercept + product;
+        if (!double.IsFinite(sum))
+        {
+            return false;
+        }
+
+        double correction = (intercept - sum) + product;
+        value = sum + correction;
+        return double.IsFinite(value);
+    }
+
+    private sealed class SingleCoordinateList(double coordinate) : IReadOnlyList<double>
+    {
+        public int Count => 1;
+
+        public double this[int index] => index == 0
+            ? coordinate
+            : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public IEnumerator<double> GetEnumerator()
+        {
+            yield return coordinate;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+}
