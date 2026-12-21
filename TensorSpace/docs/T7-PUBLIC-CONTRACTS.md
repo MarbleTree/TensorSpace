@@ -1,6 +1,6 @@
 # T7 Public Contracts (T7.0 design — not implemented)
 
-**Status:** T7.0 design proposal, **refined by T7.0-R1 and T7.0-R2** (see `T7.0-REVIEW-REFINEMENT.md` §1/§4 and `T7.0-R2-REVIEW-REFINEMENT.md`). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1. Every signature below is a **proposal pending independent review**.
+**Status:** T7.0 design proposal, **refined by T7.0-R1, T7.0-R2 and T7.0-R3** (see `T7.0-REVIEW-REFINEMENT.md`, `T7.0-R2-REVIEW-REFINEMENT.md` and `T7.0-R3-REVIEW-REFINEMENT.md`). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1. Every signature below is a **proposal pending independent review**.
 **Baseline:** `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b`.
 
 ## 1. What is already public and must not be duplicated
@@ -40,13 +40,14 @@ TensorSpace.SignalProcessing.CurveFitting.ObservationSet
 
 	Invariants (eager exceptions at construction): equal non-empty lengths; units non-blank; enums validated; `FromSampledSeries` requires `TryGetUniformSampleInterval` (else throws — the caller maps to `curve.invalid_axis_kind` at the fit boundary). Values may be non-finite at construction; non-finite screening is a fit-time failure, not a construction throw (mirrors `SampledSeries` policies).
 
-	**`FromSampledSeries` adapter contract (F123 — a uniform-axis conversion, not a reinterpretation):**
+	**`FromSampledSeries` adapter contract (F123 — a uniform-axis conversion, not a reinterpretation; F126 — actual .NET exception types):**
 
-	* Axis requirement: `series.TryGetUniformSampleInterval(out interval, out axisUnit)` must return `true`; a `Timestamped` axis throws `ArgumentInvalid`, mapped by the caller to `curve.invalid_axis_kind`. No calendar or timestamp semantics are introduced.
+	* Axis requirement: `series.Axis.TryGetUniformSampleInterval(out interval, out axisUnit)` must return `true` (`Axis` is the accepted `SampledSeries.Axis : TimeAxis` property and `TryGetUniformSampleInterval` is a `TimeAxis` member, not a `SampledSeries` member). A `Timestamped` axis throws `ArgumentOutOfRangeException(nameof(series.Axis), series.Axis.Kind, "…")`, mirroring the accepted `ValidateEnum` guard; the caller maps it to `curve.invalid_axis_kind` at the fit boundary. No calendar or timestamp semantics are introduced.
 	* Coordinates: **origin zero** is explicit — `x[i] = i · interval` for `i ∈ [0, N)`; the adapter never infers an origin from the series.
-	* Units: `IndependentUnit = axisUnit`, `DependentUnit = series.ValueUnit`, each trimmed and non-blank or the adapter throws `InvalidArgument`.
-	* Representability: every product `i · interval` must be finite in binary64. A non-finite product throws `NumericalFailure` (the caller maps to `curve.non_finite_input`); the adapter never publishes a partially representable coordinate array.
-	* Allocation/exception behavior: the adapter is a conversion, not a `NumericResult` operation, so it signals with eager throws rather than an error code. It allocates exactly one `ImmutableArray<double>` of length `N` for the coordinates (`8·N` bytes) and shares the series' value `ImmutableArray` by reference for the dependent values (never copied).
+	* Units: `IndependentUnit = axisUnit`, `DependentUnit = series.ValueUnit`, each trimmed and non-blank or the adapter throws `ArgumentException` (mirrors the accepted `SampledSeries` `valueUnit` and `TimeAxis` `sampleIntervalUnit` validation).
+	* Representability: every product `i · interval` must be finite in binary64. A non-finite product throws `ArithmeticException` (mirrors the accepted `WindowFunction` non-finite-coefficient throw); the caller maps it to `curve.non_finite_input`. The adapter never publishes a partially representable coordinate array.
+	* Null argument: `ArgumentNullException` (`ArgumentNullException.ThrowIfNull(series)`).
+	* Allocation/exception behavior: the adapter is a conversion, not a `NumericResult` operation, so it signals with the eager exceptions above rather than an error code. It allocates exactly one `ImmutableArray<double>` of length `N` for the coordinates (`8·N` payload + `32` header) and shares the series' value `ImmutableArray` by reference for the dependent values (never copied).
 
 ## 4. Fit options and result (T7.1 / T7.2)
 
@@ -179,10 +180,40 @@ CurveFitAttempt (sealed record)          // NOT a CurveFitResult
     CurveFitFailureDiagnostics? FailureDiagnostics   // null for execution-control failures
 ```
 
-- **Successful attempt:** `Success == true`, `Result` populated, `FailureCode == null`, `FailureDiagnostics == null`.
-- **Rejected fit with diagnostics:** `Success == false`, `FailureCode` a `curve.*` code, `FailureDiagnostics` populated when the stage reached the factorization (rank/condition available).
-- **Execution-control failures** (`curve.cancellation_requested`, `curve.time_budget_exceeded`, `curve.resource_budget_exceeded`) never carry a `FailureDiagnostics` payload (mirrors accepted `HarmonicFitAttempt`).
+- **Successful attempt:** `Success == true`, `Result` populated, `FailureCode == null`, `FailureMessage == null`, `FailureDiagnostics == null`; `Stage` records the last stage reached (`ResultPublication`).
+- **Rejected fit with diagnostics:** `Success == false`, `FailureCode` a `curve.*` code, `FailureDiagnostics` populated exactly for the stages listed below.
+- **Execution-control failures** (`curve.cancellation_requested`, `curve.time_budget_exceeded`, `curve.resource_budget_exceeded`) never carry a `FailureDiagnostics` payload (mirrors accepted `HarmonicFitAttempt`); their `Stage` is `Cancellation`, `TimeBudget` or `ResourceBudget` respectively, and that stage is required to match the code.
 - One shared internal fitting implementation serves both `Fit` and `Attempt` (no second fit, no second factorization).
+
+**T7.1 failure-stage enumeration (finalized, F126)** — `CurveFitFailureStage`, curve-specific and ordinal-stable, containing only stages that exist in T7.1:
+
+| Ordinal | Stage | `FailureDiagnostics` published |
+|---|---|---|
+| 0 | `InputValidation` | no |
+| 1 | `DegreeRejection` | no |
+| 2 | `InsufficientSamples` | no |
+| 3 | `ResourceBudget` | no (execution-control) |
+| 4 | `CoordinateNormalization` | no |
+| 5 | `Factorization` | no |
+| 6 | `SingularValueValidation` | yes |
+| 7 | `RankRejection` | yes |
+| 8 | `ConditionRejection` | yes |
+| 9 | `LeastSquaresSolve` | yes |
+| 10 | `CoefficientRecovery` | yes |
+| 11 | `FittedEvaluation` | yes |
+| 12 | `ResidualAssembly` | yes |
+| 13 | `DiagnosticsPublication` | yes |
+| 14 | `ResultPublication` | yes |
+| 15 | `Cancellation` | no (execution-control) |
+| 16 | `TimeBudget` | no (execution-control) |
+
+Harmonic-only stages (`ObservationScaling`, `PivotValidation`, `ComponentPublication`) are **not** in the T7.1 enumeration; polynomial stages are added in T7.2 and derivative/extrapolation stages in T7.3, each at its own design gate.
+
+**Diagnostic availability (F126):** `CurveFitFailureDiagnostics` carries `NumericalRank`, `RankTolerance`, `ConditionNumber` and `ConditionNumberAvailable` only from `SingularValueValidation` onward, because those values exist only after the factorization. Before it, the diagnostics carrier is `null` — an unavailable diagnostic is never represented by a sentinel.
+
+**Validation precedence (finalized, F126):** argument/enum validation (`ArgumentNullException`, `ArgumentOutOfRangeException`) → degree stage guard `curve.invalid_degree` (stage `DegreeRejection`) → sample-count guard `curve.insufficient_samples` (stage `InsufficientSamples`) → resource preflight `curve.resource_budget_exceeded` (stage `ResourceBudget`) → finite-input validation (`curve.missing_observation` for `NaN`, `curve.non_finite_input` for `±Infinity`) → normalization `curve.numerical_failure` (stage `CoordinateNormalization`) → factorization → non-finite singular value `curve.numerical_failure` (stage `SingularValueValidation`) → rank deficiency `curve.rank_deficient` (stage `RankRejection`) → condition number `curve.ill_conditioned` (stage `ConditionRejection`) → publication. **U-5 is resolved: the degree stage guard publishes the error code `curve.invalid_degree`, not an eager `ArgumentOutOfRange`.**
+
+**Initial execution checkpoint (F126):** `CheckExecution(context, stopwatch, "preflight")` runs before any allocation and before the finite-input scan, so a pre-cancelled context performs no allocation and no scan.
 
 **Stage reconciliation (F123):** T7.1 publishes degree **1 only**. `Degree` is validated `== 1` in T7.1; any other degree is rejected with the proposed code `curve.invalid_degree` (the behavior is not implemented in this stage, so it is not admitted). Degree 0 and degree ≥ 2 begin in T7.2. T7.1 does **not** publish `SingularValueRetention` (extrema/full-array retention is a T7.2 obligation), `AllowExtrapolation` (T7.3), or a `Basis` selector (never published, D-1/F113). The T7.1 option record is therefore exactly `{ Degree, IllConditioningPolicy, RetainSource }`; the fuller record in §4 above is the **final T7.2/T7.3 shape**, shown for reference and reached incrementally — each stage adds only the options whose behavior it implements.
 

@@ -53,7 +53,7 @@ Fitting a mathematical curve does not establish predictive validity; no automati
 - **Negative:** a new numerical surface requiring independent validation; rank deficiency and ill-conditioning remain failures (no minimum-norm fallback in T7); the normalized representation's coefficients are in normalized coordinates (interpretability tradeoff, Q-1).
 - **Neutral:** the harmonic and detrending contracts are untouched; the capability matrix records them as consumers, not engines.
 
-## Decision register (finalized at T7.0-R2; authoritative register is `T7.0-R2-REVIEW-REFINEMENT.md` §3)
+## Decision register (finalized at T7.0-R3; authoritative register is `T7.0-R3-REVIEW-REFINEMENT.md` §2, D-1…D-24)
 
 | ID | Question | Decision | Status |
 |---|---|---|---|
@@ -73,5 +73,10 @@ Fitting a mathematical curve does not establish predictive validity; no automati
 | Q-14 | Residual-statistics path | **D-17** coordinate-independent primitive path in T7.1; goodness-of-fit and source verification in T7.4 (F118) | decided |
 | Q-15 | Stage-published options | **D-18** T7.1 publishes only `{Degree(==1), IllConditioningPolicy, RetainSource}`; out-of-stage degrees fail `curve.invalid_degree` (F123) | decided |
 | Q-16 | Rank/condition precedence | **D-19** non-finite singular value → rank deficiency → condition division (F119) | decided |
+| Q-17 | T7.1 resource constants | **D-20** `W_fit = 107·N + 254`, `M_fit = 48·N + 1 752`, `M_attempt = 48·N + 2 744`; R2 substitution corrected to `95·N + 44 + c₀` (F124) | decided |
+| Q-18 | Adapter exception types | **D-21** `series.Axis.TryGetUniformSampleInterval`; `ArgumentNullException`/`ArgumentOutOfRangeException`/`ArgumentException`/`ArithmeticException` (F126) | decided |
+| Q-19 | Failure-stage surface | **D-22** curve-specific 17-ordinal enum, diagnostics from `SingularValueValidation`, preflight checkpoint (F126) | decided |
+| Q-20 | Overflow-aware rescaling helper | **D-23** curve-local `TryRescaleProductQuotient`; the private harmonic helper is not called (F126) | decided |
+| Q-21 | Degree-guard representation (U-5) | **D-24** error code `curve.invalid_degree` | decided |
 
-Genuinely unresolved (require further review before T7.1): U-2 (caller-defined alternative evaluation domain — deferred), U-3 (exact polynomial-design checkpoint/work constants — finalized as versioned estimates in T7.1), U-4 (T7.4 goodness-of-fit and source-verification bridge semantics — the accepted metric owners are `SampledSeries`-bound and must be reached without a synthetic axis; deferred to T7.4 design). U-1 (dedicated degenerate-range code) is **resolved** by D-15: identical coordinates at degree ≥ 1 fail `curve.rank_deficient`.
+Genuinely unresolved (require further review): U-2 (caller-defined alternative evaluation domain — deferred), U-3 (polynomial-design checkpoint granularity and per-phase constants for `d ≥ 2` — finalized at the T7.2 design gate; the T7.1 constants in D-20 are complete), U-4 (the T7.4 bridge to the `SampledSeries`-bound metric owners without a synthetic axis — deferred to T7.4 design). U-1 (dedicated degenerate-range code) is **resolved** by D-15: identical coordinates at degree ≥ 1 fail `curve.rank_deficient`. U-5 is **resolved** by D-24.

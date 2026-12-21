@@ -1,6 +1,6 @@
 # T7 General-Purpose Curve Fitting and Regression — Architecture and Design
 
-**Status:** T7.0 design proposal, **refined by T7.0-R1 and T7.0-R2** (see `T7.0-REVIEW-REFINEMENT.md` and `T7.0-R2-REVIEW-REFINEMENT.md`). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1. Decisions below reflect the finalized register (D-1…D-14, extended D-15…D-18 in R2).
+**Status:** T7.0 design proposal, **refined by T7.0-R1, T7.0-R2 and T7.0-R3** (see `T7.0-REVIEW-REFINEMENT.md`, `T7.0-R2-REVIEW-REFINEMENT.md` and `T7.0-R3-REVIEW-REFINEMENT.md`). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1. Decisions below reflect the finalized register (D-1…D-24).
 **T7.0 baseline:** the documentation-only acceptance head `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b`. The last independently accepted T6 source head is `650b83d5871809ae22aa2937927d84808ad3bc41`; T0–T6 (including T2.6) remain accepted and closed and are not reopened by this document.
 **Method:** every "existing implementation" claim below was read from the accepted TensorSpace source tree in this workspace at that baseline. The harmonic solver's numerical contracts were inspected, not assumed (§3 records what was verified).
 
@@ -40,7 +40,7 @@ Verified from source at the baseline:
 - **Solver:** Math.NET Householder **thin-QR** for the solve plus a **singular-value-only SVD of the thin-QR `R` factor** for rank/condition. `factorization = design.QR(QRMethod.Thin)`; `upper = factorization.R`; `upper.Svd(computeVectors: false)`; `scaledSolution = factorization.Solve(...)`. `SolverName = "Math.NET Numerics Householder QR and singular-value-only SVD"`, `SolverVersion = "5.0.0"`.
 - **Rank:** `RankTolerance = max(sampleCount, parameterCount) · MachineEpsilon · σ_max`, `MachineEpsilon = 2.2204460492503131e-16` (≈ 2⁻⁵²), strict `sv > tol`. `rank < parameterCount` ⇒ `harmonic.rank_deficient`.
 - **Conditioning:** `ConditionNumber = σ_max/σ_min`; `IllConditioningThreshold = 1/√MachineEpsilon = 2²⁶ = 67 108 864`; rejection is strict `κ > threshold` (equality accepted); `IllConditioningPolicy { Reject, AllowWithWarning }`.
-- **Design normalization:** `HarmonicDesignConvention { ColumnNormalized }` — each design column divided by its Euclidean norm (computed with a scaled `sumSquares` recurrence); observations scaled by `max|obs|` and coefficients rescaled back via `TryScaleProductQuotient`.
+- **Design normalization:** `HarmonicDesignConvention { ColumnNormalized }` — each design column divided by its Euclidean norm (computed with a scaled `sumSquares` recurrence); observations scaled by `max|obs|` and coefficients rescaled back via `TryScaleProductQuotient` (harmonic-internal `private static`; the curve layer specifies its own local helper, D-23/F126).
 - **Basis:** hard-wired sinusoidal — `1`, optional centered index, `cos`/`sin` pairs at fixed frequencies in `(0, 0.5)`.
 - **Execution:** `CheckExecution(context, stopwatch, phase)` at every phase boundary and inside per-sample loops; versioned work/memory estimates; `HarmonicFitFailureStage` (18 members); `HarmonicFitAttempt`/`HarmonicFitFailureDiagnostics` for diagnostics on rejected fits.
 
@@ -198,9 +198,9 @@ The exact boundaries are finalized during T7.0 (this document) without beginning
 
 Multivariate regression; weighted and robust regression; nonlinear optimization; splines and LOESS; automatic polynomial-degree selection; automatic forecasting; machine learning; financial analysis and trading logic; new serialization schemas; new production dependencies or packages without approval. These are recorded as **future candidates, not implementation commitments**.
 
-## 7. Decision register (finalized at T7.0-R2)
+## 7. Decision register (finalized at T7.0-R3)
 
-The **authoritative** decision register is `T7.0-R2-REVIEW-REFINEMENT.md` §3 (D-1…D-19), which supersedes `T7.0-REVIEW-REFINEMENT.md` §4 (D-1…D-14). This document defers to it; the earlier Q-1…Q-12 open questions are resolved as follows:
+The **authoritative** decision register is `T7.0-R3-REVIEW-REFINEMENT.md` §2 (D-1…D-24), which supersedes `T7.0-R2-REVIEW-REFINEMENT.md` §3 (D-1…D-19) and `T7.0-REVIEW-REFINEMENT.md` §4 (D-1…D-14). This document defers to it; the earlier Q-1…Q-12 open questions are resolved as follows:
 
 | Was | Finalized |
 |---|---|
@@ -217,4 +217,14 @@ The **authoritative** decision register is `T7.0-R2-REVIEW-REFINEMENT.md` §3 (D
 | Q-11 degenerate range | **resolved in R2 (D-15):** identical coordinates at degree ≥ 1 fail `curve.rank_deficient`; the degree-0 convention `x₀ = xmin, s = 1` applies from T7.2 |
 | Q-12 ObservationSet location | **D-13** `TensorSpace.SignalProcessing.CurveFitting` |
 
-Genuinely unresolved (require further review before T7.1): **U-2** (caller-defined alternative evaluation domain — deferred), **U-3** (exact polynomial-design checkpoint/work constants — finalized as versioned estimates in T7.1), **U-4** (T7.4 goodness-of-fit and source-verification integration semantics — the accepted metric owners are `SampledSeries`-bound, so the T7.4 bridge must be specified without a synthetic axis; deferred to T7.4 design). U-1 is resolved by D-15.
+| (R2) result ownership | **D-16** independent retention, nullable `Source` (F117) |
+| (R2) residual statistics | **D-17** coordinate-independent primitive path in T7.1 (F118) |
+| (R2) stage options | **D-18** T7.1 publishes exactly `{ Degree (== 1), IllConditioningPolicy, RetainSource }` (F123) |
+| (R2) failure precedence | **D-19** non-finite σ → rank → condition (F119) |
+| (R3) resource contract | **D-20** `W_fit = 107·N + 254`, `M_fit = 48·N + 1 760` (T7.1 v1); R2 substitution corrected to `95·N + 44 + c₀` (F124) |
+| (R3) adapter boundary | **D-21** `series.Axis.TryGetUniformSampleInterval`, actual .NET exception types (F126) |
+| (R3) failure stages | **D-22** curve-specific 17-ordinal enum, diagnostics from `SingularValueValidation` (F126) |
+| (R3) scaling helper | **D-23** curve-local `TryRescaleProductQuotient`; harmonic private helper not called (F126) |
+| (R3) degree guard code | **D-24** `curve.invalid_degree` (U-5 resolved, F126) |
+
+Genuinely unresolved (require further review): **U-2** (caller-defined alternative evaluation domain — deferred, not published in T7.1–T7.3), **U-3** (polynomial-design checkpoint granularity and per-phase constants for `d ≥ 2` — finalized at the T7.2 design gate; the T7.1 constants in D-20 are complete and contain no unspecified terms), **U-4** (T7.4 bridge to the `SampledSeries`-bound metric owners without a synthetic axis — deferred to T7.4 design). U-1 is resolved by D-15 and U-5 is resolved by D-24.

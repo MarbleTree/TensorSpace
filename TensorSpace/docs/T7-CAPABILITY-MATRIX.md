@@ -1,6 +1,6 @@
 # T7 General-Purpose Curve Fitting and Regression — Source-Grounded Capability Matrix
 
-**Status:** T7.0 design inventory only, refined by T7.0-R1 and **T7.0-R2** (`T7.0-R2-REVIEW-REFINEMENT.md`). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1.
+**Status:** T7.0 design inventory only, refined by T7.0-R1, **T7.0-R2** and **T7.0-R3** (`T7.0-R3-REVIEW-REFINEMENT.md`). No production API, no test, no package, no dependency and no schema change is claimed or implemented by this document. Nothing here authorizes T7.1.
 **T7.0 baseline:** the documentation-only acceptance head `9a1c4a7e77ba25c7444c1596ab1041d3d685af7b` (head of `main` at the time of writing). The last independently accepted T6 source head is `650b83d5871809ae22aa2937927d84808ad3bc41`; T0–T6 (including T2.6) remain accepted and closed and are not reopened by this document.
 **Method:** every "existing implementation" and "exact source location" row below was read from the accepted TensorSpace source tree in this workspace at that baseline. Rows are not inferred from earlier design summaries.
 
