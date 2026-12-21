@@ -120,7 +120,7 @@ public class CurveFitAttemptTests
         Assert.Equal(CurveFitErrorCodes.ResourceBudgetExceeded, belowWork.FailureCode);
         Assert.Equal(CurveFitFailureStage.ResourceBudget, belowWork.Stage);
         Assert.True(belowWork.FailureDiagnostics is null, "a resource rejection never carries a payload (F129.2)");
-        Assert.Contains("work v1", belowWork.FailureMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("work v2", belowWork.FailureMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

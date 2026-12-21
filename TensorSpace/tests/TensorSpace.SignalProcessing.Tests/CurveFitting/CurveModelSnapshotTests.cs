@@ -108,6 +108,44 @@ public class CurveModelSnapshotTests
             () => new CurveModelParameters(0, 0d, 1d, 0d, 0d, ImmutableArray.Create(1d, 2d), "sample", "unit"));
     }
 
+    [Fact]
+    public void DescriptorRejectsRequiredFeaturesBecauseSchemaOneDeclaresNone()
+    {
+        // F133: schema 1.0 declares no required features, so a declared feature is rejected
+        // rather than silently carried into the snapshot.
+        Assert.True(CurveModelDescriptor.Current.RequiredFeatures.Length == 0, "the current schema declares no required features");
+
+        Assert.Throws<NotSupportedException>(
+            () => new CurveModelDescriptor(
+                CurveModelDescriptor.SupportedFamilyId,
+                CurveModelDescriptor.SupportedModelTypeId,
+                new Version(1, 0),
+                [CurveModelDescriptor.ScalarEvaluationCapabilityId],
+                CurveModelDescriptor.SupportedCoordinateSystemId,
+                CurveModelDescriptor.SupportedCoefficientConventionId,
+                ["tensorspace.curve-fitting.derivatives.v1"]));
+
+        Assert.Throws<ArgumentException>(
+            () => new CurveModelDescriptor(
+                CurveModelDescriptor.SupportedFamilyId,
+                CurveModelDescriptor.SupportedModelTypeId,
+                new Version(1, 0),
+                [CurveModelDescriptor.ScalarEvaluationCapabilityId],
+                CurveModelDescriptor.SupportedCoordinateSystemId,
+                CurveModelDescriptor.SupportedCoefficientConventionId,
+                ["  "]));
+
+        Assert.Throws<ArgumentException>(
+            () => new CurveModelDescriptor(
+                CurveModelDescriptor.SupportedFamilyId,
+                CurveModelDescriptor.SupportedModelTypeId,
+                new Version(1, 0),
+                [CurveModelDescriptor.ScalarEvaluationCapabilityId],
+                CurveModelDescriptor.SupportedCoordinateSystemId,
+                CurveModelDescriptor.SupportedCoefficientConventionId,
+                ["feature.a", "feature.a"]));
+    }
+
     private static NumericContext Context()
     {
         return new NumericContext(budget: new NumericBudget(100_000, 16, TimeSpan.FromSeconds(30)));

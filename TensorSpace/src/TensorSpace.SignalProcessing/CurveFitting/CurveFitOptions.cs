@@ -7,11 +7,8 @@ public sealed record CurveFitOptions
         IllConditioningPolicy illConditioningPolicy = IllConditioningPolicy.Reject,
         bool retainSource = false)
     {
-        if (degree < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(degree), degree, "Polynomial degree must be non-negative.");
-        }
-
+        // F132 (D-24): the degree is not eagerly validated. Every unsupported degree, including
+        // a negative one, is reported by the regressor as the curve.invalid_degree error code.
         if (!Enum.IsDefined(illConditioningPolicy))
         {
             throw new ArgumentOutOfRangeException(nameof(illConditioningPolicy), illConditioningPolicy, "Unsupported ill-conditioning policy.");

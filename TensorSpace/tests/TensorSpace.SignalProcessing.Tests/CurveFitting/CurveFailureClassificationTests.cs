@@ -8,7 +8,8 @@ namespace TensorSpace.SignalProcessing.Tests.CurveFitting;
 
 // T7-TEST-PLAN.md section 2.6: numerical failure classification. The precedence order is
 // eager argument validation, degree guard, sample-count guard, resource preflight, finite-input
-// validation, normalization, factorization, rank, conditioning, publication.
+// validation, normalization, factorization, rank, conditioning, publication. F132 (D-24): the
+// degree guard is an error code for every unsupported degree, including a negative one.
 public class CurveFailureClassificationTests
 {
     private readonly CurveRegressor _regressor = new();
@@ -74,10 +75,34 @@ public class CurveFailureClassificationTests
     }
 
     [Fact]
-    public void NegativeDegreeThrowsEagerly()
+    public void NegativeDegreeIsRejectedWithTheInvalidDegreeCode()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => new CurveFitOptions(degree: -1));
+        // F132 (D-24): no eager throw; every unsupported degree reaches the degree guard.
+        ObservationSet observations = new([0d, 1d, 2d], [3d, 5d, 7d], "sample", "unit");
+
+        NumericResult<CurveFitResult> negative = _regressor.Fit(
+            observations,
+            new CurveFitOptions(degree: -1),
+            Context());
+        Assert.False(negative.IsSuccess);
+        Assert.Equal(CurveFitErrorCodes.InvalidDegree, negative.ErrorCode);
+        Assert.Contains("degree -1", negative.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        NumericResult<CurveFitResult> lowest = _regressor.Fit(
+            observations,
+            new CurveFitOptions(degree: int.MinValue),
+            Context());
+        Assert.False(lowest.IsSuccess);
+        Assert.Equal(CurveFitErrorCodes.InvalidDegree, lowest.ErrorCode);
+
+        CurveFitAttempt attempt = _regressor.Attempt(
+            observations,
+            new CurveFitOptions(degree: -2),
+            Context());
+        Assert.False(attempt.Success);
+        Assert.Equal(CurveFitFailureStage.DegreeRejection, attempt.Stage);
+        Assert.Equal(CurveFitErrorCodes.InvalidDegree, attempt.FailureCode);
+        Assert.True(attempt.FailureDiagnostics is null, "the degree guard computes no diagnostics");
     }
 
     [Fact]

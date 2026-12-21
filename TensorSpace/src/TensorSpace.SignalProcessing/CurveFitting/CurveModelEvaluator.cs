@@ -43,9 +43,11 @@ public sealed class CurveModelEvaluator
             return NumericResult<double>.Failure(batchResult.ErrorCode, batchResult.ErrorMessage, batchResult.Warnings);
         }
 
+        NumericResult<double> published = NumericResult<double>.Success(batchResult.Value.Values[0], batchResult.Warnings);
+
         NumericResult<bool>? executionFailure = CheckExecution(context, stopwatch, "scalar result completion");
         return executionFailure is null
-            ? NumericResult<double>.Success(batchResult.Value.Values[0], batchResult.Warnings)
+            ? published
             : NumericResult<double>.Failure(executionFailure.ErrorCode, executionFailure.ErrorMessage);
     }
 
@@ -84,10 +86,16 @@ public sealed class CurveModelEvaluator
             return Failure(CurveModelErrorCodes.UnsupportedSchemaVersion, "The snapshot schema version is not supported by the curve model evaluator.");
         }
 
-        if (!model.Descriptor.CapabilityIds.Contains(CurveModelDescriptor.ScalarEvaluationCapabilityId)
-            || !model.Descriptor.CapabilityIds.Contains(CurveModelDescriptor.BatchEvaluationCapabilityId))
+        // F133: capability handling is operation-specific. A snapshot may advertise either
+        // evaluation operation, and each operation requires only the capability it exercises.
+        string requiredCapability = scalarPath
+            ? CurveModelDescriptor.ScalarEvaluationCapabilityId
+            : CurveModelDescriptor.BatchEvaluationCapabilityId;
+        if (!model.Descriptor.CapabilityIds.Contains(requiredCapability))
         {
-            return Failure(CurveModelErrorCodes.UnsupportedFeature, "The snapshot does not advertise scalar and batch evaluation.");
+            return Failure(
+                CurveModelErrorCodes.UnsupportedFeature,
+                $"The snapshot does not advertise the {requiredCapability} evaluation capability.");
         }
 
         int coordinateCount = coordinates.Count;
@@ -164,12 +172,6 @@ public sealed class CurveModelEvaluator
             evaluatedValues.Add(value);
         }
 
-        executionFailure = CheckExecution(context, stopwatch, "evaluation result publication");
-        if (executionFailure is not null)
-        {
-            return Fail(executionFailure);
-        }
-
         CurveEvaluationResult result = new(
             evaluatedCoordinates.MoveToImmutable(),
             evaluatedValues.MoveToImmutable(),
@@ -178,7 +180,14 @@ public sealed class CurveModelEvaluator
             model.Descriptor.SchemaVersion,
             0);
 
-        return NumericResult<CurveEvaluationResult>.Success(result);
+        // F131: the final checkpoint runs after the complete immutable result wrapper exists, so
+        // an interrupted publication exposes no partial result.
+        NumericResult<CurveEvaluationResult> published = NumericResult<CurveEvaluationResult>.Success(result);
+
+        executionFailure = CheckExecution(context, stopwatch, "evaluation result publication");
+        return executionFailure is null
+            ? published
+            : Fail(executionFailure);
     }
 
     private NumericResult<bool>? CheckExecution(NumericContext context, Stopwatch stopwatch, string phase)

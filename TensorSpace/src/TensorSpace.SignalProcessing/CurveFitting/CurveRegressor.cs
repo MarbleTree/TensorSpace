@@ -14,6 +14,9 @@ public sealed class CurveRegressor
 {
     private const long BytesPerMegabyte = 1024L * 1024L;
 
+    // The unbiased exponent of the smallest positive normal binary64 value.
+    private const int MinimumNormalBinaryExponent = -1022;
+
     private readonly Func<string, TimeSpan>? _elapsedTimeProvider;
 
     public CurveRegressor()
@@ -461,11 +464,12 @@ public sealed class CurveRegressor
             return Fail(executionFailure);
         }
 
-        // F120/F127: the responses are scaled by a positive power of two before the solve so
-        // Q-transposed accumulation cannot overflow for extreme finite responses. The scale is
-        // undone by the overflow-aware coefficient recovery below, so the published
-        // normalized-basis coefficients are unaffected by the scaling.
-        double responseMagnitude = 1;
+        // F120/F127/F134: the responses are scaled by a power of two before the solve so the
+        // Q-transposed accumulation cannot overflow for extreme finite responses and cannot lose
+        // precision when every response is subnormal. The scale is undone by the overflow-aware
+        // coefficient recovery below, so the published normalized-basis coefficients are
+        // unaffected by the scaling.
+        double responseMagnitude = 0;
         for (int index = 0; index < sampleCount; index++)
         {
             executionFailure = CheckExecution(context, stopwatch, "response magnitude reduction");
@@ -477,7 +481,13 @@ public sealed class CurveRegressor
             responseMagnitude = Math.Max(responseMagnitude, Math.Abs(dependent[index]));
         }
 
-        double responseScale = Math.ScaleB(1, Math.ILogB(responseMagnitude));
+        // F134: the scale exponent is taken from the actual response magnitude, so a subnormal
+        // magnitude is scaled up into the normal range instead of being carried through the
+        // backend unscaled. A magnitude already in the normal unit range needs no scaling.
+        int responseExponent = responseMagnitude == 0 ? 0 : Math.ILogB(responseMagnitude);
+        double responseScale = responseExponent < MinimumNormalBinaryExponent || responseExponent > 0
+            ? Math.ScaleB(1, responseExponent)
+            : 1;
         double[] responses = new double[sampleCount];
         for (int index = 0; index < sampleCount; index++)
         {
@@ -641,12 +651,6 @@ public sealed class CurveRegressor
             immutableWarnings);
 
         MarkStage(trace, CurveFitFailureStage.ResultPublication);
-        executionFailure = CheckExecution(context, stopwatch, "result publication");
-        if (executionFailure is not null)
-        {
-            return Fail(executionFailure);
-        }
-
         CurveFitResult result = new(
             options,
             independent,
@@ -664,7 +668,15 @@ public sealed class CurveRegressor
             diagnostics,
             options.RetainSource ? observations : null);
 
-        return NumericResult<CurveFitResult>.Success(result, immutableWarnings);
+        // F131: the final execution-control checkpoint runs after the complete immutable result
+        // wrapper has been constructed, so an interrupted publication discards the whole wrapper
+        // and exposes only the execution-control failure, never a partial result or diagnostics.
+        NumericResult<CurveFitResult> published = NumericResult<CurveFitResult>.Success(result, immutableWarnings);
+
+        executionFailure = CheckExecution(context, stopwatch, "result publication");
+        return executionFailure is null
+            ? published
+            : Fail(executionFailure);
     }
 
     private NumericResult<bool>? CheckExecution(NumericContext context, Stopwatch stopwatch, string phase)

@@ -1,12 +1,13 @@
 namespace TensorSpace.SignalProcessing.CurveFitting;
 
-// F127: the inventories below are engineering estimates of the expected cost of the
-// operation for the given sample count, not guaranteed allocator ceilings. They are
-// frozen for T7.1 and reconciled with the actual allocation plan in
-// docs/T7.1-REVIEW-REFINEMENT.md.
+// F127/F130: the inventories below are engineering estimates of the expected cost of the
+// operation for the given sample count, not guaranteed allocator ceilings. Version 2
+// reconciles the memory inventories with the allocation plan actually performed by the
+// shared kernel, including the late numerical-failure and interrupted-publication paths;
+// the itemized inventory is recorded in docs/T7.1-R2-REVIEW-REFINEMENT.md.
 internal static class CurveResourceEstimator
 {
-    internal const int EstimateVersion = 1;
+    internal const int EstimateVersion = 2;
 
     internal static long FitWork(int sampleCount)
     {
@@ -24,7 +25,7 @@ internal static class CurveResourceEstimator
     {
         try
         {
-            return checked((110L * sampleCount) + 273L);
+            return checked((110L * sampleCount) + 292L);
         }
         catch (OverflowException)
         {
@@ -36,7 +37,7 @@ internal static class CurveResourceEstimator
     {
         try
         {
-            return checked((80L * sampleCount) + 2648L);
+            return checked((112L * sampleCount) + 2488L);
         }
         catch (OverflowException)
         {
@@ -48,7 +49,7 @@ internal static class CurveResourceEstimator
     {
         try
         {
-            return checked((80L * sampleCount) + 2840L);
+            return checked((112L * sampleCount) + 3288L);
         }
         catch (OverflowException)
         {
@@ -75,14 +76,14 @@ internal static class CurveResourceEstimator
 
     internal static long ScalarEvaluationMemoryBytes()
     {
-        return 224;
+        return 480;
     }
 
     internal static long BatchEvaluationMemoryBytes(int coordinateCount)
     {
         try
         {
-            return checked((8L * coordinateCount) + 224L);
+            return checked((32L * coordinateCount) + 304L);
         }
         catch (OverflowException)
         {

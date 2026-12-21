@@ -161,7 +161,7 @@ public class CurveModelEvaluatorTests
         if (maxIterations < 9)
         {
             Assert.Equal(CurveModelErrorCodes.ResourceBudgetExceeded, evaluated.ErrorCode);
-            Assert.Contains("evaluation work v1", evaluated.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("evaluation work v2", evaluated.ErrorMessage, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -184,8 +184,51 @@ public class CurveModelEvaluatorTests
         if (maxIterations < 68)
         {
             Assert.Equal(CurveModelErrorCodes.ResourceBudgetExceeded, evaluated.ErrorCode);
-            Assert.Contains("evaluation work v1", evaluated.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("evaluation work v2", evaluated.ErrorMessage, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Fact]
+    public void CapabilityHandlingIsOperationSpecific()
+    {
+        CurveFitResult result = FitOf([0d, 1d, 2d, 3d, 4d], [3d, 5d, 7d, 9d, 11d]);
+        CurveModelSnapshot bridge = result.ToModelSnapshot();
+
+        CurveModelDescriptor batchOnly = new(
+            CurveModelDescriptor.SupportedFamilyId,
+            CurveModelDescriptor.SupportedModelTypeId,
+            CurveModelDescriptor.Current.SchemaVersion,
+            [CurveModelDescriptor.BatchEvaluationCapabilityId],
+            CurveModelDescriptor.SupportedCoordinateSystemId,
+            CurveModelDescriptor.SupportedCoefficientConventionId);
+        CurveModelSnapshot batchSnapshot = new(batchOnly, bridge.Parameters);
+
+        NumericResult<double> scalar = _evaluator.Evaluate(batchSnapshot, 2d, Context());
+        Assert.False(scalar.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.UnsupportedFeature, scalar.ErrorCode);
+        Assert.Contains("evaluate.scalar", scalar.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        NumericResult<CurveEvaluationResult> batch = _evaluator.EvaluateMany(batchSnapshot, [1d, 2d], Context());
+        Assert.True(batch.IsSuccess, "a batch-only snapshot still evaluates in batch");
+        Assert.Equal(2, batch.Value.Count);
+
+        CurveModelDescriptor scalarOnly = new(
+            CurveModelDescriptor.SupportedFamilyId,
+            CurveModelDescriptor.SupportedModelTypeId,
+            CurveModelDescriptor.Current.SchemaVersion,
+            [CurveModelDescriptor.ScalarEvaluationCapabilityId],
+            CurveModelDescriptor.SupportedCoordinateSystemId,
+            CurveModelDescriptor.SupportedCoefficientConventionId);
+        CurveModelSnapshot scalarSnapshot = new(scalarOnly, bridge.Parameters);
+
+        NumericResult<double> scalarAdmitted = _evaluator.Evaluate(scalarSnapshot, 2d, Context());
+        Assert.True(scalarAdmitted.IsSuccess, "a scalar-only snapshot still evaluates in scalar");
+        Assert.Equal(result.FittedValues[2], scalarAdmitted.Value);
+
+        NumericResult<CurveEvaluationResult> batchRejected = _evaluator.EvaluateMany(scalarSnapshot, [1d, 2d], Context());
+        Assert.False(batchRejected.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.UnsupportedFeature, batchRejected.ErrorCode);
+        Assert.Contains("evaluate.batch", batchRejected.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

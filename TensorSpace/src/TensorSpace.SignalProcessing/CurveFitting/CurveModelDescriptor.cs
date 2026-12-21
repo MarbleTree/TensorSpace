@@ -123,6 +123,8 @@ public sealed class CurveModelDescriptor
         return ImmutableArray.CreateRange(copied);
     }
 
+    // F133: schema 1.0 declares no required features, so a declared feature is rejected rather
+    // than silently retained; duplicates and blank identifiers are argument errors.
     private static ImmutableArray<string> CopyRequiredFeatures(IEnumerable<string>? requiredFeatures)
     {
         if (requiredFeatures is null)
@@ -130,17 +132,28 @@ public sealed class CurveModelDescriptor
             return ImmutableArray<string>.Empty;
         }
 
-        ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>();
-        foreach (string feature in requiredFeatures)
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        string? firstUnsupported = null;
+        foreach (string? feature in requiredFeatures)
         {
             if (string.IsNullOrWhiteSpace(feature))
             {
-                throw new ArgumentException("Required features must be non-blank.", nameof(requiredFeatures));
+                throw new ArgumentException("Required feature identifiers must not be null or whitespace.", nameof(requiredFeatures));
             }
 
-            builder.Add(feature);
+            if (!seen.Add(feature))
+            {
+                throw new ArgumentException($"Required feature identifier '{feature}' is duplicated.", nameof(requiredFeatures));
+            }
+
+            firstUnsupported ??= feature;
         }
 
-        return builder.MoveToImmutable();
+        if (firstUnsupported is not null)
+        {
+            throw new NotSupportedException($"Required feature identifier '{firstUnsupported}' is not supported by schema 1.0.");
+        }
+
+        return ImmutableArray<string>.Empty;
     }
 }

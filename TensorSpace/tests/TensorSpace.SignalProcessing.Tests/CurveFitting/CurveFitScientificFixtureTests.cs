@@ -266,6 +266,60 @@ public class CurveFitScientificFixtureTests
         Assert.True(Math.Abs(result.ResidualRootMeanSquare - referenceRms) <= rmsBound, "RMS must match u*sqrt(2) within tau_rmse");
     }
 
+    [Fact]
+    public void SUB1_SubnormalResponsesKeepFullPrecision()
+    {
+        // F134: every response is subnormal, so an unscaled solve would carry subnormal
+        // intermediates through the backend and lose precision. The response scale is chosen
+        // from the actual magnitude, so the scaled responses are exact binary values and the
+        // published coefficients keep the full relative precision of the fixture.
+        double unit = Math.ScaleB(1d, -1030);
+        ObservationSet observations = new([0d, 1d, 2d, 3d, 4d], [10 * unit, 12 * unit, 14 * unit, 16 * unit, 18 * unit], "sample", "unit");
+
+        NumericResult<CurveFitResult> fit = _regressor.Fit(observations, new CurveFitOptions(), Context());
+
+        Assert.True(fit.IsSuccess, "subnormal responses are admissible");
+        CurveFitResult result = fit.Value;
+
+        Assert.Equal(2d, result.CenterX);
+        Assert.Equal(2d, result.ScaleX);
+        Assert.Equal(2, result.Diagnostics.NumericalRank);
+
+        double referenceIntercept = 14 * unit;
+        double referenceSlope = 4 * unit;
+        double coefficientBound = TauScale * Math.Abs(referenceIntercept);
+        Assert.True(coefficientBound > 0d, "the subnormal tolerance is a representable non-zero bound");
+        Assert.True(Math.Abs(result.NormalizedCoefficients[0] - referenceIntercept) <= coefficientBound, "c0 must match 14u within tau_coef");
+        Assert.True(Math.Abs(result.NormalizedCoefficients[1] - referenceSlope) <= TauScale * Math.Abs(referenceSlope), "c1 must match 4u within tau_coef");
+
+        double residualBound = TauScale * Math.Abs(18 * unit);
+        for (int index = 0; index < result.Count; index++)
+        {
+            Assert.True(Math.Abs(result.ResidualValues[index]) <= residualBound, "the subnormal line is reproduced within tau_resid");
+        }
+
+        Assert.True(Math.Abs(result.ResidualRootMeanSquare) <= residualBound, "the subnormal RMS vanishes within tau_rmse");
+        Assert.True(Math.Abs(result.Diagnostics.ConditionNumber - 1d) <= KappaScale, "kappa must match 1 within tau_kappa");
+    }
+
+    [Fact]
+    public void NRC1_GenuinelyNonRepresentableCoefficientIsAFailure()
+    {
+        // F134: the subnormal scaling must not turn a genuinely non-representable coefficient
+        // into a wrong success. The two-point constant response has an intercept quotient of
+        // 2^1023 * 2 / sqrt(2) = 2.54e308, which exceeds binary64.
+        double max = double.MaxValue;
+        ObservationSet observations = new([0d, 2d], [max, max], "sample", "unit");
+
+        CurveFitAttempt attempt = _regressor.Attempt(observations, new CurveFitOptions(), Context());
+
+        Assert.False(attempt.Success);
+        Assert.Equal(CurveFitErrorCodes.NumericalFailure, attempt.FailureCode);
+        Assert.Equal(CurveFitFailureStage.CoefficientRecovery, attempt.Stage);
+        Assert.Contains("cannot be represented", attempt.FailureMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(attempt.FailureDiagnostics is not null, "the rank was computed before the recovery (F129)");
+    }
+
     private static NumericContext Context()
     {
         return new NumericContext(budget: new NumericBudget(100_000, 16, TimeSpan.FromSeconds(30)));
