@@ -1065,3 +1065,41 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
 - **Preserved.** The accepted `F128` exact-RMS reference (`0x3FD21A1851FF630A` against the one-ULP-high naive accumulator `0x3FD21A1851FF630B`) and the accepted `F129` computed-availability publication rule and execution-control payload prohibition are unchanged; the frozen `EstimateVersion = 2` formulas are byte-identical; no previously accepted T0–T6 test, assertion, tolerance or fixture was modified.
 - **Validation.** `docs/T7.1-VALIDATION.md` is corrected to the reconciled inventories, the new fixtures and the corrected counts. CurveFitting test instances move from `85` to `91`, `TensorSpace.SignalProcessing.Tests` from `1017` to `1023`, and the per-platform CI total from `1075` to `1081` (`Core 34 + SignalProcessing 1023 + Serialization.Json 24`). Locally the Release build is clean and `dotnet test` reports `Failed: 0, Skipped: 0, Passed: 1023` in the SignalProcessing project. Code head `86ea5e2a85e3f276028d5b6ea00f0a39f48b7856` passed `TensorSpace CI` workflow **#149**, run ID 50934912543, Windows job 157236287989 and Ubuntu job 157236287492, both **success**: per platform the Release build of `TensorSpace/TensorSpace.slnx` reported `0 Warning(s) / 0 Error(s)` and `dotnet test` reported `Failed: 0, Skipped: 0` over **1081** tests, with all three `net10.0` package builds, the scientific smoothing consumer and the isolated external NuGet package-only consumer passing; the documentation head `355ae75911afc0f8f3415bb8d2cc98d27957121d` then passed workflow **#150**, run ID 50936496446, Windows job 157241593702 and Ubuntu job 157241593960, with the same totals.
 - **Status.** **T7.1-R3 is implemented and pushed for final validation review; formal T7.1 closure is not recorded before that review.** **T7.2 is not authorized and is not begun.** T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged, as is Aetherion's frozen FD5 research protocol set and pinned TensorSpace dependency.
+
+### T7.1 acceptance and closure (2026-12)
+
+- **Authorization.** The independent final review of `T7.1-R3` **accepted the round**: `T7.1-R3` is
+  independently reviewed and accepted, all findings **F127–F134** are closed and **no T7.1-R4 is
+  required**. The accepted baseline is the `T7.1-R3` documentation head `cf549fe495fda7cacfedbf83a54221af86c90fdc`,
+  independently verified by `TensorSpace CI` workflow **#151**, run ID 50937127695, Windows job
+  157243751540 and Ubuntu job 157243752167, `1081/1081` tests on both platforms with zero warnings,
+  errors, failures or skips, the three `net10.0` packages, the scientific consumer and the external
+  NuGet package-only consumer all passing. This round is documentation only: no production code,
+  resource-estimation formula, public contract, dependency or serialization surface was touched,
+  and `T7.2` is not begun.
+- **Closure record.** `docs/T7.1-CLOSURE.md` is the authoritative closure document. It records the
+  milestone chain and every accepted head (T7.0-R3 baseline `ee12653f2f83e977c330478cd07f970fe8a96326`,
+  T7.1 implementation head `9bc04ed652e4568deb0438094614180f3761b044`, T7.1-R2 corrected head
+  `9a5a96773f0557522a484c2c8473daedf24c2620`, T7.1-R3 implementation head `86ea5e2a85e3f276028d5b6ea00f0a39f48b7856`,
+  the documentation heads and the closure head), the F127–F134 dispositions, the supported and
+  deliberately deferred capabilities, the accepted numerical and resource policy at the frozen
+  `EstimateVersion = 2`, the committed evidence, the final acceptance request and the final
+  independent acceptance record (**ACCEPTED AND CLOSED**).
+- **Nonblocking documentation clarifications recorded.** **C1** — the tolerance constants `τ = 2⁻⁴⁵`
+  and `κ = 2⁻²⁶` are predeclared dimensionless factors applied to an explicitly stated reference
+  magnitude rather than to a fixed absolute quantity, and at minimum-subnormal reference magnitudes
+  the relative product underflows to zero, which is why `MIN1` uses an absolute one-minimum-subnormal
+  bound. **C2** — the accepted degree-one bound `κ(A_s) ≤ 2√N` is a conservative **sufficient** bound
+  (the attained maximum over the admissible designs is on the order of `√N`), and the range in which
+  ill-conditioning is unreachable is now stated numerically: `2√N ≤ 2²⁶` for every `N ≤ 2⁵⁰`, so the
+  `2²⁶` threshold cannot be crossed at or below `2⁵⁰` observations. Both clarifications are applied in
+  `docs/T7.1-VALIDATION.md` §6 and §9 and are recorded in `docs/T7.1-CLOSURE.md` §2; neither changes a
+  contract, a bound, a formula or a test expectation.
+- **Preserved.** The accepted `F128` exact-RMS reference (`0x3FD21A1851FF630A` against the one-ULP-high
+  naive accumulator `0x3FD21A1851FF630B`) and the accepted `F129` computed-availability publication rule
+  and execution-control payload prohibition are unchanged; the frozen `EstimateVersion = 2` formulas are
+  byte-identical; no previously accepted T0–T6 or T7.0 test, assertion, tolerance or fixture was modified.
+- **Status.** **T7.1 is ACCEPTED AND CLOSED** (2026-12-20) at the closure head
+  `cf549fe495fda7cacfedbf83a54221af86c90fdc`. **T7.2 is not authorized and is not begun.** T0–T6 (including
+  T2.6) and T7.0 remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged,
+  as is Aetherion's frozen FD5 research protocol set and pinned TensorSpace dependency.
