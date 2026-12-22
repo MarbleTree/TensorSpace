@@ -70,6 +70,28 @@ public class CurveFitExecutionTests
     }
 
     [Fact]
+    public void FitDeadlineExpiresAtTheResultPublicationCheckpoint()
+    {
+        // F131: the final checkpoint runs after the complete NumericResult<CurveFitResult> wrapper
+        // exists, so an interruption there discards the whole wrapper and publishes nothing.
+        List<string> visited = [];
+        CurveRegressor regressor = new(phase =>
+        {
+            visited.Add(phase);
+            return phase == "result publication" ? TimeSpan.FromMilliseconds(1) : TimeSpan.Zero;
+        });
+        ObservationSet observations = new([0d, 1d, 2d, 3d], [3d, 5d, 7d, 9d], "sample", "unit");
+
+        NumericResult<CurveFitResult> fit = regressor.Fit(observations, new CurveFitOptions(), TimedContext());
+
+        Assert.False(fit.IsSuccess);
+        Assert.Equal(CurveFitErrorCodes.TimeBudgetExceeded, fit.ErrorCode);
+        Assert.Contains("result publication", fit.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("result publication", visited[visited.Count - 1]);
+        Assert.Single(visited, phase => phase == "result publication");
+    }
+
+    [Fact]
     public void AttemptDeadlineExpiresAtThePublicationCheckpoint()
     {
         CurveRegressor regressor = new(phase => phase == "attempt publication" ? TimeSpan.FromMilliseconds(1) : TimeSpan.Zero);

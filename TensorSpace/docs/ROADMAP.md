@@ -144,6 +144,64 @@ tag, T2.6 reopening, Aetherion or DataBench change, or successor milestone is au
 
 **T7.1 general-purpose linear regression is implemented and pushed for independent review** against the authorized implementation baseline `ee12653f2f83e977c330478cd07f970fe8a96326` (T7.0, including T7.0-R1 through R3, architecturally accepted with tracked implementation obligations F127–F129; that baseline was independently verified by CI workflow #141, run 50705956623, Windows job 156465382593, Ubuntu job 156465382848, 990/990 passing tests on both platforms with zero warnings, errors, failures or skips). The mandatory pre-implementation corrections are recorded in `docs/T7.1-REVIEW-REFINEMENT.md`: **F127** reconciles the work and memory inventories with the actual planned implementation (success and failure allocations inside initial resource admission, the corrected minimum-N failure-path comparison `24·N + 1 976 > 0` valid for every `N ≥ 1`, response-magnitude scaling, immutable result construction, `NumericResult` wrappers, shared-array and retained-source lifetimes accounted separately from additional allocation, corrected scalar-evaluation budget equality and rejection examples, estimates labelled engineering estimates rather than guaranteed ceilings) and freezes the final version-1 formulas `W_fit(N) = 108·N + 254`, `W_attempt(N) = 110·N + 273`, `M_fit(N) = 80·N + 2 648`, `M_attempt(N) = 80·N + 2 840`, `W_scalar = 9`, `W_batch(N) = 9·N + 32`, `M_scalar = 224`, `M_batch(N) = 8·N + 224`; **F128** moves RMS1 into T7.1 and tests the correctly rounded conversion independently of QR regression, with the binary64 residual values `[0.2, 0.0, -0.2, -0.4, 0.4]` giving reference bit pattern `0x3FD21A1851FF630A` against the naive one-ULP-high `0x3FD21A1851FF630B`; **F129** publishes only numerical diagnostics that have actually been computed and validated (availability derived from computed values, never from the failure-stage ordinal alone), preserves the prohibition on diagnostic payloads for cancellation, deadline and resource failures, and reconciles the initial execution checkpoint with actual result-wrapper allocation. Implementation is 20 files in `src/TensorSpace.SignalProcessing/CurveFitting/` (immutable `ObservationSet`, origin-zero uniform `SampledSeries` adapter, degree-one ordinary least-squares `CurveRegressor` with one shared numerical kernel for `Fit` and `Attempt`, sign-aware coordinate normalization, column-normalized thin QR with singular-value-only SVD of `R`, rank/conditioning/ill-conditioning policy, overflow-aware normalized coefficient recovery, coordinate-aligned fitted values and residuals, exact residual RMS, opt-in source retention, `CurveFitResult`/`CurveFitAttempt` with the seventeen-ordinal failure-stage enum, immutable `CurveModelSnapshot` and provenance, in-domain scalar and batch evaluation, versioned work and memory estimates, cancellation/deadline/resource and atomic-publication contracts). Validation evidence: `docs/T7.1-VALIDATION.md`; implementation head `9bc04ed652e4568deb0438094614180f3761b044` passed hosted CI workflow #142, run 50773944054, Windows job 156683218401 and Ubuntu job 156683219003, both `success`, each with a Release build reporting `0 Warning(s) / 0 Error(s)` and `dotnet test` reporting `Failed: 0, Skipped: 0` over `Core 34 + SignalProcessing 1009 + Serialization.Json 24 = 1067` tests per platform (the 990 previously accepted tests preserved unchanged, plus 77 new CurveFitting test instances), plus all three `net10.0` package builds, the scientific smoothing consumer and the isolated external NuGet package-only consumer. T7.1 is pushed for independent implementation review and is not yet accepted or closed. **T7.1-R2** is the targeted implementation correction of the architectural review of that head: findings **F130–F134** are resolved and the **F127** resource-accounting obligation is closed in `docs/T7.1-R2-REVIEW-REFINEMENT.md`. F130 re-derives the allocation inventories from the plan the shared kernel performs and freezes **`EstimateVersion = 2`** (`W_fit(N) = 108·N + 254`, `W_attempt(N) = 110·N + 292`, `M_fit(N) = 112·N + 2 488`, `M_attempt(N) = 112·N + 3 288`, `W_scalar = 9`, `W_batch(N) = 9·N + 32`, `M_scalar = 480`, `M_batch(N) = 32·N + 304`), with work and memory admission boundary-tested for `Fit`, `Attempt`, `Evaluate` and `EvaluateMany`; F131 moves the final execution-control checkpoints after construction of the complete immutable result wrappers so interrupted publication exposes no partial result or diagnostics; F132 applies D-24 to every unsupported degree including negative degrees; F133 validates descriptor required features against schema 1.0 and makes capability admission operation-specific; F134 takes the response-scale exponent from the actual magnitude so subnormal responses are scaled up before the solve, with the independently derived `SUB1` and `NRC1` fixtures. The accepted F128 exact-RMS reference and F129 diagnostic-availability rule are preserved unchanged. Corrected head `9a5a96773f0557522a484c2c8473daedf24c2620` passed hosted CI workflow **#144**, run 50892209782, Windows job 157091117684 and Ubuntu job 157091118293, both `success`, each with a Release build reporting `0 Warning(s) / 0 Error(s)` and `dotnet test` reporting `Failed: 0, Skipped: 0` over `Core 34 + SignalProcessing 1017 + Serialization.Json 24 = 1075` tests per platform. **T7.1-R2 is pushed for architectural re-review and is not formally accepted before that re-review.** **T7.2 is not authorized and is not begun.** T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged.
 
+## Deferred**T7.1-R3 is the final validation correction of that round** (in progress, pending final validation
+review) against the reviewed `T7.1-R2` documentation head `88aea8888e367f88455b7a2f97e3c197a506150e`.
+The corrected production implementation is **architecturally accepted**; closure remains pending this
+narrowly scoped validation round, recorded in `docs/T7.1-R3-VALIDATION-CORRECTION.md`. The round changes
+test expectations and documentation only — the regression kernel, the frozen `EstimateVersion = 2`
+formulas, the public API and the accepted F128/F129 implementations are untouched: **(1)** `NRC1` is
+replaced by an independently derived genuine non-representability witness (`x = [-1,-0.5,0.5,1]`,
+`y = [-M,-M,M,M]` with exact normalized slope `3M/2.5 = 1.2·DBL_MAX > DBL_MAX`, failing at
+`CoefficientRecovery` with a payload), and the constant-maximum-response fixture is retained only as
+the separately described `MAXR1` numerical boundary of the rescaling decomposition; **(2)** `SUB1` is
+preserved and a minimum-subnormal-response witness `MIN1` (`u = ScaleB(1,-1074)`, exact `ĉ = [3u, 2u]`
+non-zero subnormals) detects silent loss of non-zero responses; **(3)** the documentation that described
+`MoveToImmutable` as allocating an array copy is corrected to the exact-capacity **transfer**, the excess
+allowances (`24N + 72` of second-array copy allowance and the unused part of the `512`-byte message
+allowance) are identified as conservative estimation headroom, and the late-failure envelope is
+reconciled at `112N + 2776` charged (the earlier `112N + 1560` subtotal and constant `320 > 0` margin
+were arithmetically wrong) against an actual allocation of at most `88N + 2496`, dominated by the frozen
+charge by `24N − 8 > 0`; the interrupted-publication envelope is charged exactly `M_attempt` and dominated
+by `24N + 280` in reality; **(4)** the `Attempt` memory-admission boundary is tested at `N = 9332`
+(`1 048 472` bytes admitted) and `N = 9333` (`1 048 584` bytes rejected under a 1 MiB budget, while `Fit`
+admits `9333` at `1 047 784`); **(5)** deterministic deadline-interruption tests are added at the final
+publication checkpoints of `Fit` (`result publication`), `Evaluate` (`scalar result completion`) and
+`EvaluateMany` (`evaluation result publication`); **(6)** the degree-one condition-number bound is
+ corrected from `√(2N)` to the conservative `κ(A_s) ≤ 2√N` in the documentation and the relevant test
+commentary. CurveFitting test instances move from `85` to `91` and the per-platform total from `1075` to
+`1081`. **T7.1-R3 is pushed for final validation review; formal T7.1 closure is not recorded before that
+review.** **T7.2 is not authorized and is not begun.** T0–T6 (including T2.6) remain accepted and closed
+and are not reopened; Aetherion and DataBench are unchanged.
+
+**T7.1-R3 is the final validation correction of that round** (in progress, pending final validation
+review) against the reviewed `T7.1-R2` documentation head `88aea8888e367f88455b7a2f97e3c197a506150e`.
+The corrected production implementation is **architecturally accepted**; closure remains pending this
+narrowly scoped validation round, recorded in `docs/T7.1-R3-VALIDATION-CORRECTION.md`. The round changes
+test expectations and documentation only — the regression kernel, the frozen `EstimateVersion = 2`
+formulas, the public API and the accepted F128/F129 implementations are untouched: **(1)** `NRC1` is
+replaced by an independently derived genuine non-representability witness (`x = [-1,-0.5,0.5,1]`,
+`y = [-M,-M,M,M]` with exact normalized slope `3M/2.5 = 1.2·DBL_MAX > DBL_MAX`, failing at
+`CoefficientRecovery` with a payload), and the constant-maximum-response fixture is retained only as
+the separately described `MAXR1` numerical boundary of the rescaling decomposition; **(2)** `SUB1` is
+preserved and a minimum-subnormal-response witness `MIN1` (`u = ScaleB(1,-1074)`, exact `ĉ = [3u, 2u]`
+non-zero subnormals) detects silent loss of non-zero responses; **(3)** the documentation that described
+`MoveToImmutable` as allocating an array copy is corrected to the exact-capacity **transfer**, the excess
+allowances (`24N + 72` of second-array copy allowance and the unused part of the `512`-byte message
+allowance) are identified as conservative estimation headroom, and the late-failure envelope is
+reconciled at `112N + 2776` charged (the earlier `112N + 1560` subtotal and constant `320 > 0` margin
+were arithmetically wrong) against an actual allocation of at most `88N + 2496`, dominated by the frozen
+charge by `24N − 8 > 0`; the interrupted-publication envelope is charged exactly `M_attempt` and dominated
+by `24N + 280` in reality; **(4)** the `Attempt` memory-admission boundary is tested at `N = 9332`
+(`1 048 472` bytes admitted) and `N = 9333` (`1 048 584` bytes rejected under a 1 MiB budget, while `Fit`
+admits `9333` at `1 047 784`); **(5)** deterministic deadline-interruption tests are added at the final
+publication checkpoints of `Fit` (`result publication`), `Evaluate` (`scalar result completion`) and
+`EvaluateMany` (`evaluation result publication`); **(6)** the degree-one condition-number bound is
+corrected from `√(2N)` to the conservative `κ(A_s) ≤ 2√N` in the documentation and the relevant test
+commentary. CurveFitting test instances move from `85` to `91` and the per-platform total from `1075` to
+`1081`. **T7.1-R3 is pushed for final validation review; formal T7.1 closure is not recorded before that
+review.** **T7.2 is not authorized and is not begun.** T0–T6 (including T2.6) remain accepted and closed
+and are not reopened; Aetherion and DataBench are unchanged.
+
 ## Deferred
 Wavelets, adaptive oscillators, coupled systems, symbolic regression, general tensor algebra. Prioritize only after experiment evidence.
 

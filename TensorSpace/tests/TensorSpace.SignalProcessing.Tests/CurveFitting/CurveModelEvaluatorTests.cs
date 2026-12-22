@@ -267,6 +267,42 @@ public class CurveModelEvaluatorTests
         Assert.Contains("coordinate validation", evaluated.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void EvaluateDeadlineExpiresAtTheScalarResultCompletionCheckpoint()
+    {
+        // F131: the final scalar checkpoint runs after the NumericResult<double> wrapper exists,
+        // so an interruption there exposes neither the value nor a partial batch result.
+        CurveModelEvaluator timed = new(phase => phase == "scalar result completion"
+            ? TimeSpan.FromSeconds(1)
+            : TimeSpan.Zero);
+        CurveModelSnapshot snapshot = SnapshotOf([0d, 1d, 2d, 3d, 4d], [3d, 5d, 7d, 9d, 11d]);
+        NumericContext context = new(budget: new NumericBudget(100_000, 16, TimeSpan.FromMilliseconds(10)));
+
+        NumericResult<double> evaluated = timed.Evaluate(snapshot, 2d, context);
+
+        Assert.False(evaluated.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.TimeBudgetExceeded, evaluated.ErrorCode);
+        Assert.Contains("scalar result completion", evaluated.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void EvaluateManyDeadlineExpiresAtTheResultPublicationCheckpoint()
+    {
+        // F131: the final batch checkpoint runs after the complete CurveEvaluationResult wrapper
+        // exists, so an interruption there exposes no coordinate or value array.
+        CurveModelEvaluator timed = new(phase => phase == "evaluation result publication"
+            ? TimeSpan.FromSeconds(1)
+            : TimeSpan.Zero);
+        CurveModelSnapshot snapshot = SnapshotOf([0d, 1d, 2d, 3d, 4d], [3d, 5d, 7d, 9d, 11d]);
+        NumericContext context = new(budget: new NumericBudget(100_000, 16, TimeSpan.FromMilliseconds(10)));
+
+        NumericResult<CurveEvaluationResult> evaluated = timed.EvaluateMany(snapshot, [0d, 1d, 2d], context);
+
+        Assert.False(evaluated.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.TimeBudgetExceeded, evaluated.ErrorCode);
+        Assert.Contains("evaluation result publication", evaluated.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static NumericContext Context()
     {
         return new NumericContext(budget: new NumericBudget(100_000, 16, TimeSpan.FromSeconds(30)));

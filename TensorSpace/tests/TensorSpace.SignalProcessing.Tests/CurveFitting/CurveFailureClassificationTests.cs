@@ -152,7 +152,7 @@ public class CurveFailureClassificationTests
         Assert.Equal(rejected.Value.NormalizedCoefficients[1], accepted.Value.NormalizedCoefficients[1]);
         Assert.True(accepted.Value.Diagnostics.ConditionNumberAvailable, "the condition number is always published for full rank");
         Assert.True(accepted.Value.Diagnostics.ConditionNumber < 67108864d,
-            "a degree-one column-normalized design satisfies kappa <= sqrt(2N), so the threshold is never crossed");
+            "a degree-one column-normalized design satisfies kappa <= 2*sqrt(N), so the threshold is never crossed");
     }
 
     [Fact]

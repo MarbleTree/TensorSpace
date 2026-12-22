@@ -303,11 +303,36 @@ public class CurveFitScientificFixtureTests
     }
 
     [Fact]
-    public void NRC1_GenuinelyNonRepresentableCoefficientIsAFailure()
+    public void NRC1_NonRepresentableNormalizedSlopeIsAFailure()
     {
-        // F134: the subnormal scaling must not turn a genuinely non-representable coefficient
-        // into a wrong success. The two-point constant response has an intercept quotient of
-        // 2^1023 * 2 / sqrt(2) = 2.54e308, which exceeds binary64.
+        // F134 (final validation correction): the fixture is derived independently of the
+        // implementation. x = [-1, -0.5, 0.5, 1] is already centered at 0 with scale 1, so the
+        // normalized design is the identity normalization and the exact normalized-basis
+        // coefficients are c0 = mean(y) = 0 and c1 = sum(x*y) / sum(x^2) = 3M / 2.5 = 1.2M with
+        // M = double.MaxValue, i.e. 2.1328730305542841e308, which is above binary64. The response
+        // scale is 2^1023, so the solve itself stays finite and only the recovery overflows.
+        double max = double.MaxValue;
+        ObservationSet observations = new([-1d, -0.5d, 0.5d, 1d], [-max, -max, max, max], "sample", "unit");
+
+        CurveFitAttempt attempt = _regressor.Attempt(observations, new CurveFitOptions(), Context());
+
+        Assert.False(attempt.Success);
+        Assert.Equal(CurveFitErrorCodes.NumericalFailure, attempt.FailureCode);
+        Assert.Equal(CurveFitFailureStage.CoefficientRecovery, attempt.Stage);
+        Assert.Contains("parameter 1", attempt.FailureMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("cannot be represented", attempt.FailureMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(attempt.FailureDiagnostics is not null, "the rank was computed before the recovery (F129)");
+        Assert.True(attempt.FailureDiagnostics!.NumericalRank == 2, "the full rank was computed before the recovery");
+        Assert.True(attempt.FailureDiagnostics!.ConditionNumberAvailable, "sigma minimum was validated before the recovery");
+    }
+
+    [Fact]
+    public void MAXR1_ConstantMaximumResponseIsANumericalBoundary()
+    {
+        // Separately described numerical boundary, not the non-representability witness above:
+        // a constant response at double.MaxValue has an exact intercept of DBL_MAX itself, but the
+        // rescaling decomposition of the column-normalized solve value places the coefficient above
+        // the binary64 range, so the recovery fails rather than publishing an infinite coefficient.
         double max = double.MaxValue;
         ObservationSet observations = new([0d, 2d], [max, max], "sample", "unit");
 
@@ -316,8 +341,45 @@ public class CurveFitScientificFixtureTests
         Assert.False(attempt.Success);
         Assert.Equal(CurveFitErrorCodes.NumericalFailure, attempt.FailureCode);
         Assert.Equal(CurveFitFailureStage.CoefficientRecovery, attempt.Stage);
+        Assert.Contains("parameter 0", attempt.FailureMessage, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("cannot be represented", attempt.FailureMessage, StringComparison.OrdinalIgnoreCase);
         Assert.True(attempt.FailureDiagnostics is not null, "the rank was computed before the recovery (F129)");
+    }
+
+    [Fact]
+    public void MIN1_MinimumSubnormalResponsesAreNotSilentlyLost()
+    {
+        // F134 witness at the opposite end of the subnormal range: every response is a multiple
+        // of the minimum positive subnormal 2^-1074 (5e-324). A kernel that flushed subnormal
+        // responses to zero would publish zero coefficients, a zero RMS and a NonzeroUnderflow
+        // warning; the actual-magnitude scale 2^-1072 keeps every scaled response exact.
+        double unit = Math.ScaleB(1d, -1074);
+        ObservationSet observations = new([0d, 1d, 2d, 3d, 4d], [unit, 2 * unit, 3 * unit, 4 * unit, 5 * unit], "sample", "unit");
+
+        NumericResult<CurveFitResult> fit = _regressor.Fit(observations, new CurveFitOptions(), Context());
+
+        Assert.True(fit.IsSuccess, "minimum-subnormal responses are admissible");
+        CurveFitResult result = fit.Value;
+
+        Assert.Equal(2d, result.CenterX);
+        Assert.Equal(2d, result.ScaleX);
+        Assert.Equal(2, result.Diagnostics.NumericalRank);
+
+        double referenceIntercept = 3 * unit;
+        double referenceSlope = 2 * unit;
+        Assert.True(result.NormalizedCoefficients[0] != 0d, "the intercept keeps the non-zero subnormal response");
+        Assert.True(result.NormalizedCoefficients[1] != 0d, "the slope keeps the non-zero subnormal response");
+        Assert.True(Math.Abs(result.NormalizedCoefficients[0] - referenceIntercept) <= unit, "c0 matches 3u within one minimum subnormal");
+        Assert.True(Math.Abs(result.NormalizedCoefficients[1] - referenceSlope) <= unit, "c1 matches 2u within one minimum subnormal");
+
+        for (int index = 0; index < result.Count; index++)
+        {
+            Assert.True(Math.Abs(result.ResidualValues[index]) <= unit, "the minimum-subnormal line is reproduced within one subnormal unit");
+        }
+
+        Assert.True(result.ResidualRootMeanSquare <= unit, "the minimum-subnormal RMS vanishes within one subnormal unit");
+        Assert.True(result.Diagnostics.Warnings.Length == 0, "no non-zero residual underflowed to zero");
+        Assert.True(Math.Abs(result.Diagnostics.ConditionNumber - 1d) <= KappaScale, "kappa must match 1 within tau_kappa");
     }
 
     private static NumericContext Context()

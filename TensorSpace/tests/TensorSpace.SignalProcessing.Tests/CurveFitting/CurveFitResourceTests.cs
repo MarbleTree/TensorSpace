@@ -22,6 +22,12 @@ public class CurveFitResourceTests
     private const int FitMemoryBoundaryLow = 9_340;
     private const int FitMemoryBoundaryHigh = 9_341;
 
+    // 112N + 3288 crosses one megabyte between N = 9332 (1048472 bytes) and N = 9333
+    // (1048584 bytes); 112N + 2488 is still admitted at N = 9333 (1047784 bytes).
+    private const int AttemptMemoryBoundaryLow = 9_332;
+    private const int AttemptMemoryBoundaryHigh = 9_333;
+    private const int BoundaryWorkBudget = 3_000_000;
+
     private const int BatchCoordinateCount = 4;
     private const int BatchWork = (9 * BatchCoordinateCount) + 32;
 
@@ -111,17 +117,50 @@ public class CurveFitResourceTests
         NumericResult<CurveFitResult> admitted = _regressor.Fit(
             low,
             new CurveFitOptions(),
-            Context(maxIterations: 3_000_000, maxMemoryMegabytes: 1));
+            Context(maxIterations: BoundaryWorkBudget, maxMemoryMegabytes: 1));
         Assert.True(admitted.IsSuccess, "112N + 2488 bytes fits inside one megabyte at N = 9340");
 
         NumericResult<CurveFitResult> rejected = _regressor.Fit(
             high,
             new CurveFitOptions(),
-            Context(maxIterations: 3_000_000, maxMemoryMegabytes: 1));
+            Context(maxIterations: BoundaryWorkBudget, maxMemoryMegabytes: 1));
         Assert.False(rejected.IsSuccess);
         Assert.Equal(CurveFitErrorCodes.ResourceBudgetExceeded, rejected.ErrorCode);
         Assert.Contains("memory v2", rejected.ErrorMessage, StringComparison.OrdinalIgnoreCase);
         Assert.Contains($"{112 * FitMemoryBoundaryHigh + 2488}", rejected.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Attempt_MemoryEstimateCrossesTheMegabyteBoundary()
+    {
+        // F130 (final validation correction): the attempt inventory sits 800 bytes above the fit
+        // inventory, so it crosses one megabyte 8 samples earlier than Fit does.
+        ObservationSet low = CreateObservations(AttemptMemoryBoundaryLow);
+        ObservationSet high = CreateObservations(AttemptMemoryBoundaryHigh);
+
+        CurveFitAttempt admitted = _regressor.Attempt(
+            low,
+            new CurveFitOptions(),
+            Context(maxIterations: BoundaryWorkBudget, maxMemoryMegabytes: 1));
+        Assert.True(admitted.Success, "112N + 3288 bytes is admitted inside one megabyte at N = 9332");
+
+        CurveFitAttempt rejected = _regressor.Attempt(
+            high,
+            new CurveFitOptions(),
+            Context(maxIterations: BoundaryWorkBudget, maxMemoryMegabytes: 1));
+        Assert.False(rejected.Success);
+        Assert.Equal(CurveFitErrorCodes.ResourceBudgetExceeded, rejected.FailureCode);
+        Assert.Equal(CurveFitFailureStage.ResourceBudget, rejected.Stage);
+        Assert.True(rejected.FailureDiagnostics is null, "a resource rejection never carries a payload");
+        Assert.Contains("memory v2", rejected.FailureMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"{112 * AttemptMemoryBoundaryHigh + 3288}", rejected.FailureMessage, StringComparison.Ordinal);
+
+        // The same sample count is still admissible for Fit under the same one-megabyte budget.
+        NumericResult<CurveFitResult> fit = _regressor.Fit(
+            high,
+            new CurveFitOptions(),
+            Context(maxIterations: BoundaryWorkBudget, maxMemoryMegabytes: 1));
+        Assert.True(fit.IsSuccess, "112N + 2488 bytes is admitted at N = 9333, 800 bytes below the attempt estimate");
     }
 
     [Fact]
