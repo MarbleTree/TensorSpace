@@ -1099,7 +1099,7 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   naive accumulator `0x3FD21A1851FF630B`) and the accepted `F129` computed-availability publication rule
   and execution-control payload prohibition are unchanged; the frozen `EstimateVersion = 2` formulas are
   byte-identical; no previously accepted T0–T6 or T7.0 test, assertion, tolerance or fixture was modified.
-- **Status.** **T7.1 is ACCEPTED AND CLOSED** (2026-12-20) at the closure head
+- **Status.** **T7.1 is ACCEPTED AND CLOSED** (2026-12-21) at the closure head
   `cf549fe495fda7cacfedbf83a54221af86c90fdc`. **T7.2 is not authorized and is not begun.** T0–T6 (including
   T2.6) and T7.0 remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged,
   as is Aetherion's frozen FD5 research protocol set and pinned TensorSpace dependency.
