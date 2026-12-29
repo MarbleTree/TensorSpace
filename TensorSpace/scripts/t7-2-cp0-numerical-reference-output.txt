@@ -1,308 +1,498 @@
-T7.2-CP0 independent numerical reference (python fractions + mpmath dps=60)
-constants: MachineEpsilon=2.220446049250313e-16  IllConditioningThreshold=67108864  DBL_MAX=1.797693134862315708145274237317043567981E+308  min subnormal=4.940656458412465441765687928682213723651E-324
-tolerance factors: 2**-45=2.842170943040401e-14  2**-26=1.4901161193847656e-08
+T7.2-CP0-R1 numerical reference output
+python  : 3.12.10
+mpmath  : 1.4.1
+digits  : 60
+MachineEpsilon = 2.220446049250313080847263e-16 ; IllConditioningThreshold = 67108864.0 ; 2^-45 = 2.842170943040400743484497e-14 ; 2^-26 = 1.490116119384765625e-8
 
+=== D0-CONST  N=3  p=1  degree=0 ===
+  INPUT     x = [0.0, 1.0, 2.0]
+  INPUT     y = [4.0, 4.0, 4.0]
+  EXACT     center = 1.0 ; scale = 1.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.42265
+  BINARY64  column sumSquares = [3.0]
+  BINARY64  column norms      = [1.732050807568877193176604]
+  CONVERGE  Jacobi residual = 0.0 <= bound 2.84217e-12 after 0 sweeps : True
+  BINARY64  sigma(A_s) = [1.000000000000000134358683]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 6.66133814775094013755041e-16
+  BINARY64  numericalRank = 1 of 1 ; margin sigma_min/tolerance = 1501199875790165.0
+  BINARY64  kappa = 1.0 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 1.4901161e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [4.0]
+  EXACT     residuals = [0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 2
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [6.928203230275508243246]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 4.0 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   published chat = [3.999999999999999694316] ; max|chat| = 3.999999999999999694316 ; representable = True
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.9691138e-13 ; conditioning-scaled 2^-45*kappa*... = 1.9691138e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 1.4901161e-8 ; tau_sigma = 2^-26*max(sigma) = 1.4901161e-8
 
-=== D0-CONST  (N=3, d=0, p=1) degree-zero constant response ===
-  GUARD     N=3 vs max(2,p)=2 : admissible
-  EXACT     center=1 scale=1 ; xhat = [-1, 0, 1]
-  BINARY64  center=1 scale=1 ; xhat bits = [0xBFF0000000000000, 0x0000000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [3] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.0]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 6.66133814775093924254179e-16
-  BINARY64  numericalRank = 1 of 1 ; sigma_min/tolerance margin = 1501199875790165.333333333
-  BINARY64  kappa = 1.0 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [4]
-  EXACT     residuals = [0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 2
-  POLICY    max|y| = 4 ; ILogB = 2 ; responseScale = 4
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [4, 4, 4]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.0, 1.0] ; FullArray = [1.0]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== D0-NONCONST  N=3  p=1  degree=0 ===
+  INPUT     x = [0.0, 1.0, 2.0]
+  INPUT     y = [1.0, 3.0, 5.0]
+  EXACT     center = 1.0 ; scale = 1.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.42265
+  BINARY64  column sumSquares = [3.0]
+  BINARY64  column norms      = [1.732050807568877193176604]
+  CONVERGE  Jacobi residual = 0.0 <= bound 2.84217e-12 after 0 sweeps : True
+  BINARY64  sigma(A_s) = [1.000000000000000134358683]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 6.66133814775094013755041e-16
+  BINARY64  numericalRank = 1 of 1 ; margin sigma_min/tolerance = 1501199875790165.0
+  BINARY64  kappa = 1.0 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 1.4901161e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [3.0]
+  EXACT     residuals = [-2.0, 0.0, 2.0]
+  EXACT     SSE = 8.0 ; dof = N - p = 2
+  MEASURED  RMS(exact model) = 1.632993161855452065465
+  BINARY64  chat(design) = [5.196152422706631182434]
+  BINARY64  residuals(design) = [-2.0, 0.0, 2.0]
+  BINARY64  SSE(design) = 8.0 ; RMS = 1.632993161855452065465
+  POLICY    max|y| = 5.0 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   published chat = [2.999999999999999770737] ; max|chat| = 2.999999999999999770737 ; representable = True
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.4768353e-13 ; conditioning-scaled 2^-45*kappa*... = 1.4768353e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 1.4901161e-8 ; tau_sigma = 2^-26*max(sigma) = 1.4901161e-8
 
-=== D0-NONCONST  (N=3, d=0, p=1) degree-zero nonconstant response ===
-  GUARD     N=3 vs max(2,p)=2 : admissible
-  EXACT     center=1 scale=1 ; xhat = [-1, 0, 1]
-  BINARY64  center=1 scale=1 ; xhat bits = [0xBFF0000000000000, 0x0000000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [3] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.0]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 6.66133814775093924254179e-16
-  BINARY64  numericalRank = 1 of 1 ; sigma_min/tolerance margin = 1501199875790165.333333333
-  BINARY64  kappa = 1.0 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [3]
-  EXACT     residuals = [-2, 0, 2] ; SSE = 8
-  MEASURED  exact RMS = sqrt(SSE/N) = 1.632993161855452065464856 ; residual dof N-p = 2
-  POLICY    max|y| = 5 ; ILogB = 2 ; responseScale = 4
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [3, 3, 3]
-  BINARY64  Horner reproduces y exactly: no
-  RETENTION Extrema = [1.0, 1.0] ; FullArray = [1.0]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== D0-DEGEN  N=3  p=1  degree=0 ===
+  INPUT     x = [1.0, 1.0, 1.0]
+  INPUT     y = [2.0, 3.0, 4.0]
+  EXACT     center = 1.0 ; scale = 1.0  (degree-zero degenerate convention ScaleX = 1)
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.42265
+  BINARY64  column sumSquares = [3.0]
+  BINARY64  column norms      = [1.732050807568877193176604]
+  CONVERGE  Jacobi residual = 0.0 <= bound 2.84217e-12 after 0 sweeps : True
+  BINARY64  sigma(A_s) = [1.000000000000000134358683]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 6.66133814775094013755041e-16
+  BINARY64  numericalRank = 1 of 1 ; margin sigma_min/tolerance = 1501199875790165.0
+  BINARY64  kappa = 1.0 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 1.4901161e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [3.0]
+  EXACT     residuals = [-1.0, 0.0, 1.0]
+  EXACT     SSE = 2.0 ; dof = N - p = 2
+  MEASURED  RMS(exact model) = 0.8164965809277260327324
+  BINARY64  chat(design) = [5.196152422706631182434]
+  BINARY64  residuals(design) = [-1.0, 0.0, 1.0]
+  BINARY64  SSE(design) = 2.0 ; RMS = 0.8164965809277260327324
+  POLICY    max|y| = 4.0 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   published chat = [2.999999999999999770737] ; max|chat| = 2.999999999999999770737 ; representable = True
+  NOTE      degree-zero degenerate convention: computed scale 0 replaced by ScaleX = 1
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.4768353e-13 ; conditioning-scaled 2^-45*kappa*... = 1.4768353e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 1.4901161e-8 ; tau_sigma = 2^-26*max(sigma) = 1.4901161e-8
 
-=== D0-DEGEN  (N=3, d=0, p=1) identical coordinates, degree 0 ===
-  GUARD     N=3 vs max(2,p)=2 : admissible
-  EXACT     center=1 scale=1 ; xhat = [0, 0, 0]
-  BINARY64  center=1 scale=1 ; xhat bits = [0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [3] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.0]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 6.66133814775093924254179e-16
-  BINARY64  numericalRank = 1 of 1 ; sigma_min/tolerance margin = 1501199875790165.333333333
-  BINARY64  kappa = 1.0 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [3]
-  EXACT     residuals = [-1, 0, 1] ; SSE = 2
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.816496580927726032732428 ; residual dof N-p = 2
-  POLICY    max|y| = 4 ; ILogB = 2 ; responseScale = 4
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [3, 3, 3]
-  BINARY64  Horner reproduces y exactly: no
-  RETENTION Extrema = [1.0, 1.0] ; FullArray = [1.0]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== P1  N=5  p=3  degree=2 ===
+  INPUT     x = [0.0, 1.0, 2.0, 3.0, 4.0]
+  INPUT     y = [1.0, 2.0, 1.0, -2.0, -7.0]
+  EXACT     center = 2.0 ; scale = 2.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.552786
+  BINARY64  column sumSquares = [5.0, 2.5, 2.125]
+  BINARY64  column norms      = [2.236067977499789805051478, 1.581138830084189761393532, 1.457737973711325185632859]
+  CONVERGE  Jacobi residual = 7.77877e-62 <= bound 2.84217e-12 after 2 sweeps : True
+  BINARY64  sigma(A_s) = [1.329272353149410162078199, 1.000000000000000025224182, 0.4827369999830441133757797]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.475788772464137379534453e-15
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 327104399349111.4
+  BINARY64  kappa = 2.75361605428235284 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 4.1032077e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [1.0, -4.0, -4.0]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 2
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [2.2360679774997897543, -6.324555320336758504466, -5.830951894845301087395]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 7.0 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   published chat = [0.9999999999999999773034, -3.999999999999999657773, -4.000000000000000236575] ; max|chat| = 4.000000000000000236575 ; representable = True
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.7975467e-13 ; conditioning-scaled 2^-45*kappa*... = 4.9497536e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 4.1032077e-8 ; tau_sigma = 2^-26*max(sigma) = 1.9807702e-8
 
-=== P1  (N=5, d=2, p=3) quadratic, exact fit ===
-  GUARD     N=5 vs max(2,p)=3 : admissible
-  EXACT     center=2 scale=2 ; xhat = [-1, -0.5, 0, 0.5, 1]
-  BINARY64  center=2 scale=2 ; xhat bits = [0xBFF0000000000000, 0xBFE0000000000000, 0x0000000000000000, 0x3FE0000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [5, 2.5, 2.125] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.329272353149410249559083, 1.0, 0.4827369999830441451452355]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.475788772464137476657745e-15
-  BINARY64  numericalRank = 3 of 3 ; sigma_min/tolerance margin = 327104399349111.4151312243
-  BINARY64  kappa = 2.753616054282352841611982 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [1, -4, -4]
-  EXACT     residuals = [0, 0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 2
-  POLICY    max|y| = 7 ; ILogB = 2 ; responseScale = 4
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [1, 2, 1, -2, -7]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.329272353149410249559083, 0.4827369999830441451452355] ; FullArray = [1.329272353149410249559083, 1.0, 0.4827369999830441451452355]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== CUB1  N=5  p=4  degree=3 ===
+  INPUT     x = [0.0, 1.0, 2.0, 3.0, 4.0]
+  INPUT     y = [-5.0, 0.5, 2.0, 2.5, 5.0]
+  EXACT     center = 2.0 ; scale = 2.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.552786
+  BINARY64  column sumSquares = [5.0, 2.5, 2.125, 2.03125]
+  BINARY64  column norms      = [2.236067977499789805051478, 1.581138830084189761393532, 1.457737973711325185632859, 1.425219281373922397548881]
+  CONVERGE  Jacobi residual = 7.77877e-62 <= bound 2.84217e-12 after 2 sweeps : True
+  BINARY64  sigma(A_s) = [1.393911881570312813278614, 1.329272353149410162078199, 0.4827369999830441133757797, 0.2387669709509891579321244]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.547553065217935689722022e-15
+  BINARY64  numericalRank = 4 of 4 ; margin sigma_min/tolerance = 154286774597525.4
+  BINARY64  kappa = 5.83795939621999108 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 8.6992374e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [2.0, 1.0, -2.0, 4.0]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 1
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [4.472135954999579508601, 1.581138830084189626117, -2.915475947422650543698, 5.700877125495689257475]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 5.0 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   published chat = [1.999999999999999954607, 0.9999999999999999144433, -2.000000000000000118287, 3.999999999999999766548] ; max|chat| = 3.999999999999999766548 ; representable = True
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.6202867e-13 ; conditioning-scaled 2^-45*kappa*... = 9.4591681e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 8.6992374e-8 ; tau_sigma = 2^-26*max(sigma) = 2.0770906e-8
 
-=== CUB1  (N=5, d=3, p=4) exact cubic, chat = [2, 1, -2, 4] ===
-  GUARD     N=5 vs max(2,p)=4 : admissible
-  EXACT     center=2 scale=2 ; xhat = [-1, -0.5, 0, 0.5, 1]
-  BINARY64  center=2 scale=2 ; xhat bits = [0xBFF0000000000000, 0xBFE0000000000000, 0x0000000000000000, 0x3FE0000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [5, 2.5, 2.125, 2.03125] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.393911881570312717675273, 1.329272353149410249559083, 0.4827369999830441451452355, 0.2387669709509891415559671]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.547553065217935583580992e-15
-  BINARY64  numericalRank = 4 of 4 ; sigma_min/tolerance margin = 154286774597525.3929630041
-  BINARY64  kappa = 5.837959396219991077599351 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [2, 1, -2, 4]
-  EXACT     residuals = [0, 0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 1
-  POLICY    max|y| = 5 ; ILogB = 2 ; responseScale = 4
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [-5, 0.5, 2, 2.5, 5]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.393911881570312717675273, 0.2387669709509891415559671] ; FullArray = [1.393911881570312717675273, 1.329272353149410249559083, 0.4827369999830441451452355, 0.2387669709509891415559671]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== HI1  N=9  p=7  degree=6 ===
+  INPUT     x = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+  INPUT     y = [13.0, 6.132080078125, 3.109375, 1.714111328125, 1.0, 0.677001953125, 0.671875, 0.864501953125, 1.0]
+  EXACT     center = 4.0 ; scale = 4.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.666667
+  BINARY64  column sumSquares = [9.0, 3.75, 2.765625, 2.3876953125, 2.20806884765625, 2.114582061767578125, 2.0638411045074462890625]
+  BINARY64  column norms      = [3.0, 1.936491673103708510694787, 1.663016836956258792667995, 1.545216914384514472757814, 1.485957215957528942951171, 1.454160260001482241065673, 1.43660749841682444660762]
+  CONVERGE  Jacobi residual = 6.48408e-22 <= bound 2.84217e-12 after 5 sweeps : True
+  BINARY64  sigma(A_s) = [1.852129021407676164124187, 1.68453451502851312300904, 0.7291099629709469473856451, 0.3991476523097576276157417, 0.1938495022398813758203322, 0.05499653928440022099581945, 0.02095520072198113153100454]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 3.701297311457870770538588e-15
+  BINARY64  numericalRank = 7 of 7 ; margin sigma_min/tolerance = 5661582671867.901
+  BINARY64  kappa = 88.3851720620776527 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 1.3170417e-6
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [1.0, -2.0, 3.0, -1.0, 2.0, -3.0, 1.0]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 2
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [3.000000000000000229588, -3.87298334620741810516, 4.989050510868774656507, -1.545216914384510360677, 2.971914431915063605465, -4.362480780004450124719, 1.436607498416819899412]
+  BINARY64  residuals(design) = [4.19295952018885238678e-18, -2.455723724241631301577e-17, 5.449779413162633671674e-17, -4.60905158295910925872e-17, -2.101819575508813493066e-17, 7.971962903773210476685e-17, -7.131235073569683928824e-17, 2.936139627215074183459e-17, -4.793479398905655883096e-18]
+  BINARY64  SSE(design) = 1.848248823513104078446e-32 ; RMS = 4.531677177274931370231e-17
+  POLICY    max|y| = 13.0 ; ILogB = 3 ; responseScale = 8.0
+  RECOVER   published chat = [1.000000000000000076529, -2.000000000000000559657, 2.999999999999998964835, -0.9999999999999973388323, 2.000000000000003849076, -3.000000000000002339166, 0.9999999999999968347683] ; max|chat| = 3.000000000000002339166 ; representable = True
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.4179734e-13 ; conditioning-scaled 2^-45*kappa*... = 1.2532783e-11
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 1.3170417e-6 ; tau_sigma = 2^-26*max(sigma) = 2.7598873e-8
 
-=== HI1  (N=9, d=6, p=7) exact degree 6, chat = [1, -2, 3, -1, 2, -3, 1] ===
-  GUARD     N=9 vs max(2,p)=7 : admissible
-  EXACT     center=4 scale=4 ; xhat = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]
-  BINARY64  center=4 scale=4 ; xhat bits = [0xBFF0000000000000, 0xBFE8000000000000, 0xBFE0000000000000, 0xBFD0000000000000, 0x0000000000000000, 0x3FD0000000000000, 0x3FE0000000000000, 0x3FE8000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [9, 3.75, 2.765625, 2.3876953125, 2.20806884765625, 2.114582061767578125, 2.0638411045074462890625] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.852129021407676134660505, 1.684534515028513225668193, 0.7291099629709469695671707, 0.3991476523097576410501553, 0.1938495022398813879672326, 0.05499653928440020607283824, 0.02095520072198112166213734]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 3.701297311457870711658323e-15
-  BINARY64  numericalRank = 7 of 7 ; sigma_min/tolerance margin = 5661582671867.898691766769
-  BINARY64  kappa = 88.38517206207769293448154 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [1, -2, 3, -1, 2, -3, 1]
-  EXACT     residuals = [0, 0, 0, 0, 0, 0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 2
-  POLICY    max|y| = 13 ; ILogB = 3 ; responseScale = 8
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [13, 6.132080078125, 3.109375, 1.714111328125, 1, 0.677001953125, 0.671875, 0.864501953125, 1]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.852129021407676134660505, 0.02095520072198112166213734] ; FullArray = [1.852129021407676134660505, 1.684534515028513225668193, 0.7291099629709469695671707, 0.3991476523097576410501553, 0.1938495022398813879672326, 0.05499653928440020607283824, 0.02095520072198112166213734]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== IRR1  N=5  p=3  degree=2 ===
+  INPUT     x = [2.0, 0.0, 4.0, 4.0, 1.0]
+  INPUT     y = [1.0, 1.0, -7.0, -7.0, 2.0]
+  EXACT     center = 2.0 ; scale = 2.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.552786
+  BINARY64  column sumSquares = [5.0, 3.25, 3.0625]
+  BINARY64  column norms      = [2.236067977499789805051478, 1.80277563773199456242935, 1.75]
+  CONVERGE  Jacobi residual = 7.7542e-26 <= bound 2.84217e-12 after 5 sweeps : True
+  BINARY64  sigma(A_s) = [1.385227095996628415434719, 0.9625111875979526141179514, 0.3933422253782657429411364]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.537911016310098872222589e-15
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 255763968920652.8
+  BINARY64  kappa = 3.52168418904046198 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 5.2477184e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [1.0, -4.0, -4.0]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 2
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [2.2360679774997897543, -7.211102550927978256626, -7.000000000000000388578]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 7.0 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   published chat = [0.9999999999999999773034, -4.000000000000000003832, -4.000000000000000222045] ; max|chat| = 4.000000000000000222045 ; representable = True
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 2.0495186e-13 ; conditioning-scaled 2^-45*kappa*... = 7.2177573e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 5.2477184e-8 ; tau_sigma = 2^-26*max(sigma) = 2.0641492e-8
 
-=== IRR1  (N=5, d=2, p=3) irregular, unordered, duplicate coordinates ===
-  GUARD     N=5 vs max(2,p)=3 : admissible
-  EXACT     center=2 scale=2 ; xhat = [0, -1, 1, 1, -0.5]
-  BINARY64  center=2 scale=2 ; xhat bits = [0x0000000000000000, 0xBFF0000000000000, 0x3FF0000000000000, 0x3FF0000000000000, 0xBFE0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [5, 3.25, 3.0625] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.385227095996628461972559, 0.9625111875979525778256509, 0.3933422253782657585968736]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.537911016310098923889969e-15
-  BINARY64  numericalRank = 3 of 3 ; sigma_min/tolerance margin = 255763968920652.8364348172
-  BINARY64  kappa = 3.521684189040461955658467 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [1, -4, -4]
-  EXACT     residuals = [0, 0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 2
-  POLICY    max|y| = 7 ; ILogB = 2 ; responseScale = 4
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [1, 1, -7, -7, 2]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.385227095996628461972559, 0.3933422253782657585968736] ; FullArray = [1.385227095996628461972559, 0.9625111875979525778256509, 0.3933422253782657585968736]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== OFF1  N=5  p=3  degree=2 ===
+  INPUT     x = [1000000000000.0, 1000000000000.25, 1000000000000.5, 1000000000000.75, 1000000000001.0]
+  INPUT     y = [1.0, 2.0, 1.0, -2.0, -7.0]
+  EXACT     center = 1000000000000.5 ; scale = 0.5
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.552786
+  BINARY64  column sumSquares = [5.0, 2.5, 2.125]
+  BINARY64  column norms      = [2.236067977499789805051478, 1.581138830084189761393532, 1.457737973711325185632859]
+  CONVERGE  Jacobi residual = 7.77877e-62 <= bound 2.84217e-12 after 2 sweeps : True
+  BINARY64  sigma(A_s) = [1.329272353149410162078199, 1.000000000000000025224182, 0.4827369999830441133757797]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.475788772464137379534453e-15
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 327104399349111.4
+  BINARY64  kappa = 2.75361605428235284 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 4.1032077e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [1.0, -4.0, -4.0]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 2
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [2.2360679774997897543, -6.324555320336758504466, -5.830951894845301087395]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 7.0 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   published chat = [0.9999999999999999773034, -3.999999999999999657773, -4.000000000000000236575] ; max|chat| = 4.000000000000000236575 ; representable = True
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.7975467e-13 ; conditioning-scaled 2^-45*kappa*... = 4.9497536e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 4.1032077e-8 ; tau_sigma = 2^-26*max(sigma) = 1.9807702e-8
 
-=== OFF1  (N=5, d=2, p=3) large offset, narrow range ===
-  GUARD     N=5 vs max(2,p)=3 : admissible
-  EXACT     center=1000000000000.5 scale=0.5 ; xhat = [-1, -0.5, 0, 0.5, 1]
-  BINARY64  center=1000000000000.5 scale=0.5 ; xhat bits = [0xBFF0000000000000, 0xBFE0000000000000, 0x0000000000000000, 0x3FE0000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [5, 2.5, 2.125] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.329272353149410249559083, 1.0, 0.4827369999830441451452355]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.475788772464137476657745e-15
-  BINARY64  numericalRank = 3 of 3 ; sigma_min/tolerance margin = 327104399349111.4151312243
-  BINARY64  kappa = 2.753616054282352841611982 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [1, -4, -4]
-  EXACT     residuals = [0, 0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 2
-  POLICY    max|y| = 7 ; ILogB = 2 ; responseScale = 4
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [1, 2, 1, -2, -7]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.329272353149410249559083, 0.4827369999830441451452355] ; FullArray = [1.329272353149410249559083, 1.0, 0.4827369999830441451452355]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== RDEF1  N=5  p=3  degree=2 ===
+  INPUT     x = [0.0, 1.0, 1.0, 1.0, 0.0]
+  INPUT     y = [1.0, 2.0, 3.0, 4.0, 5.0]
+  EXACT     center = 0.5 ; scale = 0.5
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.552786
+  BINARY64  column sumSquares = [5.0, 5.0, 5.0]
+  BINARY64  column norms      = [2.236067977499789805051478, 2.236067977499789805051478, 2.236067977499789805051478]
+  CONVERGE  Jacobi residual = 1.04547e-23 <= bound 2.84217e-12 after 5 sweeps : True
+  BINARY64  sigma(A_s) = [1.440297283429293550707417, 0.9620518361014634465499465, 1.541286041762999814886895e-31]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.599051206368266642940297e-15
+  BINARY64  numericalRank = 2 of 3 ; margin sigma_min/tolerance = 9.638753503482469e-17
+  BINARY64  kappa = 9.34477601433287304e+30 ; threshold = 67108864.0 ; kappa > threshold = True ; kappa/threshold = 1.3924801e+23
+  CLASSIFY  computed = curve.rank_deficient ; expected = curve.rank_deficient ; MATCH = True
+  EXACT     the exact normalized design is rank deficient; no unique model coefficient vector exists (rank-deficient classification only)
+  BINARY64  the binary64 design is exactly rank deficient; no reference coefficient vector is defined (classification and rank margin only)
+  POLICY    max|y| = 5.0 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   no recovery reference for a rank-deficient design
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 1.3924801e+23 ; tau_sigma = 2^-26*max(sigma) = 2.1462102e-8
 
-=== UDEF1  (N=2, d=2, p=3) N=2 < p=3 ===
-  GUARD     N=2 vs max(2,p)=3 : curve.insufficient_samples
+=== COND1  N=3  p=3  degree=2 ===
+  INPUT     x = [0.0, 1.0, 1.0000000009313226]
+  INPUT     y = [1.0, 2.0, 3.0]
+  EXACT     center = 0.5000000004656612873077 ; scale = 0.5000000004656612873077
+  VIEWS     exact-math  -> rounded-abscissa max delta = 3.46945e-18
+  VIEWS     rounded-abscissa -> binary64-power max delta = 3.46945e-18
+  VIEWS     binary64-power -> normalized-design max delta = 0.42265
+  BINARY64  column sumSquares = [3.0, 2.999999996274709701538086, 2.999999992549419403076172]
+  BINARY64  column norms      = [1.732050807568877193176604, 1.732050806493478534164865, 1.732050805418079875153126]
+  CONVERGE  Jacobi residual = 1.05603e-49 <= bound 2.84217e-12 after 5 sweeps : True
+  BINARY64  sigma(A_s) = [1.478913205747095956981452, 0.9015629372744025164272077, 1.075398659345586965701444e-9]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 9.851540954655763895218789e-16
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 1091604.515776145
+  BINARY64  kappa = 1375223218.75225319 ; threshold = 67108864.0 ; kappa > threshold = True ; kappa/threshold = 20.492423
+  CLASSIFY  computed = curve.ill_conditioned ; expected = curve.ill_conditioned ; MATCH = True
+  EXACT     chat = [-268435453.9999999997672, 1.0, 268435455.9999999997672]
+  EXACT     residuals = [0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 0
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [-464943852.9370630250961, 1.732050806493478624512, 464943855.823814401922]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 3.0 ; ILogB = 1 ; responseScale = 2.0
+  RECOVER   published chat = [-268435458.6512751267287, 1.000000000000000052162, 268435460.651275144349] ; max|chat| = 268435460.651275144349 ; representable = True
+  NOTE      exact-math abscissa (2^30-1)/(2^30+1) vs binary64 1-2^-29; assertions use the binary64 design
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.3214499e-5 ; conditioning-scaled 2^-45*kappa*... = 18172.886
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 20.492423 ; tau_sigma = 2^-26*max(sigma) = 2.2037524e-8
 
-=== RDEF1  (N=5, d=2, p=3) too few distinct coordinates ===
-  GUARD     N=5 vs max(2,p)=3 : admissible
-  EXACT     center=0.5 scale=0.5 ; xhat = [-1, 1, 1, 1, -1]
-  BINARY64  center=0.5 scale=0.5 ; xhat bits = [0xBFF0000000000000, 0x3FF0000000000000, 0x3FF0000000000000, 0x3FF0000000000000, 0xBFF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [5, 5, 5] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.440297283429293587996294, 0.9620518361014634714571887, 7.77876909732642713393008e-62]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.599051206368266684339268e-15
-  BINARY64  numericalRank = 2 of 3 ; sigma_min/tolerance margin = 4.864615383389386816236499e-47
-  BINARY64  kappa = 1.851574799828324512715359e+61 ; IllConditioningThreshold = 67108864 ; kappa > threshold : True
-            Reject policy -> curve.ill_conditioned ; AllowWithWarning -> admitted with warning
-  CLASS     rank 2 < p 3 -> curve.rank_deficient (no minimum-norm fallback)
+=== L1PRES  N=5  p=2  degree=1 ===
+  INPUT     x = [-1.0, 0.0, 1.0, 2.0, 3.0]
+  INPUT     y = [3.0, 2.0, 1.0, 0.0, -1.0]
+  EXACT     center = 1.0 ; scale = 2.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.552786
+  BINARY64  column sumSquares = [5.0, 2.5]
+  BINARY64  column norms      = [2.236067977499789805051478, 1.581138830084189761393532]
+  CONVERGE  Jacobi residual = 0.0 <= bound 2.84217e-12 after 1 sweeps : True
+  BINARY64  sigma(A_s) = [1.000000000000000025224182, 0.9999999999999999741102908]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.110223024625156568428099e-15
+  BINARY64  numericalRank = 2 of 2 ; margin sigma_min/tolerance = 900719925474099.2
+  BINARY64  kappa = 1.00000000000000005 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 1.4901161e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [1.0, -2.0]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 3
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [2.2360679774997897543, -3.162277660168379252233]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 3.0 ; ILogB = 1 ; responseScale = 2.0
+  RECOVER   published chat = [0.9999999999999999773034, -1.999999999999999828887] ; max|chat| = 1.999999999999999828887 ; representable = True
+  NOTE      degree-one preservation: the generalized path must reduce to the accepted path
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 8.9877337e-14 ; conditioning-scaled 2^-45*kappa*... = 8.9877337e-14
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 1.4901161e-8 ; tau_sigma = 2^-26*max(sigma) = 1.4901161e-8
 
-=== COND1  (N=3, d=2, p=3) full-rank ill-conditioned design ===
-  GUARD     N=3 vs max(2,p)=3 : admissible
-  EXACT     center=0.5000000004656612873077392578125 scale=0.5000000004656612873077392578125 ; xhat = [-1, 0.9999999981373548525037664431112199620239, 1]
-  BINARY64  center=0.5000000004656612873077392578125 scale=0.5000000004656612873077392578125 ; xhat bits = [0xBFF0000000000000, 0x3FEFFFFFFF000000, 0x3FF0000000000000]
-  NOTE      the binary64 normalized abscissa differs from exact mathematical normalization
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [3, 2.999999996274709705007532889453614188824, 2.999999992549419416953959682814456755295] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.478913205747095818852449, 0.901562937274402507080722, 1.07539867998248213933153e-9]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 9.851540954655762975094798e-16
-  BINARY64  numericalRank = 3 of 3 ; sigma_min/tolerance margin = 1091604.536724030914959557
-  BINARY64  kappa = 1375223192.361726524645066 ; IllConditioningThreshold = 67108864 ; kappa > threshold : True
-            Reject policy -> curve.ill_conditioned ; AllowWithWarning -> admitted with warning
-  EXACT     normalized-basis coefficients chat = [-268435453.5, 1, 268435455.5]
-  EXACT     residuals = [0, -1.862645144894148347770330791265237286473E-9, 0] ; SSE = 3.469446935797742892779561019068156112214E-18
-  MEASURED  exact RMS = sqrt(SSE/N) = 1.075398675809386034720913e-9 ; residual dof N-p = 0
-  POLICY    max|y| = 3 ; ILogB = 1 ; responseScale = 2
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [1, 2, 3]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.478913205747095818852449, 1.07539867998248213933153e-9] ; FullArray = [1.478913205747095818852449, 0.901562937274402507080722, 1.07539867998248213933153e-9]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== SUB1  N=4  p=3  degree=2 ===
+  INPUT     x = [-1.0, -0.5, 0.5, 1.0]
+  INPUT     y = [2.9643938750474793e-323, 1.9762625833649862e-323, 2.9643938750474793e-323, 4.9406564584124654e-323]
+  EXACT     center = 0.0 ; scale = 1.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.5
+  BINARY64  column sumSquares = [4.0, 2.5, 2.125]
+  BINARY64  column norms      = [2.0, 1.581138830084189761393532, 1.457737973711325185632859]
+  CONVERGE  Jacobi residual = 7.77877e-62 <= bound 2.84217e-12 after 2 sweeps : True
+  BINARY64  sigma(A_s) = [1.362898721737071697990319, 1.000000000000000025224182, 0.3775010917698858762323264]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.210497232883753058621251e-15
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 311856220332341.9
+  BINARY64  kappa = 3.61031729828176682 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 5.379792e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [1.976262583364986176706e-323, 9.881312916824930883531e-324, 1.976262583364986176706e-323]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 1
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [3.952525166729972353413e-323, 1.562372754500436257203e-323, 2.880873013795983987762e-323]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 4.940656458412465441766e-323 ; ILogB = -1071 ; responseScale = 3.952525166729972353413e-323
+  RECOVER   published chat = [1.976262583364986176706e-323, 9.881312916824930038119e-324, 1.97626258336498629359e-323] ; max|chat| = 1.97626258336498629359e-323 ; representable = True
+  NOTE      u = double.Epsilon; expected published coefficients [4u, 2u, 4u], all nonzero subnormals
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 2.8421709e-14 ; conditioning-scaled 2^-45*kappa*... = 1.0261139e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 5.379792e-8 ; tau_sigma = 2^-26*max(sigma) = 2.0308774e-8
 
-=== L1PRES  (N=5, d=1, p=2) degree-one preservation ===
-  GUARD     N=5 vs max(2,p)=2 : admissible
-  EXACT     center=1 scale=2 ; xhat = [-1, -0.5, 0, 0.5, 1]
-  BINARY64  center=1 scale=2 ; xhat bits = [0xBFF0000000000000, 0xBFE0000000000000, 0x0000000000000000, 0x3FE0000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [5, 2.5] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.0, 1.0]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.110223024625156540423632e-15
-  BINARY64  numericalRank = 2 of 2 ; sigma_min/tolerance margin = 900719925474099.2
-  BINARY64  kappa = 1.0 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [1, -2]
-  EXACT     residuals = [0, 0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 3
-  POLICY    max|y| = 3 ; ILogB = 1 ; responseScale = 2
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [3, 2, 1, 0, -1]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.0, 1.0] ; FullArray = [1.0, 1.0]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== ZERO2  N=4  p=3  degree=2 ===
+  INPUT     x = [-1.0, -0.5, 0.5, 1.0]
+  INPUT     y = [0.0, 0.0, 0.0, 0.0]
+  EXACT     center = 0.0 ; scale = 1.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.5
+  BINARY64  column sumSquares = [4.0, 2.5, 2.125]
+  BINARY64  column norms      = [2.0, 1.581138830084189761393532, 1.457737973711325185632859]
+  CONVERGE  Jacobi residual = 7.77877e-62 <= bound 2.84217e-12 after 2 sweeps : True
+  BINARY64  sigma(A_s) = [1.362898721737071697990319, 1.000000000000000025224182, 0.3775010917698858762323264]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.210497232883753058621251e-15
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 311856220332341.9
+  BINARY64  kappa = 3.61031729828176682 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 5.379792e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [0.0, 0.0, 0.0]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 1
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [0.0, 0.0, 0.0]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 0.0 ; ILogB = 0 ; responseScale = 1.0
+  RECOVER   published chat = [0.0, 0.0, 0.0] ; max|chat| = 0.0 ; representable = True
+  NOTE      all-zero responses: exact zero-coefficient recovery is admitted, not a failure
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 2.8421709e-14 ; conditioning-scaled 2^-45*kappa*... = 1.0261139e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 5.379792e-8 ; tau_sigma = 2^-26*max(sigma) = 2.0308774e-8
 
-=== NRC2  (N=4, d=2, p=3) non-representable coefficient recovery ===
-  GUARD     N=4 vs max(2,p)=3 : admissible
-  EXACT     center=0 scale=1 ; xhat = [-1, -0.5, 0.5, 1]
-  BINARY64  center=0 scale=1 ; xhat bits = [0xBFF0000000000000, 0xBFE0000000000000, 0x3FE0000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [4, 2.5, 2.125] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.362898721737071770041665, 1.0, 0.377501091769885896189394]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.210497232883753122615702e-15
-  BINARY64  numericalRank = 3 of 3 ; sigma_min/tolerance margin = 311856220332341.8980470303
-  BINARY64  kappa = 3.610317298281766823624718 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [-2.996155224770526180242123728861739279968E+308, 0, 4.793848359632841888387397966178782847949E+308]
-  EXACT     residuals = [0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 1
-  POLICY    max|y| = 1.797693134862315708145274237317043567981E+308 ; ILogB = 1023 ; responseScale = 8.988465674311579538646525953945123668090E+307
-  BINARY64  every exact coefficient representable: NO -> curve.numerical_failure at CoefficientRecovery
-  RETENTION Extrema = [1.362898721737071770041665, 0.377501091769885896189394] ; FullArray = [1.362898721737071770041665, 1.0, 0.377501091769885896189394]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== LARGE1  N=4  p=3  degree=2 ===
+  INPUT     x = [-1.0, -0.5, 0.5, 1.0]
+  INPUT     y = [2.5e+307, 3.125e+307, 8.125e+307, 1.25e+308]
+  EXACT     center = 0.0 ; scale = 1.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.5
+  BINARY64  column sumSquares = [4.0, 2.5, 2.125]
+  BINARY64  column norms      = [2.0, 1.581138830084189761393532, 1.457737973711325185632859]
+  CONVERGE  Jacobi residual = 7.77877e-62 <= bound 2.84217e-12 after 2 sweeps : True
+  BINARY64  sigma(A_s) = [1.362898721737071697990319, 1.000000000000000025224182, 0.3775010917698858762323264]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.210497232883753058621251e-15
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 311856220332341.9
+  BINARY64  kappa = 3.61031729828176682 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 5.379792e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [5.0e+307, 5.0e+307, 2.5e+307]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 1
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [1.0e+308, 7.905694150420948130583e+307, 3.644344934278313179622e+307]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 1.25e+308 ; ILogB = 1023 ; responseScale = 8.988465674311579538647e+307
+  RECOVER   published chat = [5.0e+307, 4.999999999999999572217e+307, 2.500000000000000147859e+307] ; max|chat| = 5.0e+307 ; representable = True
+  NOTE      successful large-finite-response quadratic; recovery must stay representable
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 2.8421709e+294 ; conditioning-scaled 2^-45*kappa*... = 1.0261139e+295
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 5.379792e-8 ; tau_sigma = 2^-26*max(sigma) = 2.0308774e-8
 
-=== SUB2  (N=4, d=2, p=3) subnormal responses ===
-  GUARD     N=4 vs max(2,p)=3 : admissible
-  EXACT     center=0 scale=1 ; xhat = [-1, -0.5, 0.5, 1]
-  BINARY64  center=0 scale=1 ; xhat bits = [0xBFF0000000000000, 0xBFE0000000000000, 0x3FE0000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [4, 2.5, 2.125] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.362898721737071770041665, 1.0, 0.377501091769885896189394]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.210497232883753122615702e-15
-  BINARY64  numericalRank = 3 of 3 ; sigma_min/tolerance margin = 311856220332341.8980470303
-  BINARY64  kappa = 3.610317298281766823624718 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [-9.881312916824930883531375857364427447301E-323, 0, 1.581010066691988941365020137178308391568E-322]
-  EXACT     residuals = [0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 1
-  POLICY    max|y| = 5.928787750094958530118825514418656468381E-323 ; ILogB = -1071 ; responseScale = 3.952525166729972353412550342945770978920E-323
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [5.928787750094958530118825514418656468381E-323, -5.928787750094958530118825514418656468381E-323, -5.928787750094958530118825514418656468381E-323, 5.928787750094958530118825514418656468381E-323]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.362898721737071770041665, 0.377501091769885896189394] ; FullArray = [1.362898721737071770041665, 1.0, 0.377501091769885896189394]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== NOISY1  N=7  p=3  degree=2 ===
+  INPUT     x = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+  INPUT     y = [0.75, 0.16666666666666667, 1.4166666666666667, 2.0, 2.9166666666666667, 5.1666666666666667, 6.25]
+  EXACT     center = 3.0 ; scale = 3.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 4.93432e-17
+  VIEWS     rounded-abscissa -> binary64-power max delta = 2.46716e-17
+  VIEWS     binary64-power -> normalized-design max delta = 0.622036
+  BINARY64  column sumSquares = [7.0, 3.111111111111111160454357, 2.419753086419753174141078]
+  BINARY64  column norms      = [2.645751311064590716171097, 1.763834207376393736765863, 1.555555555555555580227178]
+  CONVERGE  Jacobi residual = 2.33363e-61 <= bound 2.84217e-12 after 2 sweeps : True
+  BINARY64  sigma(A_s) = [1.325114691646898224307993, 0.99999999999999998455487, 0.4940354784643968241180533]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 2.059641977309631404348333e-15
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 239864735671061.3
+  BINARY64  kappa = 2.68222577003119824 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 3.9968279e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [2.0, 3.0, 1.5]
+  EXACT     residuals = [0.25, -0.5, 0.25, 0.0, -0.25, 0.5, -0.25]
+  EXACT     SSE = 0.75 ; dof = N - p = 4
+  MEASURED  RMS(exact model) = 0.3273268353539885718991
+  BINARY64  chat(design) = [5.291502622129181563161, 5.291502622129181234976, 2.333333333333333570798]
+  BINARY64  residuals(design) = [0.2500000000000000968802, -0.5000000000000001548818, 0.2499999999999999364369, 1.233581138472396253036e-17, -0.249999999999999927185, 0.5000000000000001178744, -0.2500000000000000814604]
+  BINARY64  SSE(design) = 0.7500000000000002937374 ; RMS = 0.3273268353539886359979
+  POLICY    max|y| = 6.25 ; ILogB = 2 ; responseScale = 4.0
+  RECOVER   published chat = [2.000000000000000049445, 3.000000000000000013991, 1.500000000000000128865] ; max|chat| = 3.000000000000000013991 ; representable = True
+  NOTE      noisy overdetermined quadratic; residuals and SSE are exact rationals
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.5039355e-13 ; conditioning-scaled 2^-45*kappa*... = 4.0338946e-13
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 3.9968279e-8 ; tau_sigma = 2^-26*max(sigma) = 1.9745748e-8
 
-=== ZERO2  (N=4, d=2, p=3) zero responses ===
-  GUARD     N=4 vs max(2,p)=3 : admissible
-  EXACT     center=0 scale=1 ; xhat = [-1, -0.5, 0.5, 1]
-  BINARY64  center=0 scale=1 ; xhat bits = [0xBFF0000000000000, 0xBFE0000000000000, 0x3FE0000000000000, 0x3FF0000000000000]
-  BINARY64  xhat in [-1,1]: yes
-  EXACT     column sumSquares = [4, 2.5, 2.125] ; norms^2 exact
-  BINARY64  sigma(A_s) = [1.362898721737071770041665, 1.0, 0.377501091769885896189394]
-  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.210497232883753122615702e-15
-  BINARY64  numericalRank = 3 of 3 ; sigma_min/tolerance margin = 311856220332341.8980470303
-  BINARY64  kappa = 3.610317298281766823624718 ; IllConditioningThreshold = 67108864 ; kappa > threshold : False
-  EXACT     normalized-basis coefficients chat = [0, 0, 0]
-  EXACT     residuals = [0, 0, 0, 0] ; SSE = 0
-  MEASURED  exact RMS = sqrt(SSE/N) = 0.0 ; residual dof N-p = 1
-  POLICY    max|y| = 0 ; ILogB = 0 ; responseScale = 1
-  BINARY64  every exact coefficient representable: yes
-  BINARY64  Horner(chat, xhat) = [0, 0, 0, 0]
-  BINARY64  Horner reproduces y exactly: yes
-  RETENTION Extrema = [1.362898721737071770041665, 0.377501091769885896189394] ; FullArray = [1.362898721737071770041665, 1.0, 0.377501091769885896189394]
-  TOLERANCE tau_coef = 2.842170943040401e-14 * max(1,max|chat|) ; tau_kappa = 1.4901161193847656e-08 * max(1,kappa_ref)
+=== NRC2  N=4  p=3  degree=2 ===
+  INPUT     x = [-1.0, -0.5, 0.5, 1.0]
+  INPUT     y = [1.7976931348623157e+308, -1.7976931348623157e+308, -1.7976931348623157e+308, 1.7976931348623157e+308]
+  EXACT     center = 0.0 ; scale = 1.0
+  VIEWS     exact-math  -> rounded-abscissa max delta = 0.0
+  VIEWS     rounded-abscissa -> binary64-power max delta = 0.0
+  VIEWS     binary64-power -> normalized-design max delta = 0.5
+  BINARY64  column sumSquares = [4.0, 2.5, 2.125]
+  BINARY64  column norms      = [2.0, 1.581138830084189761393532, 1.457737973711325185632859]
+  CONVERGE  Jacobi residual = 7.77877e-62 <= bound 2.84217e-12 after 2 sweeps : True
+  BINARY64  sigma(A_s) = [1.362898721737071697990319, 1.000000000000000025224182, 0.3775010917698858762323264]
+  BINARY64  rankTolerance = max(N,p)*MachineEpsilon*sigma_max = 1.210497232883753058621251e-15
+  BINARY64  numericalRank = 3 of 3 ; margin sigma_min/tolerance = 311856220332341.9
+  BINARY64  kappa = 3.61031729828176682 ; threshold = 67108864.0 ; kappa > threshold = False ; kappa/threshold = 5.379792e-8
+  CLASSIFY  computed = success ; expected = success ; MATCH = True
+  EXACT     chat = [-2.996155224770526180242e+308, 0.0, 4.793848359632841888387e+308]
+  EXACT     residuals = [0.0, 0.0, 0.0, 0.0]
+  EXACT     SSE = 0.0 ; dof = N - p = 1
+  MEASURED  RMS(exact model) = 0.0
+  BINARY64  chat(design) = [-5.992310449541052360484e+308, 0.0, 6.988174794050539446225e+308]
+  BINARY64  residuals(design) = [0.0, 0.0, 0.0, 0.0]
+  BINARY64  SSE(design) = 0.0 ; RMS = 0.0
+  POLICY    max|y| = 1.797693134862315708145e+308 ; ILogB = 1023 ; responseScale = 8.988465674311579538647e+307
+  RECOVER   published chat = [-2.996155224770526180242e+308, 0.0, 4.793848359632842171913e+308] ; max|chat| = 4.793848359632842171913e+308 ; representable = False
+  NOTE      DBL_MAX responses; the recovery itself is non-representable (witness below)
+  TOLERANCE tau_coef = 2^-45*max(1,max|chat|) = 1.9861587e+295 ; conditioning-scaled 2^-45*kappa*... = 7.1706632e+295
+  TOLERANCE tau_kappa = 2^-26*max(1,kappa) = 5.379792e-8 ; tau_sigma = 2^-26*max(sigma) = 2.0308774e-8
 
-=== NRC1 erratum: exact value of 1.2 * DBL_MAX ===
-  EXACT     (6/5) * DBL_MAX = 2.157231761834778849774329084780452281577E+308
-  RECORDED  2.1328730305542841e308 (T7.1-R3 / T7.1-VALIDATION / test comment)
-  ERRATUM   recorded decimal / DBL_MAX = 1.186450005950342369689423, not 6/5
+=== magnitude and recovery witnesses ===
+DBL_MAX = 1.797693134862315708145274e+308 ; u = double.Epsilon = 4.940656458412465441765688e-324
+E-1     (6/5)*DBL_MAX = 2.15723176183477884977432908478e+308 ; recorded 2.1328730305542841e308 delta = 2.43587e+306
+SUB1      expected published chat = [1.976262583364986176706275e-323, 9.881312916824930883531376e-324, 1.976262583364986176706275e-323]
+SUB1      every expected coefficient is a nonzero integer multiple of u, so the
+          acceptance bound is the minimum-subnormal unit itself: exact equality,
+          tolerance 0*u = 0 (a relative 2^-45 product would underflow to zero here)
+NRC2      exact chat = [-2.996155224770526180242e+308, 0.0, 4.793848359632841888387e+308] ; max|chat| = 4.793848359632841888387e+308 ; DBL_MAX = 1.797693134862315708145e+308 ; representable = False
+NRC2      1.2*DBL_MAX = 2.157231761834778849774329e+308 (the recorded 2.1328730305542841e308 is an approximation)
 
-=== Resource model v3 (p = d + 1, R in {None, Extrema, FullArray}) ===
-  p=1   W_fit=(93)N+184  M_fit=(96)N+2280  W_evalScalar=7
-  p=2   W_fit=(108)N+254  M_fit=(112)N+2488  W_evalScalar=9
-  p=3   W_fit=(127)N+360  M_fit=(128)N+2712  W_evalScalar=11
-  p=4   W_fit=(150)N+502  M_fit=(144)N+2952  W_evalScalar=13
-  p=7   W_fit=(243)N+1144  M_fit=(192)N+3768  W_evalScalar=19
-  p=11  W_fit=(423)N+2504  M_fit=(256)N+5080  W_evalScalar=27
-  p=1   M_fit boundary: N=10898 -> 1048488 admitted ; N=10899 -> 1048584 rejected
-  p=1   M_attempt boundary: N=10890 -> 1048520 admitted ; N=10891 -> 1048616 rejected (Fit admits N=10891 at 1047816)
-  p=2   M_fit boundary: N=9340 -> 1048568 admitted ; N=9341 -> 1048680 rejected
-  p=2   M_attempt boundary: N=9332 -> 1048472 admitted ; N=9333 -> 1048584 rejected (Fit admits N=9333 at 1047784)
-  p=3   M_fit boundary: N=8170 -> 1048472 admitted ; N=8171 -> 1048600 rejected
-  p=3   M_attempt boundary: N=8164 -> 1048504 admitted ; N=8165 -> 1048632 rejected (Fit admits N=8165 at 1047832)
-  p=4   M_fit boundary: N=7261 -> 1048536 admitted ; N=7262 -> 1048680 rejected
-  p=4   M_attempt boundary: N=7255 -> 1048472 admitted ; N=7256 -> 1048616 rejected (Fit admits N=7256 at 1047816)
-  p=7   M_fit boundary: N=5441 -> 1048440 admitted ; N=5442 -> 1048632 rejected
-  p=7   M_attempt boundary: N=5437 -> 1048472 admitted ; N=5438 -> 1048664 rejected (Fit admits N=5438 at 1047864)
-  p=11  M_fit boundary: N=4076 -> 1048536 admitted ; N=4077 -> 1048792 rejected
-  p=11  M_attempt boundary: N=4073 -> 1048568 admitted ; N=4074 -> 1048824 rejected (Fit admits N=4074 at 1048024)
-  p=2 reproduces the frozen v2 boundaries: Fit 9340/9341, Attempt 9332/9333
+=== resource model v3 admission boundaries (independently recalculated) ===
+d= 0 p= 1  M_fit v3 = 88N+24Np+40p^2+104p+2296 ; Fit admitted N=9340 -> 1048520 ; rejected N=9341 -> 1048632
+             M_attempt v3 = M_fit+800 ; Attempt admitted N=9333 -> 1048536 ; rejected N=9334 -> 1048648 (Fit admits 9334 at 1047848)
+             W_fit v3 = (3p^2+17p+74)N+6p^3+3p^2+19p+145 ; N=2 -> 361 ; N=3 -> 455
+             checkpoint invocations Fit = Np+9N+3p+11 ; N=2 -> 34 ; Attempt = +1 -> 35
+d= 1 p= 2  M_fit v3 = 88N+24Np+40p^2+104p+2296 ; Fit admitted N=7690 -> 1048504 ; rejected N=7691 -> 1048640
+             M_attempt v3 = M_fit+800 ; Attempt admitted N=7684 -> 1048488 ; rejected N=7685 -> 1048624 (Fit admits 7685 at 1047824)
+             W_fit v3 = (3p^2+17p+74)N+6p^3+3p^2+19p+145 ; N=2 -> 483 ; N=3 -> 603
+             checkpoint invocations Fit = Np+9N+3p+11 ; N=2 -> 39 ; Attempt = +1 -> 40
+             accepted v2 for comparison: M_fit = 112N+2488 ; Fit admitted N=9340 -> 1048568 ; rejected N=9341 -> 1048680
+             accepted v2 attempt: 112N+3288 ; admitted N=9332 -> 1048472 ; rejected N=9333 -> 1048584
+d= 2 p= 3  M_fit v3 = 88N+24Np+40p^2+104p+2296 ; Fit admitted N=6535 -> 1048568 ; rejected N=6536 -> 1048728
+             M_attempt v3 = M_fit+800 ; Attempt admitted N=6530 -> 1048568 ; rejected N=6531 -> 1048728 (Fit admits 6531 at 1047928)
+             W_fit v3 = (3p^2+17p+74)N+6p^3+3p^2+19p+145 ; N=3 -> 847 ; N=4 -> 999
+             checkpoint invocations Fit = Np+9N+3p+11 ; N=3 -> 56 ; Attempt = +1 -> 57
+d= 3 p= 4  M_fit v3 = 88N+24Np+40p^2+104p+2296 ; Fit admitted N=5680 -> 1048472 ; rejected N=5681 -> 1048656
+             M_attempt v3 = M_fit+800 ; Attempt admitted N=5676 -> 1048536 ; rejected N=5677 -> 1048720 (Fit admits 5677 at 1047920)
+             W_fit v3 = (3p^2+17p+74)N+6p^3+3p^2+19p+145 ; N=4 -> 1413 ; N=5 -> 1603
+             checkpoint invocations Fit = Np+9N+3p+11 ; N=4 -> 75 ; Attempt = +1 -> 76
+d= 6 p= 7  M_fit v3 = 88N+24Np+40p^2+104p+2296 ; Fit admitted N=4076 -> 1048440 ; rejected N=4077 -> 1048696
+             M_attempt v3 = M_fit+800 ; Attempt admitted N=4073 -> 1048472 ; rejected N=4074 -> 1048728 (Fit admits 4074 at 1047928)
+             W_fit v3 = (3p^2+17p+74)N+6p^3+3p^2+19p+145 ; N=7 -> 4863 ; N=8 -> 5203
+             checkpoint invocations Fit = Np+9N+3p+11 ; N=7 -> 144 ; Attempt = +1 -> 145
+d=10 p=11  M_fit v3 = 88N+24Np+40p^2+104p+2296 ; Fit admitted N=2955 -> 1048440 ; rejected N=2956 -> 1048792
+             M_attempt v3 = M_fit+800 ; Attempt admitted N=2953 -> 1048536 ; rejected N=2954 -> 1048888 (Fit admits 2954 at 1048088)
+             W_fit v3 = (3p^2+17p+74)N+6p^3+3p^2+19p+145 ; N=11 -> 15567 ; N=12 -> 16191
+             checkpoint invocations Fit = Np+9N+3p+11 ; N=11 -> 264 ; Attempt = +1 -> 265
+d= 2 p= 3 Extrema   M_fit v3 = 88N+24Np+40p^2+104p+2296+retention ; admitted N=6534 -> 1048520 ; rejected N=6535 -> 1048680
+d= 2 p= 3 FullArray M_fit v3 = 88N+24Np+40p^2+104p+2296+retention ; admitted N=6534 -> 1048560 ; rejected N=6535 -> 1048720
 
-reference self-consistent: no UNEXPECTED RESULTS
+=== v3 work figures for the fixture shapes (work is asserted at equality) ===
+d=0 N= 3 p= 1  W_fit = 455 ; W_attempt = 499 ; W_evalScalar = 7 ; W_evalBatch(N) = 53
+             checkpoint invocations Fit = 44 ; Attempt = 45
+d=1 N= 5 p= 2  W_fit = 843 ; W_attempt = 891 ; W_evalScalar = 9 ; W_evalBatch(N) = 77
+             checkpoint invocations Fit = 72 ; Attempt = 73
+d=2 N= 5 p= 3  W_fit = 1151 ; W_attempt = 1199 ; W_evalScalar = 11 ; W_evalBatch(N) = 87
+             checkpoint invocations Fit = 80 ; Attempt = 81
+d=3 N= 5 p= 4  W_fit = 1603 ; W_attempt = 1651 ; W_evalScalar = 13 ; W_evalBatch(N) = 97
+             checkpoint invocations Fit = 88 ; Attempt = 89
+d=6 N= 9 p= 7  W_fit = 5543 ; W_attempt = 5599 ; W_evalScalar = 19 ; W_evalBatch(N) = 203
+             checkpoint invocations Fit = 176 ; Attempt = 177
+d=2 N= 4 p= 3  W_fit = 999 ; W_attempt = 1045 ; W_evalScalar = 11 ; W_evalBatch(N) = 76
+             checkpoint invocations Fit = 68 ; Attempt = 69
+d=2 N= 7 p= 3  W_fit = 1455 ; W_attempt = 1507 ; W_evalScalar = 11 ; W_evalBatch(N) = 109
+             checkpoint invocations Fit = 104 ; Attempt = 105
+
+=== summary ===
+all internal consistency, convergence and expected-classification checks passed
