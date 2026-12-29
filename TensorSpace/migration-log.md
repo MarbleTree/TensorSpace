@@ -1103,3 +1103,43 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   `cf549fe495fda7cacfedbf83a54221af86c90fdc`. **T7.2 is not authorized and is not begun.** T0–T6 (including
   T2.6) and T7.0 remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged,
   as is Aetherion's frozen FD5 research protocol set and pinned TensorSpace dependency.
+
+## 2026-12-22 — T7.2-CP0 polynomial regression planning and reference validation (design only)
+
+- **Baseline.** The accepted T7.1 closure head `3df3125f10bfd018bc86a2c86efa7a7ad4038ea6` (implementation
+  and validation head `cf549fe495fda7cacfedbf83a54221af86c90fdc`, hosted `TensorSpace CI` #153 run
+  `50951800156`, Windows and Ubuntu `1081/1081`, F127–F134 closed, `EstimateVersion = 2`). No production
+  source and no accepted test is touched by this delivery.
+- **Delivered.** `docs/T7.2-CP0-DESIGN.md` (numerical contracts N-1…N-19, public contracts and compatibility
+  P-1…P-15, resource and execution contract), `docs/T7.2-NUMERICAL-REFERENCES.md` (independently derived
+  fixtures with predeclared tolerances), `docs/T7.2-IMPLEMENTATION-PLAN.md` (ordered steps, stage extension,
+  inventories), and the substantiating `scripts/t7-2-cp0-numerical-reference.py` with its reproducible
+  output `scripts/t7-2-cp0-numerical-reference-output.txt`.
+- **U-3 resolved.** The polynomial-design checkpoint granularity is fixed: the accepted 26 `CheckExecution`
+  site names and order are unchanged, the p-wide loops checkpoint once per **sample**, the coefficient-recovery
+  site once per **parameter**, and the `p × p` phases once each. Per-phase constants are itemized in §4.3/§4.4
+  of the design document.
+- **Resource model.** `EstimateVersion = 3` is specified for T7.2 with `W_fit(N, p) = (2p² + 9p + 82)N + 18p² + 16p + 150`
+  and `M_fit(N, p) = (16p + 80)N + 8p² + 184p + 2088`, `M_attempt = M_fit + 800`, `M_lateFailure = M_fit + 288`
+  (p-independent domination margin `24N − 8 ≥ 40`), retention charges `Extrema +112/+0` and `FullArray +(8p+128)/(2p−1)`.
+  At `p = 2` these reproduce the frozen v2 figures and the accepted `1 MiB` boundaries `9340`/`9341` (`Fit`) and
+  `9332`/`9333` (`Attempt`, with `Fit` still admitting `9333` at `1 047 784`) exactly. The shipped estimator is
+  unchanged and still publishes `EstimateVersion = 2`, selected for `degree == 1` with `SingularValueRetention == None`.
+- **Reference reconciliation.** The `T7-TEST-PLAN.md` `P1` and `COND1` placeholders are confirmed by independent
+  recalculation (`P1 σ(A_s) = [1.329272353149410249559083, 1.0, 0.4827369999830441451452355]`, `κ = 2.753616054282352841611982`;
+  `COND1 κ = 1375223192.361726524645066`, rank `3 of 3`, rank margin `1091604.536724030914959557`), and the exact-mathematics
+  normalization `x̂ = (2³⁰−1)/(2³⁰+1)` is separated from the binary64 design value `1 − 2⁻²⁹` (difference `1/(2²⁹(2³⁰+1))`).
+  `RDEF1` is decided by the strict rank comparison with margin `4.8646153833893868e-47`, not by a tolerance band.
+- **Administrative errata recorded (no accepted record edited).** **E-1** the `NRC1` decimal `2.1328730305542841e308`
+  is an approximation of `1.2 × DBL_MAX`; the exact value is `(6/5)·(2¹⁰²⁴ − 2⁹⁷¹) = 2.1572317618347788…e308`, so the
+  recorded decimal understates it by `2.44e306` (`1.13 %`) — the fixture classification is unaffected. **E-2** `T7.1-R3-VALIDATION-CORRECTION.md`
+  §5 records the evaluation deadline code as `model.time_budget_exceeded`, whereas the accepted implementation publishes
+  `curve.time_budget_exceeded` (`CurveModelErrorCodes.cs` line 14) and ADR-T7-001 forbids reusing the `model.*` namespace —
+  again no classification change.
+- **Preserved.** D-1…D-24, F127–F134, the frozen v2 formulas, the F128 RMS bit pattern `0x3FD21A1851FF630A` and the
+  F129 computed-availability rule are restated, not altered. No normalization-conditioning claim is made for `d ≥ 2`.
+- **Status.** **T7.2-CP0 planning is complete and ready for architectural review.** It is **not** architecturally accepted;
+  no T7.2 production implementation, test, or `EstimateVersion = 3` code exists, and **T7.2 implementation is not authorized**
+  until CP0 is accepted. T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and are not reopened;
+  Aetherion and DataBench are unchanged.
+
