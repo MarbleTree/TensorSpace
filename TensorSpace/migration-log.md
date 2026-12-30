@@ -1250,7 +1250,15 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   published-model bands `tau_resid_pub` and the band derived from `tau_sse_pub`, never at exact zero; `LARGE1`'s
   sum of squares `2.48961158822727886846e583` is not representable as a `double` and the RMS is still produced
   exactly by the limb-based path. The reference generator runs unchanged at Python 3.12.10 / `mpmath` 1.4.1.
-- **Validation record.** `docs/T7.2-VALIDATION.md`.
+- **Validation record.** `docs/T7.2-VALIDATION.md`. Hosted gate `TensorSpace CI` #158, run `52758502280`,
+  head `66fcaeb1c3c970ee542213a2eb22061632192190`: Ubuntu job `163292964321` and Windows job
+  `163292964703` both succeeded with a Release build at zero warnings and zero errors, `1123/1123`
+  tests (`TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests` 1065,
+  `TensorSpace.Serialization.Json.Tests` 24) with zero failures and zero skips, all three `net10.0`
+  version `1.0.0` packages, and both the scientific and isolated external NuGet consumers. The test
+  total rises from the accepted `1081` because `42` T7.2 tests were added and none removed. The
+  intermediate candidate push `28774c65bd602c2a819dad750c209ef25780ac54` (CI #157, run `52753988576`)
+  reported three `CurveFitPolynomialExecutionTests` failures corrected at the delivered head.
 - **Not claimed.** Formal T7.2 acceptance is **not** recorded: this is an implementation candidate delivered for
   independent review, and no T7.2 closure record is written. T7.3 and T7.4 remain unauthorized and are not begun.
   T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and
