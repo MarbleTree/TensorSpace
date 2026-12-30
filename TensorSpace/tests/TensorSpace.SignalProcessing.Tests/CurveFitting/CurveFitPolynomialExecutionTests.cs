@@ -92,8 +92,9 @@ public class CurveFitPolynomialExecutionTests
     public void TheEntryProbePrecedesTheDegreeGuard()
     {
         // N-3: the preflight execution probe runs before the degree guard, so an entry deadline on
-        // an admissible degree-two fit is curve.time_budget_exceeded at InputValidation, never
-        // curve.invalid_degree at DegreeRejection.
+        // an admissible degree-two fit is curve.time_budget_exceeded, never curve.invalid_degree at
+        // DegreeRejection. F147: the accepted kernel records an execution-control failure at the
+        // TimeBudget stage (ResolveExecutionStage), not at the stage of the checkpoint it reached.
         CurveRegressor regressor = new(phase => TimeSpan.FromMilliseconds(1));
         ObservationSet observations = new([0d, 1d, 2d, 3d, 4d], [1d, 2d, 1d, -2d, -7d], "sample", "unit");
 
@@ -104,6 +105,7 @@ public class CurveFitPolynomialExecutionTests
 
         Assert.False(attempt.Success);
         Assert.Equal(CurveFitErrorCodes.TimeBudgetExceeded, attempt.FailureCode);
+        Assert.Equal(CurveFitFailureStage.TimeBudget, attempt.Stage);
         Assert.Contains("preflight", attempt.FailureMessage, StringComparison.OrdinalIgnoreCase);
         Assert.True(attempt.SolverDiagnostics is null, "no singular value was validated, so nothing is retained");
     }
@@ -132,6 +134,56 @@ public class CurveFitPolynomialExecutionTests
         Assert.Equal(CurveFitFailureStage.TimeBudget, attempt.Stage);
         Assert.Equal("numerical-rank classification", visited[visited.Count - 1]);
         Assert.True(attempt.SolverDiagnostics is null, "an execution-control failure publishes no payload");
+    }
+
+    [Fact]
+    public void TheEntryProbePrecedesAnInvalidDegree()
+    {
+        // F146.7: the probe precedes the degree guard, so an out-of-contract degree still reports the
+        // execution-control failure (at the accepted TimeBudget / Cancellation stages) rather than
+        // curve.invalid_degree at DegreeRejection.
+        CurveRegressor regressor = new(phase => TimeSpan.FromMilliseconds(1));
+        ObservationSet observations = new([0d, 1d, 2d], [1d, 2d, 3d], "sample", "unit");
+
+        CurveFitAttempt deadline = regressor.Attempt(observations, new CurveFitOptions(degree: -1), TimedContext());
+        Assert.False(deadline.Success);
+        Assert.Equal(CurveFitErrorCodes.TimeBudgetExceeded, deadline.FailureCode);
+        Assert.Equal(CurveFitFailureStage.TimeBudget, deadline.Stage);
+        Assert.Contains("preflight", deadline.FailureMessage, StringComparison.OrdinalIgnoreCase);
+
+        CurveFitAttempt beyondCeiling = regressor.Attempt(observations, new CurveFitOptions(degree: 63), TimedContext());
+        Assert.False(beyondCeiling.Success);
+        Assert.Equal(CurveFitErrorCodes.TimeBudgetExceeded, beyondCeiling.FailureCode);
+        Assert.Equal(CurveFitFailureStage.TimeBudget, beyondCeiling.Stage);
+
+        using CancellationTokenSource cancellation = new();
+        cancellation.Cancel();
+        CurveFitAttempt cancelled = regressor.Attempt(
+            observations,
+            new CurveFitOptions(degree: 63),
+            new NumericContext(cancellationToken: cancellation.Token));
+        Assert.False(cancelled.Success);
+        Assert.Equal(CurveFitErrorCodes.CancellationRequested, cancelled.FailureCode);
+        Assert.Equal(CurveFitFailureStage.Cancellation, cancelled.Stage);
+        Assert.Contains("preflight", cancelled.FailureMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AnInvalidRetentionEnumIsAnEntryPointProgrammingError()
+    {
+        // F146.6: a with-expression bypasses the constructor, so the regressor validates the retention
+        // enum at the accepted entry-point programming-error position, before the degree guard.
+        CurveRegressor regressor = new();
+        ObservationSet observations = new([0d, 1d, 2d, 3d, 4d], [1d, 2d, 1d, -2d, -7d], "sample", "unit");
+        CurveFitOptions malformed = new CurveFitOptions(degree: 2) with { SingularValueRetention = (CurveSingularValueRetention)99 };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => regressor.Fit(observations, malformed, Context()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => regressor.Attempt(observations, malformed, Context()));
+
+        // The programming error precedes the degree guard, so an out-of-contract degree with a
+        // malformed retention value is still the programming error.
+        CurveFitOptions bothMalformed = new CurveFitOptions(degree: 63) with { SingularValueRetention = (CurveSingularValueRetention)99 };
+        Assert.Throws<ArgumentOutOfRangeException>(() => regressor.Fit(observations, bothMalformed, Context()));
     }
 
     private static int CountCheckpoints(int degree, int sampleCount, CurveSingularValueRetention retention = CurveSingularValueRetention.None)

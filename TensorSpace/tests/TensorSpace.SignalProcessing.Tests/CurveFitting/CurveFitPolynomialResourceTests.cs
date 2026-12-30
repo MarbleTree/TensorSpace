@@ -98,8 +98,8 @@ public class CurveFitPolynomialResourceTests
         // The accepted v2 boundary 112N + 2488 is asserted by CurveFitResourceTests for
         // degree one with retention None. With retention enabled the fit selects v3, so the
         // degree-one figure is 136N + 2664 plus the retention surcharge of section 4.3.
-        // Extrema adds 112 bytes, giving 136N + 2776: admitted at N = 7689 (1048568),
-        // rejected at N = 7690 (1048704).
+        // Extrema adds 112 bytes, giving 136N + 2776: admitted at N = 7689 (1048480),
+        // rejected at N = 7690 (1048616).
         ExpectAdmitted(1, 7_689, CurveSingularValueRetention.Extrema, MemoryBoundaryContext());
         ExpectRejected(1, 7_690, CurveSingularValueRetention.Extrema, MemoryBoundaryContext());
     }
@@ -108,7 +108,7 @@ public class CurveFitPolynomialResourceTests
     public void MemoryBoundary_DegreeOneFullArrayAddsTheArrayCharge()
     {
         // FullArray adds 8p + 128 = 144 bytes at p = 2, giving 136N + 2808: admitted at
-        // N = 7689 (1048600), rejected at N = 7690 (1048736).
+        // N = 7689 (1048512), rejected at N = 7690 (1048648).
         ExpectAdmitted(1, 7_689, CurveSingularValueRetention.FullArray, MemoryBoundaryContext());
         ExpectRejected(1, 7_690, CurveSingularValueRetention.FullArray, MemoryBoundaryContext());
     }
@@ -152,7 +152,7 @@ public class CurveFitPolynomialResourceTests
     public void WorkBoundary_DegreeOneCarriesTheOrderingCharge()
     {
         // 121N + 229 plus the Extrema ordering charge of P-9 (p - 1 = 1 unit), giving
-        // 121N + 230: admitted at N = 24791 (2999961), rejected at N = 24792 (3000082).
+        // 121N + 230: admitted at N = 24791 (2999941), rejected at N = 24792 (3000062).
         ExpectAdmitted(1, 24_791, CurveSingularValueRetention.Extrema, WorkBoundaryContext());
         ExpectRejected(1, 24_792, CurveSingularValueRetention.Extrema, WorkBoundaryContext());
     }

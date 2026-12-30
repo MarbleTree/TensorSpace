@@ -45,6 +45,13 @@ public sealed class CurveFitResult
             throw new ArgumentException("A curve-fit result carries at least one normalized-basis coefficient.");
         }
 
+        // T7.2 F145: the requested degree and the coefficient count are one quantity, so a result
+        // cannot advertise a degree its coefficient array does not carry.
+        if (options.Degree + 1 != normalizedCoefficients.Length)
+        {
+            throw new ArgumentException("The requested degree must agree with the normalized-basis coefficient count.");
+        }
+
         if (independentValues.Length < Math.Max(2, normalizedCoefficients.Length))
         {
             throw new ArgumentException("A curve-fit result requires at least max(2, parameter count) training observations.");

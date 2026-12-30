@@ -26,9 +26,11 @@ public sealed record CurveFitOptions
 
     public bool RetainSource { get; }
 
-    // T7.2 P-1: the accepted constructor signature is not extended positionally, so the additive
+    // T7.2 P-1/F144: the accepted constructor signature is not extended positionally, so the additive
     // retention API is the record with-expression (options with { SingularValueRetention = ... }).
-    // A with-expression bypasses the constructor, so the regressor validates this enum at the
-    // accepted entry-point programming-error position instead (T7.2-CP0-DESIGN.md P-1).
-    public CurveSingularValueRetention SingularValueRetention { get; set; } = CurveSingularValueRetention.None;
+    // The field is init-only, so a with-expression may derive a new record but no assignment can
+    // mutate an options record a published result already carries. A with-expression still bypasses
+    // the constructor, so the regressor validates this enum at the accepted entry-point
+    // programming-error position instead (T7.2-CP0-DESIGN.md P-1).
+    public CurveSingularValueRetention SingularValueRetention { get; init; } = CurveSingularValueRetention.None;
 }

@@ -67,6 +67,13 @@ public class CurveFitPolynomialExtremeTests
         Assert.True(fit.IsSuccess, "the warning policy admits the fit");
         CurveFitResult result = fit.Value;
 
+        // F146.5: the warning policy publishes the ill-conditioning warning exactly once, on the
+        // result and in its diagnostics, with the accepted curve.ill_conditioned code.
+        NumericWarning warning = Assert.Single(fit.Warnings);
+        Assert.Equal(CurveFitErrorCodes.IllConditioned, warning.Code);
+        Assert.True(warning.Message.Contains("condition number", StringComparison.OrdinalIgnoreCase), "the warning names the conditioning decision");
+        Assert.Contains(result.Diagnostics.Warnings, item => item.Code == CurveFitErrorCodes.IllConditioned);
+
         Assert.True(0 == result.ResidualDegreesOfFreedom, "dof is N - p = 3 - 3");
 
         // F138/F142: the admissible band is the conditioning-scaled one built from the published

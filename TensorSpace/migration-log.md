@@ -1264,3 +1264,45 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and
   DataBench are unchanged.
 
+## 2026-12-30 — T7.2-R1 targeted implementation correction (F144–F147, no redesign)
+
+- **Baseline.** `4153086846fa43c1e2ce7865acdb5c2e8d55a07b`, the T7.2 implementation candidate, conditionally
+  accepted by independent implementation review with CI #158 and #159 green at `1123` tests per platform.
+- **Disposition.** Only `F144`–`F147` are resolved. The polynomial regression architecture, numerical kernel,
+  coefficient recovery, exact residual RMS and the v3 resource-estimation formulas are approved and unchanged;
+  no redesign is authorized or performed, no artificial coefficient clamping is introduced for `SUB2`, the exact
+  residual RMS implementation is preserved, T7.1 compatibility is preserved, and no new dependency,
+  serialization schema or package version is introduced.
+- **F144.** `CurveFitOptions.SingularValueRetention` changes from a `set` accessor to `init`, so a `with`-expression
+  derives a new record and no assignment can mutate the options record a published result already carries. The
+  accepted constructor signature, the default retention `None`, the `with`-expression API and the regressor-entry
+  enum validation are unchanged.
+- **F145.** `CurveSolverDiagnostics` validates its payload, not only its shape: every retained value is finite and
+  non-negative, the `FullArray` publication is non-increasing, its length equals `ParameterCount`, and its first and
+  last values are exactly the declared extrema, while `Extrema` retains an empty array. `CurveFitResult` rejects a
+  result whose `Options.Degree + 1` disagrees with the coefficient count. The F137 successful-`Attempt`/result
+  diagnostics object identity is preserved. New suite `CurveSolverDiagnosticsInvariantTests` (13) adds direct
+  invariant-rejection tests; the numerical failure classification and the P-8 publication policy are unchanged.
+- **F146.** New suite `CurveFitPolynomialAdmissionTests` (5) parameterizes the degree-dependent `Fit`/`Attempt`
+  inventories and admission boundaries, the exact-budget admission with one-unit-below rejection including the
+  `Extrema` (`p - 1`) and `FullArray` (`2p - 1`) work surcharges, the degree-zero and higher-degree scalar
+  (`2p + 5`) and batch (`(2p + 5)N + 32`) evaluation boundaries with the `480` and `32N + 304` memory figures, and
+  the default-budget rejection at the published ceiling `degree = 62` (`W_fit = 2 335 368`, `M_fit = 268 408`) as
+  `curve.resource_budget_exceeded` at `ResourceBudget`. `D0MINIMUM_…` adds degree-zero `N = 2` with `dof = 1`;
+  `COND1_AllowWithWarningPublishesTheIllConditionedCoefficients` asserts the single `curve.ill_conditioned` warning;
+  `TheEntryProbePrecedesAnInvalidDegree` and `AnInvalidRetentionEnumIsAnEntryPointProgrammingError` (2) add the
+  entry-probe precedence at the accepted `TimeBudget`/`Cancellation` stages and the entry-point enum validation.
+- **F147.** Administrative erratum **E-3** is recorded in `docs/T7.2-CP0-DESIGN.md` §5: N-3 states an entry deadline
+  or cancellation "at stage `InputValidation`", while the accepted kernel resolves an execution-control error code to
+  its own stage (`CurveRegressor.ResolveExecutionStage`, line 828) and publishes `TimeBudget` for a deadline and
+  `Cancellation` for a cancellation; the precedence claim is unchanged. The arithmetic comments in
+  `CurveFitPolynomialResourceTests` are corrected to the exact v3 figures (`136N + 2776` gives `1048480`/`1048616`,
+  `136N + 2808` gives `1048512`/`1048648`, `121N + 230` gives `2999941`/`3000062`).
+- **Validation record.** `docs/T7.2-VALIDATION.md` §8 records the F144–F147 evidence. Local gate: Release build at
+  zero errors and zero warnings; `1145` tests (`TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests` 1087,
+  `TensorSpace.Serialization.Json.Tests` 24) with zero failures and zero skips — `22` tests added over the `1123`
+  delivered by the candidate and no accepted test removed.
+- **Not claimed.** Formal T7.2 acceptance is **not** recorded: the T7.2-R1 candidate is delivered for independent
+  re-review, and no T7.2 closure record is written. T7.3 and T7.4 remain unauthorized and are not begun. T7.1, T7.0-R3
+  and T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged.
+

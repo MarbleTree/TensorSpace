@@ -97,6 +97,32 @@ public class CurveFitPolynomialTests
         Assert.True(guarded.SolverDiagnostics is null, "no singular value exists, so P-8 publishes no solver diagnostics");
     }
 
+    // ---------------- F146.4: the degree-zero minimum shape keeps one residual degree of freedom ----------------
+
+    [Fact]
+    public void D0MINIMUM_DegreeZeroAtTwoObservationsKeepsOneResidualDegreeOfFreedom()
+    {
+        // F141: dof is N - p, so d = 0 at N = 2 gives 1, not 0.
+        ObservationSet observations = new([0d, 1d], [2d, 4d], "sample", "unit");
+
+        NumericResult<CurveFitResult> fit = _regressor.Fit(observations, new CurveFitOptions(degree: 0), Context());
+
+        Assert.True(fit.IsSuccess, "N = 2 is admissible at degree zero because N >= max(2, p) = 2");
+        CurveFitResult result = fit.Value;
+
+        Assert.Equal(0, result.Degree);
+        Assert.Equal(2, result.Count);
+        Assert.True(1 == result.ResidualDegreesOfFreedom, "dof is N - p = 2 - 1");
+        Assert.Equal(1, result.Diagnostics.ParameterCount);
+        Assert.Equal(1, result.Diagnostics.NumericalRank);
+        Assert.True(Math.Abs(result.NormalizedCoefficients[0] - 3d) <= TauScale * 3d, "c0 must match the mean within tau_coef");
+        Assert.True(Math.Abs(result.ResidualRootMeanSquare - 1d) <= TauScale, "the RMS of [2, 4] about 3 is 1");
+
+        CurveFitAttempt attempt = _regressor.Attempt(observations, new CurveFitOptions(degree: 0), Context());
+        Assert.True(attempt.Success, "the wrapper is admitted at the same shape");
+        Assert.Equal(CurveFitFailureStage.ResultPublication, attempt.Stage);
+    }
+
     // ---------------- P1 ----------------
 
     [Fact]
@@ -176,6 +202,33 @@ public class CurveFitPolynomialTests
 
         CurveFitAttempt unretained = _regressor.Attempt(observations, new CurveFitOptions(degree: 2), Context());
         Assert.True(unretained.Result!.SolverDiagnostics! is null, "retention None allocates nothing");
+    }
+
+    // ---------------- F144: retention options are immutable ----------------
+
+    [Fact]
+    public void RetentionOptions_ADerivedRecordCannotChangeAPublishedResult()
+    {
+        // F144: SingularValueRetention is init-only, so a with-expression derives a new record and
+        // no assignment can mutate the options record a published result already carries.
+        CurveFitOptions original = new CurveFitOptions(degree: 2);
+        CurveFitOptions derived = original with { SingularValueRetention = CurveSingularValueRetention.Extrema };
+
+        ObservationSet observations = new([0d, 1d, 2d, 3d, 4d], [1d, 2d, 1d, -2d, -7d], "sample", "unit");
+        NumericResult<CurveFitResult> fit = _regressor.Fit(observations, original, Context());
+        Assert.True(fit.IsSuccess, "the unretained fit is admitted");
+
+        Assert.True(fit.Value.Options == original, "the result carries the caller's options instance");
+        Assert.True(original.SingularValueRetention == CurveSingularValueRetention.None, "the original record keeps its default");
+        Assert.True(derived.SingularValueRetention == CurveSingularValueRetention.Extrema, "the derived record carries the retention");
+        Assert.True(fit.Value.Options.SingularValueRetention == CurveSingularValueRetention.None, "the published result's retention view is unchanged by the derivation");
+        Assert.True(fit.Value.SolverDiagnostics is null, "the published result kept the unretained publication policy");
+
+        NumericResult<CurveFitResult> retained = _regressor.Fit(observations, derived, Context());
+        Assert.True(retained.IsSuccess, "the derived record is a valid option set");
+        Assert.True(retained.Value.Options != original, "the derived record is a distinct instance");
+        Assert.True(retained.Value.Options.SingularValueRetention == CurveSingularValueRetention.Extrema, "the derived fit publishes retention");
+        Assert.True(original.SingularValueRetention == CurveSingularValueRetention.None, "fitting with the derived record cannot mutate the original");
     }
 
     // ---------------- CUB1 ----------------

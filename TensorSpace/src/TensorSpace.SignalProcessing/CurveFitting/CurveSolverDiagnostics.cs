@@ -50,6 +50,33 @@ public sealed class CurveSolverDiagnostics
             throw new ArgumentException("Solver diagnostics require finite, non-negative, correctly ordered singular-value extrema.");
         }
 
+        // T7.2 F145: the carrier validates its own payload, not only its shape. Extrema retains no
+        // array (the count check above already forces that), so the per-value rules apply to the
+        // FullArray publication, whose declared extrema must be exactly its first and last values
+        // (T7.2-CP0-DESIGN.md P-9).
+        if (retention == CurveSingularValueRetention.FullArray)
+        {
+            for (int index = 0; index < singularValues.Length; index++)
+            {
+                double value = singularValues[index];
+                if (!double.IsFinite(value) || value < 0)
+                {
+                    throw new ArgumentException("Every retained singular value must be finite and non-negative.");
+                }
+
+                if (index > 0 && !(singularValues[index - 1] >= value))
+                {
+                    throw new ArgumentException("Retained singular values must be published in non-increasing order.");
+                }
+            }
+
+            if (singularValues[0] != maximumSingularValue
+                || singularValues[singularValues.Length - 1] != minimumSingularValue)
+            {
+                throw new ArgumentException("The declared extrema must be the first and last values of the retained array.");
+            }
+        }
+
         DesignConvention = designConvention;
         Retention = retention;
         SampleCount = sampleCount;
