@@ -59,19 +59,25 @@ public class CurveFailureClassificationTests
     [Fact]
     public void DegreeGuardPrecedesEveryNumericalCheck()
     {
-        ObservationSet observations = new([0d, 1d, 2d], [3d, 5d, 7d], "sample", "unit");
+        // T7.2 (docs/T7.2-CP0-DESIGN.md section 7): authorized degree-zero and higher-degree support
+        // supersedes the accepted stage-restriction assertions. The guard now rejects only degrees
+        // outside [0, MaximumPolynomialDegree]; the negative-degree assertions below stay in force.
+        ObservationSet observations = new([0d, 1d, 2d, 3d], [3d, 5d, 7d, 11d], "sample", "unit");
 
         NumericResult<CurveFitResult> degreeZero = _regressor.Fit(observations, new CurveFitOptions(degree: 0), Context());
-        Assert.False(degreeZero.IsSuccess);
-        Assert.Equal(CurveFitErrorCodes.InvalidDegree, degreeZero.ErrorCode);
+        Assert.True(degreeZero.IsSuccess, "degree zero is admissible");
 
         NumericResult<CurveFitResult> degreeTwo = _regressor.Fit(observations, new CurveFitOptions(degree: 2), Context());
-        Assert.False(degreeTwo.IsSuccess);
-        Assert.Equal(CurveFitErrorCodes.InvalidDegree, degreeTwo.ErrorCode);
-        Assert.Contains("not implemented", degreeTwo.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(degreeTwo.IsSuccess, "degree two is admissible");
 
-        CurveFitAttempt degreeRejected = _regressor.Attempt(observations, new CurveFitOptions(degree: 3), Context());
-        Assert.Equal(CurveFitFailureStage.DegreeRejection, degreeRejected.Stage);
+        CurveFitAttempt degreeThree = _regressor.Attempt(observations, new CurveFitOptions(degree: 3), Context());
+        Assert.True(degreeThree.Success, "degree three is admissible");
+        Assert.Equal(CurveFitFailureStage.ResultPublication, degreeThree.Stage);
+
+        CurveFitAttempt beyondCeiling = _regressor.Attempt(observations, new CurveFitOptions(degree: CurveRegressor.MaximumPolynomialDegree + 1), Context());
+        Assert.False(beyondCeiling.Success);
+        Assert.Equal(CurveFitFailureStage.DegreeRejection, beyondCeiling.Stage);
+        Assert.Equal(CurveFitErrorCodes.InvalidDegree, beyondCeiling.FailureCode);
     }
 
     [Fact]

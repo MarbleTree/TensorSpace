@@ -1198,3 +1198,61 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   review and final validation. T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed; Aetherion and
   DataBench are unchanged.
 
+## 2026-12-30 — T7.2-CP0 architectural acceptance (planning gate closed; implementation authorized)
+
+- **Reviewed artefact.** `T7.2-CP0-R2` at commit `dc58d1c4261fb22aca2ca707caf00beeea77dbd0`, with companions
+  `docs/T7.2-CP0-DESIGN.md`, `docs/T7.2-NUMERICAL-REFERENCES.md`, `docs/T7.2-IMPLEMENTATION-PLAN.md`,
+  `docs/T7.2-CP0-R1-REVIEW-REFINEMENT.md` and `docs/T7.2-CP0-R2-REVIEW-REFINEMENT.md`, substantiated by
+  `scripts/t7-2-cp0-numerical-reference.py` and `scripts/t7-2-cp0-numerical-reference-output.txt`.
+- **Decision.** Independent architectural review of `T7.2-CP0-R2` is **accepted**. Findings `F140`–`F143` are accepted
+  with the dispositions recorded in `docs/T7.2-CP0-R2-REVIEW-REFINEMENT.md`; **no CP0-R3 is required** and the CP0
+  planning gate is **formally closed**.
+- **Authorization.** Production implementation of T7.2 is authorized and proceeds in the ordered steps of
+  `docs/T7.2-IMPLEMENTATION-PLAN.md` under the corrected contracts of the three artefacts named above. The accepted
+  T7.1 degree-one behaviour, public contracts and frozen v2 resource estimates are preserved; the retention surcharges
+  are included in degree-one v3 admission testing; the exact-zero recovery and the nonzero-underflow distinction are
+  preserved with no coefficient clamping; exact residual RMS is preserved for large-magnitude fixtures without requiring
+  the exact `SSE` to be representable as a `double`; the documented reference-generator dependency versions
+  (Python 3.12.10, `mpmath` 1.4.1) are used unchanged; Aetherion and DataBench are unchanged.
+- **Not claimed.** This entry records **planning-gate acceptance only**. Formal T7.2 acceptance is **not** recorded:
+  no T7.2 production implementation, no T7.2 test, no `EstimateVersion = 3` code and no T7.2 validation or closure
+  record exists in this entry, and formal T7.2 acceptance remains subject to independent implementation review and
+  final validation. T7.3 (derivatives and extrapolation) and T7.4 (extended goodness-of-fit diagnostics) remain
+  unauthorized and are not begun. T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and are not
+  reopened; Aetherion and DataBench are unchanged.
+
+## 2026-12-30 — T7.2 implementation candidate (polynomial regression, degree zero and degree two and higher)
+
+- **Baseline.** `dc58d1c4261fb22aca2ca707caf00beeea77dbd0` (`T7.2-CP0-R2`), the accepted planning head whose
+  architectural acceptance is recorded above.
+- **Production change.** The shared `CurveRegressor.Fit`/`Attempt` kernel is generalized to `p = degree + 1`
+  parameters: iterative monomial powers (never `Math.Pow`, never Horner) keep the degree-one design prefix
+  bit-identical; the degree-zero degenerate convention publishes `CenterX = xmin`, `ScaleX = 1` while `d >= 1`
+  keeps `curve.rank_deficient` at `CoordinateNormalization`; the four degree-dependent checkpoint sites
+  (`design-column norm calculation`, `SVD singular-value validation`, `numerical-rank classification`,
+  `coefficient rescaling`) are added without introducing a new site; `dof = N - p`; the generalized recovery
+  and Horner evaluation replace the degree-one-only helpers. New files `CurveSingularValueRetention.cs`,
+  `CurveDesignConvention.cs`, `CurveSolverDiagnostics.cs`; `CurveFitFailureStage` gains the defensive ordinals
+  `BackendDimensionLimit = 17` and `PolynomialDimensionOverflow = 18`; `CurveFitTrace` gains
+  `SingularValueValidated`. `CurveResourceEstimator` ships `EstimateVersion = 3` with the itemized v3
+  inventories and the retention surcharges, selecting the frozen v2 model only for `degree == 1` with
+  `retention == None` on the fit surface and for `CurveModelSnapshot.Degree == 1` on the evaluation surface.
+  `CurveModelParameters`, `CurveModelSnapshot` and `CurveModelEvaluator` accept `Length >= 1` and carry `Degree`.
+- **Tests.** New suites `CurveFitPolynomialTests` (13), `CurveFitPolynomialExtremeTests` (11),
+  `CurveFitPolynomialResourceTests` (12) and `CurveFitPolynomialExecutionTests` (6) cover the §3 fixtures
+  `D0-*`, `P1`, `CUB1`, `HI1`, `IRR1`, `OFF1`, `UDEF1`, `RDEF1`, `COND1`, `NRC2`, `SUB1`, `SUB2`, `ZERO2`,
+  `LARGE1`, `NOISY1`, `L1PRES`, both retention modes, the F137 object sharing, the §4.5 admission boundaries
+  including the degree-one v3 retention surcharges, and the §4.1 checkpoint totals. Exactly the three
+  stage-restriction assertions of `docs/T7.2-CP0-DESIGN.md` §7 are superseded.
+- **Deviations recorded.** `SUB2` is classified `curve.numerical_failure` at `CoefficientRecovery` because the
+  pinned vendor returns a non-zero solved coefficient that underflows (N-14 case (b)); `ZERO2` covers the
+  exactly-zero case (a) and no coefficient is clamped. Published residuals and RMS are asserted inside the
+  published-model bands `tau_resid_pub` and the band derived from `tau_sse_pub`, never at exact zero; `LARGE1`'s
+  sum of squares `2.48961158822727886846e583` is not representable as a `double` and the RMS is still produced
+  exactly by the limb-based path. The reference generator runs unchanged at Python 3.12.10 / `mpmath` 1.4.1.
+- **Validation record.** `docs/T7.2-VALIDATION.md`.
+- **Not claimed.** Formal T7.2 acceptance is **not** recorded: this is an implementation candidate delivered for
+  independent review, and no T7.2 closure record is written. T7.3 and T7.4 remain unauthorized and are not begun.
+  T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and
+  DataBench are unchanged.
+

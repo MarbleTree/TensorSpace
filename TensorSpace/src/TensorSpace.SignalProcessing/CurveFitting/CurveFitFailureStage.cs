@@ -19,4 +19,8 @@ public enum CurveFitFailureStage
     ResultPublication = 14,
     Cancellation = 15,
     TimeBudget = 16,
+
+    // T7.2 P-11: appended only, so accepted ordinals 0..16 are unchanged.
+    BackendDimensionLimit = 17,
+    PolynomialDimensionOverflow = 18,
 }

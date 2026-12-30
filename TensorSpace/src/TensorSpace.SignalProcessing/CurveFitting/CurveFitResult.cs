@@ -21,6 +21,7 @@ public sealed class CurveFitResult
         double residualRootMeanSquare,
         int residualDegreesOfFreedom,
         CurveFitDiagnostics diagnostics,
+        CurveSolverDiagnostics? solverDiagnostics,
         ObservationSet? source)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -39,14 +40,14 @@ public sealed class CurveFitResult
             throw new ArgumentException("Fitted and residual values must align one-to-one with the training coordinates.");
         }
 
-        if (normalizedCoefficients.Length != 2)
+        if (normalizedCoefficients.Length < 1)
         {
-            throw new ArgumentException("A degree-one curve-fit result carries exactly two normalized-basis coefficients.");
+            throw new ArgumentException("A curve-fit result carries at least one normalized-basis coefficient.");
         }
 
-        if (independentValues.Length < 2)
+        if (independentValues.Length < Math.Max(2, normalizedCoefficients.Length))
         {
-            throw new ArgumentException("A degree-one curve-fit result requires at least two training observations.");
+            throw new ArgumentException("A curve-fit result requires at least max(2, parameter count) training observations.");
         }
 
         for (int index = 0; index < normalizedCoefficients.Length; index++)
@@ -89,6 +90,31 @@ public sealed class CurveFitResult
             throw new ArgumentException("The source reference is populated only when RetainSource is set.");
         }
 
+        // T7.2 P-8: the solver-diagnostics carrier is present iff retention is not None, and its
+        // published shape agrees with the retention mode and the result's own dimensions.
+        if (solverDiagnostics is not null)
+        {
+            if (options.SingularValueRetention == CurveSingularValueRetention.None)
+            {
+                throw new ArgumentException("Solver diagnostics are published only when singular-value retention is requested.");
+            }
+
+            int expectedSingularValueCount = options.SingularValueRetention == CurveSingularValueRetention.FullArray
+                ? normalizedCoefficients.Length
+                : 0;
+            if (solverDiagnostics.SampleCount != independentValues.Length
+                || solverDiagnostics.ParameterCount != normalizedCoefficients.Length
+                || solverDiagnostics.Retention != options.SingularValueRetention
+                || solverDiagnostics.SingularValues.Length != expectedSingularValueCount)
+            {
+                throw new ArgumentException("Solver diagnostics must agree with the retention mode and the result dimensions.");
+            }
+        }
+        else if (options.SingularValueRetention != CurveSingularValueRetention.None)
+        {
+            throw new ArgumentException("A retention-requesting successful fit must publish solver diagnostics.");
+        }
+
         Options = options;
         IndependentValues = independentValues;
         IndependentUnit = independentUnit;
@@ -103,6 +129,7 @@ public sealed class CurveFitResult
         ResidualRootMeanSquare = residualRootMeanSquare;
         ResidualDegreesOfFreedom = residualDegreesOfFreedom;
         Diagnostics = diagnostics;
+        SolverDiagnostics = solverDiagnostics;
         Source = source;
     }
 
@@ -134,9 +161,14 @@ public sealed class CurveFitResult
 
     public CurveFitDiagnostics Diagnostics { get; }
 
+    public CurveSolverDiagnostics? SolverDiagnostics { get; }
+
     public ObservationSet? Source { get; }
 
     public int Count => IndependentValues.Length;
+
+    // T7.2 P-2: the degree is derived from the normalized-basis coefficient count.
+    public int Degree => NormalizedCoefficients.Length - 1;
 
     // Complete bridge (F117): the snapshot carries the units, coefficients, normalization
     // record and training bounds, so it never requires the ObservationSet.

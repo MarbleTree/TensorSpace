@@ -13,7 +13,8 @@ public sealed class CurveFitAttempt
         string? failureCode,
         string? failureMessage,
         ImmutableArray<NumericWarning> warnings,
-        CurveFitFailureDiagnostics? failureDiagnostics)
+        CurveFitFailureDiagnostics? failureDiagnostics,
+        CurveSolverDiagnostics? solverDiagnostics)
     {
         if (!Enum.IsDefined(stage))
         {
@@ -36,6 +37,18 @@ public sealed class CurveFitAttempt
             {
                 throw new ArgumentException("A successful attempt carries no failure code, message or diagnostics.");
             }
+
+            // T7.2 F137: a successful attempt carries solver diagnostics only when the wrapped result
+            // does, and it is the same immutable object rather than a second allocation or a copy.
+            if (result.SolverDiagnostics is not null && result.SolverDiagnostics != solverDiagnostics)
+            {
+                throw new ArgumentException("A successful attempt must share the solver diagnostics of its wrapped result.");
+            }
+
+            if (result.SolverDiagnostics is null && solverDiagnostics is not null)
+            {
+                throw new ArgumentException("A successful attempt publishes no solver diagnostics its result does not carry.");
+            }
         }
         else
         {
@@ -53,6 +66,12 @@ public sealed class CurveFitAttempt
             {
                 throw new ArgumentException("An execution-control failure never carries a diagnostics payload.");
             }
+
+            // T7.2 P-8: an execution-control failure exposes no numerical payload of either kind.
+            if (IsExecutionControlFailure(failureCode) && solverDiagnostics is not null)
+            {
+                throw new ArgumentException("An execution-control failure never carries solver diagnostics.");
+            }
         }
 
         Success = success;
@@ -62,6 +81,7 @@ public sealed class CurveFitAttempt
         FailureMessage = failureMessage;
         Warnings = warnings;
         FailureDiagnostics = failureDiagnostics;
+        SolverDiagnostics = solverDiagnostics;
     }
 
     public bool Success { get; }
@@ -77,6 +97,8 @@ public sealed class CurveFitAttempt
     public ImmutableArray<NumericWarning> Warnings { get; }
 
     public CurveFitFailureDiagnostics? FailureDiagnostics { get; }
+
+    public CurveSolverDiagnostics? SolverDiagnostics { get; }
 
     private static bool IsExecutionControlFailure(string errorCode)
     {

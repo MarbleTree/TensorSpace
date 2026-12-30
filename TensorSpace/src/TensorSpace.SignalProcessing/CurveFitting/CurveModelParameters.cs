@@ -29,9 +29,9 @@ public sealed class CurveModelParameters
             throw new ArgumentException("Model parameters require finite, correctly ordered training coordinate bounds.");
         }
 
-        if (coefficients.IsDefault || coefficients.Length != 2)
+        if (coefficients.IsDefault || coefficients.Length < 1)
         {
-            throw new ArgumentException("Model parameters require exactly two normalized monomial coefficients.");
+            throw new ArgumentException("Model parameters require at least one normalized monomial coefficient.");
         }
 
         for (int index = 0; index < coefficients.Length; index++)
@@ -48,6 +48,7 @@ public sealed class CurveModelParameters
         }
 
         TrainingSampleCount = trainingSampleCount;
+        Degree = coefficients.Length - 1;
         CenterX = centerX;
         ScaleX = scaleX;
         TrainingXMin = trainingXMin;
@@ -58,6 +59,9 @@ public sealed class CurveModelParameters
     }
 
     public int TrainingSampleCount { get; }
+
+    // T7.2 P-3: the degree is carried as model metadata, derived from the coefficient count.
+    public int Degree { get; }
 
     public double CenterX { get; }
 

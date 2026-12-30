@@ -10,9 +10,13 @@ public sealed class CurveModelSnapshot
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(parameters);
 
-        if (parameters.TrainingSampleCount < 2)
+        // T7.2 P-4: the training sample count must satisfy the same N >= max(2, p) contract the fit
+        // enforces, so degree zero admits N >= 2 and degree d admits N >= d + 1.
+        if (parameters.TrainingSampleCount < Math.Max(2, parameters.Degree + 1))
         {
-            throw new ArgumentException("A degree-one curve model requires at least two training observations.", nameof(parameters));
+            throw new ArgumentException(
+                "A curve model requires at least max(2, degree + 1) training observations.",
+                nameof(parameters));
         }
 
         if (fitProvenance is not null)

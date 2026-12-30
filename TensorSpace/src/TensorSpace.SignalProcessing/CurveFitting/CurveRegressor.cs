@@ -17,6 +17,15 @@ public sealed class CurveRegressor
     // The unbiased exponent of the smallest positive normal binary64 value.
     private const int MinimumNormalBinaryExponent = -1022;
 
+    // T7.2 N-4/§4.7(b): a published contract ceiling chosen as an engineering policy, not a vendor
+    // limit and independent of resource-budget admission. A degree outside it is curve.invalid_degree
+    // at DegreeRejection, never a budget rejection.
+    public const int MaximumPolynomialDegree = 62;
+
+    // T7.2 N-4: a declared engineering ceiling of this library for the accepted vendor factorization,
+    // kept as a defensive guard only because the degree guard bounds p <= 63 <= this ceiling.
+    public const int BackendMaximumParameterCount = 64;
+
     private readonly Func<string, TimeSpan>? _elapsedTimeProvider;
 
     public CurveRegressor()
@@ -33,7 +42,7 @@ public sealed class CurveRegressor
         "tensorspace.signal-processing.curve-fitting",
         new Version(1, 0, 0),
         AlgorithmCapability.Fit,
-        "Degree-one ordinary least-squares regression on arbitrary numerical coordinates",
+        "Polynomial ordinary least-squares regression on arbitrary numerical coordinates",
         optionsSchemaVersion: "1",
         outputSchemaVersion: "1");
 
@@ -93,44 +102,79 @@ public sealed class CurveRegressor
             return Fail(executionFailure);
         }
 
-        if (options.Degree != 1)
+        // T7.2 P-1: a record with-expression bypasses the accepted constructor, so the new enum is
+        // validated at the accepted entry-point programming-error position, before the degree guard.
+        if (!Enum.IsDefined(options.SingularValueRetention))
+        {
+            throw new ArgumentOutOfRangeException(
+                "options.SingularValueRetention",
+                options.SingularValueRetention,
+                "Unsupported singular-value retention.");
+        }
+
+        // T7.2 N-3: the degree guard keeps the accepted precedence (after the preflight execution probe,
+        // before the dimension arithmetic), so p = d + 1 cannot overflow for any admitted degree.
+        if (options.Degree < 0 || options.Degree > MaximumPolynomialDegree)
         {
             MarkStage(trace, CurveFitFailureStage.DegreeRejection);
             return Failure(
                 CurveFitErrorCodes.InvalidDegree,
-                $"T7.1 publishes degree 1 only; degree {options.Degree} is not implemented at this stage.");
+                $"T7.2 publishes degrees 0 through {MaximumPolynomialDegree}; degree {options.Degree} is not supported.");
+        }
+
+        int parameterCount;
+        try
+        {
+            parameterCount = checked(options.Degree + 1);
+        }
+        catch (OverflowException)
+        {
+            MarkStage(trace, CurveFitFailureStage.PolynomialDimensionOverflow);
+            return Failure(
+                CurveFitErrorCodes.NumericalFailure,
+                "The polynomial parameter count overflows the admissible dimension arithmetic.");
+        }
+
+        if (parameterCount > BackendMaximumParameterCount)
+        {
+            MarkStage(trace, CurveFitFailureStage.BackendDimensionLimit);
+            return Failure(
+                CurveFitErrorCodes.NumericalFailure,
+                $"The parameter count {parameterCount} exceeds the declared backend ceiling {BackendMaximumParameterCount}.");
         }
 
         int sampleCount = observations.Count;
-        if (sampleCount < 2)
+        int minimumSampleCount = Math.Max(2, parameterCount);
+        if (sampleCount < minimumSampleCount)
         {
             MarkStage(trace, CurveFitFailureStage.InsufficientSamples);
             return Failure(
                 CurveFitErrorCodes.InsufficientSamples,
-                $"A degree-one fit requires at least 2 observations; {sampleCount} were supplied.");
+                $"A degree-{options.Degree} fit requires at least {minimumSampleCount} observations; {sampleCount} were supplied.");
         }
 
+        int fitEstimateVersion = CurveResourceEstimator.SelectedFitVersion(options.Degree, options.SingularValueRetention);
         long estimatedWork = attemptWrapper
-            ? CurveResourceEstimator.AttemptWork(sampleCount)
-            : CurveResourceEstimator.FitWork(sampleCount);
+            ? CurveResourceEstimator.AttemptWork(sampleCount, options.Degree, options.SingularValueRetention)
+            : CurveResourceEstimator.FitWork(sampleCount, options.Degree, options.SingularValueRetention);
         if (estimatedWork > context.Budget.MaxIterations)
         {
             MarkStage(trace, CurveFitFailureStage.ResourceBudget);
             return Failure(
                 CurveFitErrorCodes.ResourceBudgetExceeded,
-                $"Estimated fit work v{CurveResourceEstimator.EstimateVersion} {estimatedWork} exceeds MaxIterations {context.Budget.MaxIterations}.");
+                $"Estimated fit work v{fitEstimateVersion} {estimatedWork} exceeds MaxIterations {context.Budget.MaxIterations}.");
         }
 
         long estimatedMemoryBytes = attemptWrapper
-            ? CurveResourceEstimator.AttemptMemoryBytes(sampleCount)
-            : CurveResourceEstimator.FitMemoryBytes(sampleCount);
+            ? CurveResourceEstimator.AttemptMemoryBytes(sampleCount, options.Degree, options.SingularValueRetention)
+            : CurveResourceEstimator.FitMemoryBytes(sampleCount, options.Degree, options.SingularValueRetention);
         long memoryBudgetBytes = SaturatingMultiply(context.Budget.MaxMemoryMegabytes, BytesPerMegabyte);
         if (estimatedMemoryBytes > memoryBudgetBytes)
         {
             MarkStage(trace, CurveFitFailureStage.ResourceBudget);
             return Failure(
                 CurveFitErrorCodes.ResourceBudgetExceeded,
-                $"Estimated fit memory v{CurveResourceEstimator.EstimateVersion} {estimatedMemoryBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
+                $"Estimated fit memory v{fitEstimateVersion} {estimatedMemoryBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
         }
 
         ImmutableArray<double> independent = observations.IndependentValues;
@@ -193,13 +237,23 @@ public sealed class CurveRegressor
             return Failure(CurveFitErrorCodes.NumericalFailure, "The normalized-abscissa scale is not finite.");
         }
 
+        // T7.2 N-5/N-6: identical coordinates are admissible only at degree zero, where the single
+        // design column is the constant 1 and cannot collapse; the published convention is CenterX =
+        // xmin and ScaleX = 1. For d >= 1 the computed zero scale stays a rank failure (F119).
         if (scale == 0)
         {
-            string degenerateMessage = "All training coordinates are identical; the normalized design is rank deficient.";
-            return Failure(
-                CurveFitErrorCodes.RankDeficient,
-                degenerateMessage,
-                [new NumericWarning(CurveFitErrorCodes.RankDeficient, degenerateMessage)]);
+            if (options.Degree == 0)
+            {
+                scale = 1;
+            }
+            else
+            {
+                string degenerateMessage = "All training coordinates are identical; the normalized design is rank deficient.";
+                return Failure(
+                    CurveFitErrorCodes.RankDeficient,
+                    degenerateMessage,
+                    [new NumericWarning(CurveFitErrorCodes.RankDeficient, degenerateMessage)]);
+            }
         }
 
         ImmutableArray<double>.Builder normalizedCoordinates = ImmutableArray.CreateBuilder<double>(sampleCount);
@@ -226,7 +280,6 @@ public sealed class CurveRegressor
 
         ImmutableArray<double> normalizedAbscissa = normalizedCoordinates.MoveToImmutable();
 
-        const int parameterCount = 2;
         DenseMatrix design = DenseMatrix.Create(sampleCount, parameterCount, 0);
         for (int index = 0; index < sampleCount; index++)
         {
@@ -236,8 +289,15 @@ public sealed class CurveRegressor
                 return Fail(executionFailure);
             }
 
+            // T7.2 N-8: iterative powers, never Math.Pow and never a recomputed power from scratch, so
+            // the accepted degree-one column prefix stays bit-identical.
             design[index, 0] = 1;
-            design[index, 1] = normalizedAbscissa[index];
+            double power = 1;
+            for (int column = 1; column < parameterCount; column++)
+            {
+                power = power * normalizedAbscissa[index];
+                design[index, column] = power;
+            }
         }
 
         double[] columnNorms = new double[parameterCount];
@@ -367,6 +427,7 @@ public sealed class CurveRegressor
             return Failure(CurveFitErrorCodes.NumericalFailure, "Math.NET SVD returned an unexpected number of singular values.");
         }
 
+        bool retentionRequested = options.SingularValueRetention != CurveSingularValueRetention.None;
         double sigmaMinimum = double.PositiveInfinity;
         double sigmaMaximum = 0;
         for (int index = 0; index < singularValues.Count; index++)
@@ -385,8 +446,43 @@ public sealed class CurveRegressor
                     $"SVD returned an invalid singular value at index {index}.");
             }
 
+            // T7.2 P-9: the published array is the vendor S sequence copied in returned index order,
+            // so the non-increasing order is validated whenever retention is not None. The site is still
+            // invoked exactly p times, so no extra checkpoint is charged.
+            if (retentionRequested && index > 0 && !(singularValues[index - 1] >= singularValue))
+            {
+                return Failure(
+                    CurveFitErrorCodes.NumericalFailure,
+                    $"Math.NET SVD returned singular values out of non-increasing order at index {index}.");
+            }
+
             sigmaMinimum = Math.Min(sigmaMinimum, singularValue);
             sigmaMaximum = Math.Max(sigmaMaximum, singularValue);
+        }
+
+        // T7.2 P-8/P-9/P-10/F137: the carrier is allocated once, only after the whole validation loop
+        // has completed, and is shared by the successful result and by a failed Attempt. The vendor
+        // vector is copied, never adopted.
+        CurveSolverDiagnostics? solverDiagnostics = null;
+        if (retentionRequested)
+        {
+            ImmutableArray<double> retainedSingularValues = options.SingularValueRetention == CurveSingularValueRetention.FullArray
+                ? CopySingularValues(singularValues)
+                : ImmutableArray<double>.Empty;
+            solverDiagnostics = new(
+                CurveDesignConvention.NormalizedMonomialV1,
+                options.SingularValueRetention,
+                sampleCount,
+                parameterCount,
+                sigmaMaximum,
+                sigmaMinimum,
+                retainedSingularValues);
+        }
+
+        if (trace is not null)
+        {
+            trace.SingularValueValidated = true;
+            trace.SolverDiagnostics = solverDiagnostics;
         }
 
         double rankTolerance = CurveFitPolicy.RankTolerance(sampleCount, parameterCount, sigmaMaximum);
@@ -555,7 +651,7 @@ public sealed class CurveRegressor
                 return Fail(executionFailure);
             }
 
-            if (!TryEvaluateNormalizedLinear(coefficients[0], coefficients[1], normalizedAbscissa[index], out double fitted))
+            if (!TryEvaluateNormalizedBasis(coefficients, normalizedAbscissa[index], out double fitted))
             {
                 return Failure(
                     CurveFitErrorCodes.NumericalFailure,
@@ -640,6 +736,12 @@ public sealed class CurveRegressor
         }
 
         ImmutableArray<NumericWarning> immutableWarnings = warnings.ToImmutable();
+        ImmutableArray<double>.Builder publishedCoefficients = ImmutableArray.CreateBuilder<double>(parameterCount);
+        for (int parameter = 0; parameter < parameterCount; parameter++)
+        {
+            publishedCoefficients.Add(coefficients[parameter]);
+        }
+
         CurveFitDiagnostics diagnostics = new(
             sampleCount,
             parameterCount,
@@ -656,7 +758,7 @@ public sealed class CurveRegressor
             independent,
             observations.IndependentUnit,
             observations.DependentUnit,
-            ImmutableArray.Create(coefficients[0], coefficients[1]),
+            publishedCoefficients.MoveToImmutable(),
             centerX,
             scale,
             trainingXMin,
@@ -666,6 +768,7 @@ public sealed class CurveRegressor
             residualRootMeanSquare,
             sampleCount - parameterCount,
             diagnostics,
+            solverDiagnostics,
             options.RetainSource ? observations : null);
 
         // F131: the final execution-control checkpoint runs after the complete immutable result
@@ -747,7 +850,9 @@ public sealed class CurveRegressor
 
         if (fit.IsSuccess)
         {
-            return new CurveFitAttempt(true, fit.Value, CurveFitFailureStage.ResultPublication, null, null, warnings, null);
+            // T7.2 F137: the successful Attempt carries the same immutable object that the wrapped
+            // CurveFitResult carries; no second allocation and no copy.
+            return new CurveFitAttempt(true, fit.Value, CurveFitFailureStage.ResultPublication, null, null, warnings, null, fit.Value.SolverDiagnostics);
         }
 
         string errorCode = fit.ErrorCode;
@@ -764,7 +869,13 @@ public sealed class CurveRegressor
                 trace.ConditionNumber);
         }
 
-        return new CurveFitAttempt(false, null, stage, errorCode, errorMessage, warnings, diagnostics);
+        // T7.2 P-8: solver diagnostics are published iff retention is not None and the whole
+        // singular-value validation loop completed; never for an execution-control failure.
+        CurveSolverDiagnostics? solverDiagnostics = trace.SingularValueValidated && !IsExecutionControlFailure(errorCode)
+            ? trace.SolverDiagnostics
+            : null;
+
+        return new CurveFitAttempt(false, null, stage, errorCode, errorMessage, warnings, diagnostics, solverDiagnostics);
     }
 
     private static void MarkStage(CurveFitTrace? trace, CurveFitFailureStage stage)
@@ -826,6 +937,76 @@ public sealed class CurveRegressor
 
         result = Math.ScaleB(Math.CopySign(mantissa, coefficient), exponent);
         return double.IsFinite(result) && result != 0;
+    }
+
+    // T7.2 N-15: degree-dependent Horner (value = c_d; value = value * x + c_j for j = d-1..0) with the
+    // accepted compensated-correction treatment generalized to every Horner addition.
+    private static bool TryEvaluateNormalizedPolynomial(double[] coefficients, double coordinate, out double value)
+    {
+        value = 0;
+        int degree = coefficients.Length - 1;
+        if (degree < 0)
+        {
+            return false;
+        }
+
+        for (int index = 0; index <= degree; index++)
+        {
+            if (!double.IsFinite(coefficients[index]) || !double.IsFinite(coordinate))
+            {
+                return false;
+            }
+        }
+
+        double accumulator = coefficients[degree];
+        for (int column = degree - 1; column >= 0; column--)
+        {
+            double product = accumulator * coordinate;
+            if (!double.IsFinite(product))
+            {
+                return false;
+            }
+
+            double sum = coefficients[column] + product;
+            if (!double.IsFinite(sum))
+            {
+                return false;
+            }
+
+            double correction = (coefficients[column] - sum) + product;
+            accumulator = sum + correction;
+            if (!double.IsFinite(accumulator))
+            {
+                return false;
+            }
+        }
+
+        value = accumulator;
+        return double.IsFinite(value);
+    }
+
+    // T7.2 N-15: the accepted degree-one specialization is retained so accepted degree-one results
+    // stay bit-identical, including its zero-slope short circuit.
+    private static bool TryEvaluateNormalizedBasis(double[] coefficients, double coordinate, out double value)
+    {
+        if (coefficients.Length == 2)
+        {
+            return TryEvaluateNormalizedLinear(coefficients[0], coefficients[1], coordinate, out value);
+        }
+
+        return TryEvaluateNormalizedPolynomial(coefficients, coordinate, out value);
+    }
+
+    // T7.2 P-10: the vendor singular-value vector is copied, never adopted.
+    private static ImmutableArray<double> CopySingularValues(Vector<double> values)
+    {
+        ImmutableArray<double>.Builder copied = ImmutableArray.CreateBuilder<double>(values.Count);
+        for (int index = 0; index < values.Count; index++)
+        {
+            copied.Add(values[index]);
+        }
+
+        return copied.MoveToImmutable();
     }
 
     private static bool TryEvaluateNormalizedLinear(double intercept, double slope, double coordinate, out double value)

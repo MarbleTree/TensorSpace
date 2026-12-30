@@ -104,14 +104,16 @@ public sealed class CurveModelEvaluator
             return Failure(CurveModelErrorCodes.InvalidCoordinate, "The coordinate collection reported a negative count.");
         }
 
+        int degree = model.Parameters.Degree;
+        int evaluationVersion = CurveResourceEstimator.SelectedEvaluationVersion(degree);
         long estimatedWork = scalarPath
-            ? CurveResourceEstimator.ScalarEvaluationWork()
-            : CurveResourceEstimator.BatchEvaluationWork(coordinateCount);
+            ? CurveResourceEstimator.ScalarEvaluationWork(degree)
+            : CurveResourceEstimator.BatchEvaluationWork(coordinateCount, degree);
         if (estimatedWork > context.Budget.MaxIterations)
         {
             return Failure(
                 CurveModelErrorCodes.ResourceBudgetExceeded,
-                $"Estimated evaluation work v{CurveResourceEstimator.EstimateVersion} {estimatedWork} exceeds MaxIterations {context.Budget.MaxIterations}.");
+                $"Estimated evaluation work v{evaluationVersion} {estimatedWork} exceeds MaxIterations {context.Budget.MaxIterations}.");
         }
 
         long estimatedMemoryBytes = scalarPath
@@ -122,7 +124,7 @@ public sealed class CurveModelEvaluator
         {
             return Failure(
                 CurveModelErrorCodes.ResourceBudgetExceeded,
-                $"Estimated evaluation memory v{CurveResourceEstimator.EstimateVersion} {estimatedMemoryBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
+                $"Estimated evaluation memory v{evaluationVersion} {estimatedMemoryBytes} bytes exceeds MaxMemoryMegabytes {context.Budget.MaxMemoryMegabytes}.");
         }
 
         executionFailure = CheckExecution(context, stopwatch, "coordinate allocation");
@@ -135,8 +137,7 @@ public sealed class CurveModelEvaluator
         double scaleX = model.Parameters.ScaleX;
         double trainingXMin = model.Parameters.TrainingXMin;
         double trainingXMax = model.Parameters.TrainingXMax;
-        double intercept = model.Parameters.Coefficients[0];
-        double slope = model.Parameters.Coefficients[1];
+        ImmutableArray<double> coefficients = model.Parameters.Coefficients;
 
         ImmutableArray<double>.Builder evaluatedCoordinates = ImmutableArray.CreateBuilder<double>(coordinateCount);
         ImmutableArray<double>.Builder evaluatedValues = ImmutableArray.CreateBuilder<double>(coordinateCount);
@@ -161,7 +162,7 @@ public sealed class CurveModelEvaluator
                     $"The coordinate {x:G17} lies outside the training domain [{trainingXMin:G17}, {trainingXMax:G17}]; extrapolation is not published in T7.1.");
             }
 
-            if (!TryEvaluateNormalizedLinear(intercept, slope, (x - centerX) / scaleX, out double value))
+            if (!TryEvaluateNormalizedBasis(coefficients, (x - centerX) / scaleX, out double value))
             {
                 return Failure(
                     CurveModelErrorCodes.NumericalFailure,
@@ -231,6 +232,64 @@ public sealed class CurveModelEvaluator
         }
 
         return left > long.MaxValue / right ? long.MaxValue : left * right;
+    }
+
+    // T7.2 N-15: degree-dependent Horner with the accepted compensated-correction treatment generalized
+    // to every Horner addition.
+    private static bool TryEvaluateNormalizedPolynomial(ImmutableArray<double> coefficients, double coordinate, out double value)
+    {
+        value = 0;
+        int degree = coefficients.Length - 1;
+        if (degree < 0)
+        {
+            return false;
+        }
+
+        for (int index = 0; index <= degree; index++)
+        {
+            if (!double.IsFinite(coefficients[index]) || !double.IsFinite(coordinate))
+            {
+                return false;
+            }
+        }
+
+        double accumulator = coefficients[degree];
+        for (int column = degree - 1; column >= 0; column--)
+        {
+            double product = accumulator * coordinate;
+            if (!double.IsFinite(product))
+            {
+                return false;
+            }
+
+            double sum = coefficients[column] + product;
+            if (!double.IsFinite(sum))
+            {
+                return false;
+            }
+
+            double correction = (coefficients[column] - sum) + product;
+            accumulator = sum + correction;
+            if (!double.IsFinite(accumulator))
+            {
+                return false;
+            }
+        }
+
+        value = accumulator;
+        return double.IsFinite(value);
+    }
+
+    // T7.2 N-15: the accepted degree-one specialization is retained so accepted degree-one evaluation
+    // stays bit-identical.
+    private static bool TryEvaluateNormalizedBasis(ImmutableArray<double> coefficients, double coordinate, out double value)
+    {
+        if (coefficients.Length == 2)
+        {
+            return TryEvaluateNormalizedLinear(coefficients[0], coefficients[1], coordinate, out value);
+        }
+
+        return TryEvaluateNormalizedPolynomial(coefficients, coordinate, out value);
     }
 
     private static bool TryEvaluateNormalizedLinear(double intercept, double slope, double coordinate, out double value)

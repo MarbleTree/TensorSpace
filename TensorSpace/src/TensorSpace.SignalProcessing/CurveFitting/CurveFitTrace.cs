@@ -9,6 +9,8 @@ internal sealed class CurveFitTrace
 
     public bool RankComputed { get; set; }
 
+    public bool SingularValueValidated { get; set; }
+
     public bool ConditionNumberAvailable { get; set; }
 
     public int NumericalRank { get; set; }
@@ -16,4 +18,8 @@ internal sealed class CurveFitTrace
     public double RankTolerance { get; set; }
 
     public double ConditionNumber { get; set; }
+
+    // T7.2 F137: the single immutable solver-diagnostics object built once after the validation
+    // loop, shared by the successful result and by a failed Attempt without a second allocation.
+    public CurveSolverDiagnostics? SolverDiagnostics { get; set; }
 }

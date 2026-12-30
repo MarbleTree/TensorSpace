@@ -17,6 +17,7 @@ public sealed record CurveFitOptions
         Degree = degree;
         IllConditioningPolicy = illConditioningPolicy;
         RetainSource = retainSource;
+        SingularValueRetention = CurveSingularValueRetention.None;
     }
 
     public int Degree { get; }
@@ -24,4 +25,10 @@ public sealed record CurveFitOptions
     public IllConditioningPolicy IllConditioningPolicy { get; }
 
     public bool RetainSource { get; }
+
+    // T7.2 P-1: the accepted constructor signature is not extended positionally, so the additive
+    // retention API is the record with-expression (options with { SingularValueRetention = ... }).
+    // A with-expression bypasses the constructor, so the regressor validates this enum at the
+    // accepted entry-point programming-error position instead (T7.2-CP0-DESIGN.md P-1).
+    public CurveSingularValueRetention SingularValueRetention { get; set; } = CurveSingularValueRetention.None;
 }

@@ -128,14 +128,14 @@ public class CurveFitAttemptTests
     {
         ObservationSet observations = new([0d, 1d, 2d], [3d, 5d, 7d], "sample", "unit");
 
-        CurveFitAttempt degreeRejected = _regressor.Attempt(
+        // T7.2 (docs/T7.2-CP0-DESIGN.md section 7): degree two is admissible, so the attempt
+        // reaches ResultPublication rather than DegreeRejection.
+        CurveFitAttempt degreeTwo = _regressor.Attempt(
             observations,
             new CurveFitOptions(degree: 2),
             Context());
-        Assert.False(degreeRejected.Success);
-        Assert.Equal(CurveFitFailureStage.DegreeRejection, degreeRejected.Stage);
-        Assert.Equal(CurveFitErrorCodes.InvalidDegree, degreeRejected.FailureCode);
-        Assert.True(degreeRejected.FailureDiagnostics is null);
+        Assert.True(degreeTwo.Success, "degree two is admissible");
+        Assert.Equal(CurveFitFailureStage.ResultPublication, degreeTwo.Stage);
 
         CurveFitAttempt tooFew = _regressor.Attempt(
             new([1d], [2d], "sample", "unit"),
