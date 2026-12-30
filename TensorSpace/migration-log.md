@@ -1143,3 +1143,58 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   until CP0 is accepted. T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and are not reopened;
   Aetherion and DataBench are unchanged.
 
+## 2026-12-29 — T7.2-CP0-R2 pre-implementation contract corrections (documentation and reference generator only)
+
+- **Baseline.** Unchanged from the T7.2-CP0 head: implementation/validation head `73d537e5f5668c889a70081d44f47878e586ea40`,
+  hosted `TensorSpace CI` #154 run `50951800156`, Windows and Ubuntu `1081/1081`, F127–F134 closed, T7.1 `EstimateVersion = 2`.
+  The CP0-R1 refinement (findings F135–F139, commit `63b7149`) is recorded in `docs/T7.2-CP0-R1-REVIEW-REFINEMENT.md`;
+  that delivery changed `docs/` and `scripts/` only and left no migration-log entry.
+- **Trigger.** `T7.2-CP0` is conditionally accepted after CP0-R1. Findings `F140`–`F143` are resolved as a targeted
+  documentation and reference-generator correction before production implementation begins.
+- **Delivered.** `docs/T7.2-CP0-R2-REVIEW-REFINEMENT.md` (F140–F143 and their dispositions), plus corrections to
+  `docs/T7.2-CP0-DESIGN.md` §4.3–§4.5 and §4.7(b), `docs/T7.2-NUMERICAL-REFERENCES.md` §2/§3.1/§3.6/§3.7/§3.8/§3.11,
+  `docs/T7.2-IMPLEMENTATION-PLAN.md` §1 and §2, and a regenerated `scripts/t7-2-cp0-numerical-reference.py` with its
+  committed output `scripts/t7-2-cp0-numerical-reference-output.txt`.
+- **F140 resource accounting.** The work itemization now sums to its totals:
+  `W_fit(N, p) = (3p² + 17p + 75)N + 6p³ + 3p² + 11p + 147` and `W_attempt = W_fit + 2N + 38`
+  (`121N + 229` / `123N + 267` at `p = 2`), with the accepted conservative vendor allowance `49N` kept as a named
+  itemized term. `Extrema` retention now charges `p − 1` work units for the P-9 descending-order validation
+  (`FullArray` `2p − 1`). Work admission boundaries are regenerated at the accepted `MaxIterations = 3 000 000`
+  budget (`d = 0` `31 577`/`31 578`; `d = 2` `19 605`/`19 606`; `d = 10` `4 786`/`4 787`), and the frozen v2
+  boundaries `27 775`/`27 776` and `27 270`/`27 271` are restated unchanged. Memory accounting is unchanged
+  (`M_fit = 88N + 24Np + 40p² + 104p + 2296`, `M_attempt = M_fit + 800`, `M_lateFailure = M_fit + 288`,
+  margin `24N + 16 ≥ 64 > 0`). `MaximumPolynomialDegree = 62` is now stated as independent of default-budget
+  admission: at the ceiling `p = 63` the minimal fit needs `268 408` bytes and `2 335 368` work units, admitted
+  under the accepted boundary-test budgets but **not** under the default `100 000`-unit work budget, whose largest
+  minimally admitted degree is `20`.
+- **F141 contract consistency.** Degree-zero residual degrees of freedom at `N = 2` is corrected to `1`
+  (`dof = N − p`); the implementation-plan file inventory is aligned with the approved additive retention property
+  API (P-1 record field with default, `with`-only additive API, entry-point enum validation in the regressor;
+  P-7 `CurveSolverDiagnostics` property set named); and `SUB1`, `LARGE1` and `NOISY1` are now explicit test
+  obligations.
+- **F142 numerical reference assertions.** Exact design-space residuals are separated from published-model residuals;
+  the conditioning-scaled coefficient band `tau_coef_ill = 2⁻⁴⁵·max(1,κ)·max(1,max|ĉ|)` is evaluated from the
+  **recovered** coefficients (`COND1`: `10492.121`, observed deviation `4.6512752`, relative `1.733e-8`); the
+  published-model bands `tau_resid_pub = p·tau_coef_ill + 2⁻⁴⁵·max(1,max|y|)` and
+  `tau_sse_pub = 2·tau_resid_pub·Σ|r_ref| + N·tau_resid_pub²` replace any exact-zero requirement for
+  `AllowWithWarning`; the N-14 zero-recovery and nonzero-underflow semantics are preserved and no coefficient
+  clamping is introduced.
+- **F143 reference generator.** Mixed `Fraction`/`mpf` arithmetic is removed (one exact rational model, `mpmath`
+  only at print time, `ilogb_exact` over integer bit lengths); published-coefficient tolerances come from recovered
+  coefficients; binary64 fixture inputs are stated as the doubles supplied (`LARGE1` third response
+  `8.1250000000000001e+307`, `NOISY1` responses `0.16666666666666674`/`2.9166666666666665`/`5.1666666666666661`);
+  design classification is asserted separately from coefficient-recovery classification (`NRC2`: design `success`,
+  recovery `curve.numerical_failure` at `CoefficientRecovery`); explicit resource-boundary assertions are added;
+  and the committed reference output is regenerated.
+- **Gate evidence.** `python scripts/t7-2-cp0-numerical-reference.py` executed locally, exit code `0`, reporting
+  `all internal consistency, convergence and expected-classification checks passed`. No new scientific campaign and
+  no hosted regression run was dispatched for a documentation-and-script-only change.
+- **Preserved.** D-1…D-24, F127–F139, the frozen v2 formulas and every accepted T7.1 admission boundary, the F128
+  RMS bit pattern `0x3FD21A1851FF630A`, the F129 computed-availability rule, the F134 subnormal scaling rule and the
+  accepted checkpoint site names are restated, not altered. No production source and no accepted test was modified.
+- **Status.** **F140–F143 are closed and the T7.2-CP0 contract is ready for the ordered implementation plan.** This
+  is **not** formal T7.2 acceptance: no T7.2 production implementation, test, `EstimateVersion = 3` code, or T7.2
+  validation/closure record exists in this delivery, and formal T7.2 acceptance remains subject to implementation
+  review and final validation. T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed; Aetherion and
+  DataBench are unchanged.
+
