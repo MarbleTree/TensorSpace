@@ -1301,7 +1301,10 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
 - **Validation record.** `docs/T7.2-VALIDATION.md` §8 records the F144–F147 evidence. Local gate: Release build at
   zero errors and zero warnings; `1145` tests (`TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests` 1087,
   `TensorSpace.Serialization.Json.Tests` 24) with zero failures and zero skips — `22` tests added over the `1123`
-  delivered by the candidate and no accepted test removed.
+  delivered by the candidate and no accepted test removed. Hosted gate `TensorSpace CI` #160, run `52853052217`,
+  head `c6a1d9c2e05848501432a3071ec9cb3d72b50040`: Ubuntu job `163615291818` and Windows job `163615292290` both
+  succeeded with a Release build at zero warnings and zero errors, `1145/1145` tests with zero failures and zero
+  skips, all three `net10.0` version `1.0.0` packages, and both the scientific and isolated external NuGet consumers.
 - **Not claimed.** Formal T7.2 acceptance is **not** recorded: the T7.2-R1 candidate is delivered for independent
   re-review, and no T7.2 closure record is written. T7.3 and T7.4 remain unauthorized and are not begun. T7.1, T7.0-R3
   and T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged.
