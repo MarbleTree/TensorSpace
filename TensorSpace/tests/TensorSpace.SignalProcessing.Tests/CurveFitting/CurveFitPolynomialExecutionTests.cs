@@ -5,9 +5,11 @@ using TensorSpace.SignalProcessing.CurveFitting;
 namespace TensorSpace.SignalProcessing.Tests.CurveFitting;
 
 // T7.2 section 4.1 (docs/T7.2-CP0-DESIGN.md): the checkpoint inventory of the generalized kernel is
-// the accepted one plus four degree-dependent sites, and the invocation totals are
-// N*p + 9N + 3p + 11 for Fit and one more for Attempt. Retention adds only the p - 1
-// descending-order validations of P-9; the FullArray copy itself is not a checkpoint site.
+// the accepted one plus the degree-dependent sites design-column norm calculation, SVD
+// singular-value validation, numerical-rank classification and coefficient rescaling; no new site
+// is introduced. Fit performs N*p + 9N + 3p + 11 invocations and Attempt exactly one more. The
+// P-9 ordering charge is work only: the validation site stays invoked exactly p times, so
+// retention adds no checkpoint invocation.
 public class CurveFitPolynomialExecutionTests
 {
     [Fact]
@@ -73,15 +75,17 @@ public class CurveFitPolynomialExecutionTests
     }
 
     [Fact]
-    public void RetentionAddsOnlyTheOrderingValidations()
+    public void RetentionAddsNoCheckpointInvocation()
     {
         int baseCount = CountCheckpoints(2, 5);
         int extremaCount = CountCheckpoints(2, 5, CurveSingularValueRetention.Extrema);
         int fullArrayCount = CountCheckpoints(2, 5, CurveSingularValueRetention.FullArray);
 
-        // P-9 validates p - 1 descending pairs at p = 3; the FullArray copy is not a checkpoint site.
-        Assert.True(extremaCount == baseCount + 2, "Extrema adds p - 1 = 2 ordering validations");
-        Assert.True(fullArrayCount == baseCount + 2, "FullArray adds the same p - 1 = 2 ordering validations");
+        // P-9 validates p - 1 descending pairs inside the existing "SVD singular-value validation"
+        // site, which stays invoked exactly p times, so retention adds no checkpoint invocation.
+        // The ordering charge appears in the work estimate, not in the checkpoint total.
+        Assert.True(extremaCount == baseCount, "Extrema adds no checkpoint invocation");
+        Assert.True(fullArrayCount == baseCount, "FullArray adds no checkpoint invocation");
     }
 
     [Fact]
@@ -100,15 +104,16 @@ public class CurveFitPolynomialExecutionTests
 
         Assert.False(attempt.Success);
         Assert.Equal(CurveFitErrorCodes.TimeBudgetExceeded, attempt.FailureCode);
-        Assert.Equal(CurveFitFailureStage.InputValidation, attempt.Stage);
+        Assert.Contains("preflight", attempt.FailureMessage, StringComparison.OrdinalIgnoreCase);
         Assert.True(attempt.SolverDiagnostics is null, "no singular value was validated, so nothing is retained");
     }
 
     [Fact]
-    public void ADeadlineAfterRankRejectionStillPublishesRetainedSingularValues()
+    public void ADeadlineAtTheRankCheckpointPublishesNoRetainedSingularValues()
     {
-        // P-8: retention publishes from SingularValueValidation onward, so a deadline at the rank
-        // decision still carries the validated extrema.
+        // P-8 and F129.2: an execution-control failure publishes no payload, so a deadline at the
+        // rank checkpoint discards the validated singular values. The rank decision itself publishes
+        // them, which RDEF1_RankDeficientDesignIsClassifiedBeforeRecovery asserts.
         List<string> visited = [];
         CurveRegressor regressor = new(phase =>
         {
@@ -124,9 +129,9 @@ public class CurveFitPolynomialExecutionTests
 
         Assert.False(attempt.Success);
         Assert.Equal(CurveFitErrorCodes.TimeBudgetExceeded, attempt.FailureCode);
-        Assert.Equal(CurveFitFailureStage.RankRejection, attempt.Stage);
+        Assert.Equal(CurveFitFailureStage.TimeBudget, attempt.Stage);
         Assert.Equal("numerical-rank classification", visited[visited.Count - 1]);
-        Assert.True(attempt.SolverDiagnostics is not null, "the singular values were validated before the rank decision");
+        Assert.True(attempt.SolverDiagnostics is null, "an execution-control failure publishes no payload");
     }
 
     private static int CountCheckpoints(int degree, int sampleCount, CurveSingularValueRetention retention = CurveSingularValueRetention.None)
