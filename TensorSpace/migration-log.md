@@ -1476,8 +1476,16 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   public-API, numerical-contract, resource-formula, dependency, package-version or serialization change, no
   package publication and no release tag. The accepted Apache-2.0 licensing metadata and `TensorSpace/LICENSE`
   are byte-identical and are not touched by this correction.
-- **Hosted gate.** Recorded in the follow-up documentation commit once the R1 head has been pushed and the
-  normal hosted run has completed.
+- **Hosted gate.** The R1 correction head `ab9c95f311e05243acf6ee4ea7cda8302b555947` is green at
+  `TensorSpace CI` **#165**, run `52957490911`, Ubuntu job `163961941631` and Windows job
+  `163961941136`: every step success, Release build at `0 Warning(s)` and `0 Error(s)`, `1145`/`1145`
+  tests per platform (`TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests` 1087,
+  `TensorSpace.Serialization.Json.Tests` 24) at zero failures and zero skips, all three `net10.0`
+  version `1.0.0` packages packed (`TensorSpace.Core` with no dependencies, `TensorSpace.SignalProcessing`
+  with `MathNet.Numerics=5.0.0,TensorSpace.Core=1.0.0`, `TensorSpace.Serialization.Json` with
+  `TensorSpace.SignalProcessing=1.0.0`, each with its README included), and both the scientific smoothing
+  consumer and the isolated external NuGet consumer passed. The accepted T7.2 suite is unchanged in size
+  because this entry adds no production source and no test.
 - **Not claimed.** T7.3-CP0-R1 is **not** architecturally accepted here; independent architectural acceptance
   is awaited before any T7.3 production implementation begins. No exact-arithmetic or universal-correct-rounding
   claim is made for the derivative scaling, no relative error guarantee is claimed for cancellation-sensitive
