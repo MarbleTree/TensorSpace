@@ -1486,6 +1486,14 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   `TensorSpace.SignalProcessing=1.0.0`, each with its README included), and both the scientific smoothing
   consumer and the isolated external NuGet consumer passed. The accepted T7.2 suite is unchanged in size
   because this entry adds no production source and no test.
+- **Commit record.** The R1 correction commit `ab9c95f311e05243acf6ee4ea7cda8302b555947` (8 files: the new
+  `docs/T7.3-CP0-R1-REVIEW-REFINEMENT.md`, the corrected `docs/T7.3-CP0-DESIGN.md`,
+  `docs/T7.3-NUMERICAL-REFERENCES.md` and `docs/T7.3-IMPLEMENTATION-PLAN.md`, the rewritten
+  `scripts/t7-3-cp0-numerical-reference.py`, the regenerated `scripts/t7-3-cp0-numerical-reference-output.txt`,
+  `docs/ROADMAP.md` and `migration-log.md`) and the follow-up documentation commit `d81c313925f5c7fe6a139370ddd383d48b45f380`
+  (4 files: the hosted-gate and commit evidence recorded in this entry, the `ROADMAP.md` entry, the design
+  gate table and the R1 review gate table) are both pushed to `main`. No file under `src/`, `tests/`,
+  `TensorSpace/LICENSE` or any `.csproj` is touched by either commit.
 - **Not claimed.** T7.3-CP0-R1 is **not** architecturally accepted here; independent architectural acceptance
   is awaited before any T7.3 production implementation begins. No exact-arithmetic or universal-correct-rounding
   claim is made for the derivative scaling, no relative error guarantee is claimed for cancellation-sensitive
