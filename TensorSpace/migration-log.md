@@ -1500,3 +1500,70 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   evaluation, no predictive claim is made for extrapolation, and no claim is made that the production evaluator
   reproduces any reference figure bit-for-bit.
 
+## 2026-12-31 - T7.3-CP0-R2 final targeted contract closure (F154-F156 resolved, planning artefacts only)
+
+- **Baseline and scope.** From the R1 delivery head `1b7508c1a46e7056949606ab82bb0fb9bbe6682e`, whose
+  overall T7.3 architectural direction remains accepted in principle, this entry resolves `F154`-`F156`
+  only. No comprehensive architectural redesign was undertaken: the T7.3 direction, the F151 disposition
+  (the targeted overflow-aware normalization fallback for explicitly enabled extrapolation, whose witness
+  publishes `5`) and the accepted Apache-2.0 licensing change are unchanged. All accepted T0-T7.2
+  functionality, decisions and contracts, and the accepted `DER1`, `SC1`, `ZD1`, `EXT1` and `OVF1` fixtures,
+  are preserved; F117-F147 and F148-F153 are not reopened.
+- **F154 derivative prescale safety.** The submitted prescale rule, which chose the shift only to make the
+  smallest coefficient normal, is replaced by a bounded rule keyed on the recurrence product exponents
+  `t_i = ILogB(d[i]) + i * ILogB(zhat)`: `shift_min = max(0, MIN_SUBNORMAL_EXPONENT - min(t_i))` keeps every
+  nonzero product away from rounding to zero, `shift_max = MAX_EXPONENT - (max(t_i) + headroom)` with
+  `headroom = ceil(log2(number of terms))` keeps every product and every partial sum below `DBL_MAX`, and the
+  chosen shift is the smallest value in that window that also makes the smallest product normal when allowed.
+  Exponent-aware final scaling is retained. The bounded recovery policy has exactly two attempts, the prescaled
+  attempt and one unscaled retry, and classifies rather than publishing a misleading exact zero: a non-finite
+  recurrence gives reason `derivative recurrence overflow`, a product of two nonzero operands that rounds to
+  zero gives reason `derivative intermediate underflow` carrying `curve.nonzero_underflow`, and an exact zero
+  with no product event is a cancellation and publishes exactly `0`. The two mandatory witnesses are reproduced
+  by the generator: `DER-PRESCALE-UNDERFLOW` (`c = [0, 0, double.Epsilon]`, `CenterX = 0`, `ScaleX = 2^-600`,
+  training interval `[-ScaleX, ScaleX]`, coordinate `2^-900`, order 1, exact physical derivative `2^-773`,
+  published exactly at prescale shift 351, where the submitted shift 51 publishes zero) and
+  `DER-PRESCALE-OVERFLOW` (`c = [0, double.Epsilon, 2^1019, 2^1019]`, `ScaleX = 1`, interval `[-1, 1]`,
+  coordinate `1`, order 1, finite unscaled derivative `5 * 2^1019`, published at the capped shift 1, where the
+  submitted shift 3 makes the recurrence non-finite); `DER-RETRY-UNSCALED` shows the case where no safe prescale
+  exists and the bounded unscaled attempt publishes `2^1023`. The claims that underflow can occur only during the
+  final scaling composition and any universal correct-rounding claim are removed: the generator asserts that no
+  nonzero binary64 sum rounds to zero over `5476` swept subnormal binade pairs and that `rnd(2^-1073 * 2^-300)`
+  is zero, so intermediate underflow is a product event detectable at the multiply. No arbitrary-precision
+  production arithmetic is introduced and the accepted value-evaluation recurrence is not modified.
+- **F155 contract reconciliation.** The accepted negative-coordinate-count outcome is preserved as
+  `curve.invalid_coordinate`. One null-options policy is stated: `CurveEvaluationOptions` is a `sealed record`
+  value type, so an `options` argument can never be null and no null-options branch, sentinel or precedence slot
+  exists; the options-free overloads construct the record default. P-6, P-7 and the implementation plan share one
+  precedence table. The obsolete allocation-free warning statement in R-6 is removed and warnings are charged as a
+  `NumericWarning` object plus its collection (`4` work units, `64` bytes). Scalar extrapolation estimates are
+  stated explicitly (`ScalarExtrapolationWork = 2p + 5 + 4`, `ScalarExtrapolationMemoryBytes = 480 + 64`). The
+  derivative recovery path is charged in the inventory, giving `W(d, k) = (2p + 5) + 7*max(0, p - k) + 4k + 11`
+  and `M(d, k) = 480 + 8*max(0, p - k) + 64` at `DerivativeEstimateVersion = 4` (ceiling `degree = 62`: `k = 1`
+  gives `W = 580, M = 1040`; `k = 2` gives `W = 577, M = 1032`). Estimator arithmetic tests remain separate from
+  executable public `NumericBudget` admission tests, the work boundary is stated as admit-at-`W` / reject-at-`W-1`
+  for a fixed operation, and every scalar derivative memory estimate is below one megabyte so the executable memory
+  assertion is admission at the minimum valid budget `MaxMemoryMegabytes = 1` with no zero-megabyte rejection test
+  claimed and no global `NumericBudget` semantic changed.
+- **F156 reference assertions.** The declared tolerance band is asserted for every successful fixture (the
+  generator computes `|published - EXACT-PHYSICAL|` and asserts it is at most the applicable `tau`), while exact
+  equality is asserted only where the design claims it. Any failed mandatory assertion yields a non-zero exit
+  status. Both F154 witnesses and the retry case appear in the regenerated committed output
+  `scripts/t7-3-cp0-numerical-reference-output.txt`, which reports `python 3.12.10`, `mpmath 1.4.1`, `digits 60`,
+  `1737` lines, exit status `0` and `399` mandatory checks executed with all of them holding. The subnormal
+  tolerance is restated as an absolute band of `2^-1075`, half the smallest positive binary64 value, i.e. the
+  rounding boundary of zero at the subnormal spacing of `double.Epsilon`, and the required reference-generator
+  environment (CPython 3, `mpmath` with `mp.dps = 60`, no other dependency, no network/clock/locale/filesystem
+  access, byte-reproducible output) is documented in the generator header and in
+  `docs/T7.3-NUMERICAL-REFERENCES.md`.
+- **Authorization.** This entry authorizes the corrected planning artefacts and the regenerated reference output
+  only. It authorizes **no** T7.3 production implementation, no T7.3 test, no production-source, public-API,
+  numerical-contract, resource-formula, dependency, package-version or serialization change, no package
+  publication and no release tag, and no supplementary hosted numerical or scientific campaign was dispatched.
+- **Not claimed.** T7.3-CP0-R2 is **not** architecturally accepted here; final independent architectural
+  acceptance is awaited before any T7.3 production implementation begins. No exact-arithmetic or universal-correct-rounding
+  claim is made for the derivative scaling, no relative error guarantee is claimed for cancellation-sensitive
+  evaluation, no predictive claim is made for extrapolation, and no claim is made that the production evaluator
+  reproduces any reference figure bit-for-bit. U-2 and the in-domain half of U-5 remain deferred, and the open
+  question of whether `curve.nonzero_underflow` should also be emitted for value evaluations is carried to review
+  rather than resolved by fiat.

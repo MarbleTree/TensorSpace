@@ -1,4 +1,4 @@
-"""T7.3-CP0-R1 independent numerical reference generator.
+"""T7.3-CP0-R2 independent numerical reference generator.
 
 Planning artefact only.  It has NO dependency on any TensorSpace production
 engine: every quantity is recomputed here from the published contract formulas
@@ -27,6 +27,19 @@ Figure labels:
   REFERENCE        an independent high-precision (mpmath, MP digits) cross-check
   MEASURED         a decimal shortened from a 60-significant-digit evaluation
 
+Required reference-generator environment (F156):
+  * CPython 3 (the artefact prints the interpreter version it actually ran with);
+    no float() arithmetic is used anywhere in the numeric path, so the figures do
+    not depend on the host FPU, on the platform or on the locale
+  * mpmath, pure python (version printed below), with mp.dps = MP = 60 significant
+    digits, which is far above every printed figure and above every tolerance band
+  * no other dependency, no network, no clock, no locale and no filesystem access:
+    the output is deterministic and byte-reproducible for one interpreter/library
+    version pair, and the committed output below was produced by exactly this file
+  * run: python t7-3-cp0-numerical-reference.py > t7-3-cp0-numerical-reference-output.txt
+    (redirect with a byte-preserving shell; the process exit status is 0 only when
+    every mandatory check holds, and is 1 otherwise)
+
 R1 changes relative to the submitted CP0 generator:
   * every fixture declares a mandatory expectation and every expectation is an
     executable check; any failed check makes the generator exit nonzero (F153)
@@ -38,6 +51,26 @@ R1 changes relative to the submitted CP0 generator:
   * batch fixtures are value-only; derivative failures are independent scalar
     fixtures (F153)
   * the derivative estimate inventory is reconciled with its closed form (F152)
+
+R2 changes relative to the R1 generator:
+  * the derivative prescale shift is bounded by the exponents of the recurrence
+    PRODUCTS (t_i = ilogb(d[i]) + i * ilogb(zhat)) rather than by the coefficient
+    exponents alone, so prescaling cannot introduce an avoidable recurrence
+    overflow or an avoidable nonzero-product-rounds-to-zero event (F154)
+  * a bounded unscaled retry (exactly one extra attempt) is modelled and used
+    whenever the prescaled attempt fails, and the SUBMITTED R1 prescale outcome
+    is printed beside the R2 outcome for every derivative witness (F154)
+  * a product of two nonzero operands that rounds to zero is detected and
+    reported as an explicitly classified intermediate underflow carrying
+    curve.nonzero_underflow, never as a published exact zero (F154)
+  * every successful numerical fixture is asserted inside its declared tolerance
+    band; exact equality is asserted only where the design claims it (F156)
+  * the subnormal tolerance statement is restated as an absolute band of half the
+    smallest positive binary64 value, i.e. the rounding boundary of zero (F156)
+  * the derivative recovery path is charged in the resource inventory, the scalar
+    extrapolation estimates are stated explicitly, and the public admission
+    boundaries are restated as admit-at-W / reject-at-(W-1) with a minimum-valid
+    memory admission replacing any zero-megabyte rejection claim (F155)
 
 Arithmetic discipline: every value is either an exact Fraction (a binary64 value,
 or an exact rational of one) or an mpmath.mpf at MP digits, and the two are never
@@ -322,6 +355,99 @@ def prescale_sequence(seq):
     return scaled, shift
 
 
+def prescale_shift_r1(seq):
+    """The shift the SUBMITTED R1 prescale chooses: it only makes the smallest
+    COEFFICIENT normal.  Kept to exhibit, per witness, the two avoidable failures
+    this rule introduces (F154)."""
+    exponents = [ilogb_exact(v) for v in seq if v != 0]
+    if not exponents:
+        return 0
+    return max(0, min(MIN_NORMAL_EXPONENT - min(exponents), MAX_EXPONENT - max(exponents)))
+
+
+def prescale_shift_r2(seq, z):
+    """The R2 bounded prescale rule.  The shift is chosen from the exponents of
+    the recurrence PRODUCTS t_i = ilogb(d[i]) + i * ilogb(zhat) over the nonzero
+    terms, not from the coefficient exponents alone:
+
+      shift_min = max(0, MIN_SUBNORMAL_EXPONENT - min(t_i))
+      shift_max = MAX_EXPONENT - (max(t_i) + headroom)
+      headroom  = ceil(log2(number of terms)), the worst-case growth of a sum
+
+    shift_min keeps every nonzero product away from rounding to zero; shift_max
+    keeps every product and every partial sum below DBL_MAX.  The chosen shift is
+    the smallest value in [shift_min, shift_max] that also makes the smallest
+    product normal when that is allowed, so the prescale stays bounded and is
+    never larger than needed.  When shift_min > shift_max no safe prescale exists
+    and the shift is zero, i.e. the bounded unscaled path is used."""
+    if z == 0:
+        terms = [ilogb_exact(v) for v in seq if v != 0]
+    else:
+        ez = ilogb_exact(z)
+        terms = [ilogb_exact(v) + i * ez for i, v in enumerate(seq) if v != 0]
+    if not terms:
+        return 0
+    headroom = 0
+    while (1 << headroom) < len(terms):
+        headroom += 1
+    shift_min = max(0, MIN_SUBNORMAL_EXPONENT - min(terms))
+    shift_max = MAX_EXPONENT - (max(terms) + headroom)
+    if shift_min > shift_max:
+        return 0
+    normal_target = max(0, MIN_NORMAL_EXPONENT - min(terms))
+    return min(max(shift_min, normal_target), shift_max)
+
+
+def prescale_apply(seq, shift):
+    """Multiply the whole sequence by one exact power of two.  The rescale must be
+    exact for every coefficient, otherwise the unscaled sequence is returned."""
+    if shift <= 0:
+        return list(seq), 0
+    scaled = [v * F(2) ** shift for v in seq]
+    for v in scaled:
+        if rnd(v) != v:
+            return list(seq), 0
+    return scaled, shift
+
+
+def eval_basis_tracked(coef, z):
+    """The accepted recurrence with intermediate-underflow detection: returns
+    (value, underflow), where underflow is True exactly when a product of two
+    NONZERO finite operands rounded to zero.  In production that is two
+    comparisons at the site of the multiply, and it is what separates a
+    structural numerical event from ordinary cancellation-related accuracy loss
+    (F154).  The accepted value-evaluation recurrence is not modified: this is
+    the same operation sequence as eval_basis."""
+    if len(coef) == 2:
+        if coef[1] == 0:
+            return coef[0], False
+        product = bmul(coef[1], z)
+        if product is None:
+            return None, False
+        under = product == 0 and coef[1] != 0 and z != 0
+        total = badd(coef[0], product)
+        if total is None:
+            return None, under
+        correction = badd(bsub(coef[0], total), product)
+        return badd(total, correction), under
+    accumulator = coef[len(coef) - 1]
+    under = False
+    for column in range(len(coef) - 2, -1, -1):
+        product = bmul(accumulator, z)
+        if product is None:
+            return None, under
+        if product == 0 and accumulator != 0 and z != 0:
+            under = True
+        total = badd(coef[column], product)
+        if total is None:
+            return None, under
+        correction = badd(bsub(coef[column], total), product)
+        accumulator = badd(total, correction)
+        if accumulator is None:
+            return None, under
+    return accumulator, under
+
+
 def scale_power(value, scale, order, exponent_offset=0):
     """The R1 exponent-aware scaling: k mantissa-only divisions by the mantissa of
     ScaleX, integer exponent bookkeeping, and ONE final ScaleB rounding step at the
@@ -444,6 +570,7 @@ def evaluate_core(coef, center, scale, bounds, x, order, allow):
         "path": "accepted", "z": None, "seq": None, "shift": 0, "fhat": None,
         "naive": None, "alt_value": None, "alt_note": "", "exact_z": None,
         "exact_norm": None, "exact_phys": None, "rounded_ref": None, "reason": "",
+        "attempt": "", "underflow": False, "r1_note": "",
     }
     if x in NONFINITE:
         out["code"] = "curve.invalid_coordinate"
@@ -489,9 +616,31 @@ def evaluate_core(coef, center, scale, bounds, x, order, allow):
         out["code"] = "curve.numerical_failure"
         out["reason"] = "coefficient/index product not representable"
         return out
-    pres, shift = prescale_sequence(seq)
+    shift_r1 = prescale_shift_r1(seq)
+    pres_r1, _ = prescale_apply(seq, shift_r1)
+    fhat_r1, under_r1 = eval_basis_tracked(pres_r1, z)
+    if fhat_r1 is None:
+        out["r1_note"] = ("the SUBMITTED R1 prescale shift %d makes the recurrence "
+                          "non-finite, so the submitted design fails this request" % shift_r1)
+    elif under_r1:
+        out["r1_note"] = ("the SUBMITTED R1 prescale shift %d still rounds a nonzero product "
+                          "to zero, so the submitted design publishes an exact zero" % shift_r1)
+    else:
+        out["r1_note"] = "the SUBMITTED R1 prescale shift %d gives recurrence %s" % (
+            shift_r1, fmt(mp(fhat_r1), 25))
+    shift = prescale_shift_r2(seq, z)
+    pres, shift = prescale_apply(seq, shift)
+    fhat, under = eval_basis_tracked(pres, z)
+    attempt = "prescaled (shift %d)" % shift if shift else "unscaled (no safe prescale exists)"
+    if fhat is None or under:
+        retry, retry_under = eval_basis_tracked(list(seq), z)
+        if retry is not None and not retry_under:
+            fhat, under = retry, retry_under
+            shift, attempt = 0, "bounded unscaled retry"
     out["shift"] = shift
-    out["fhat"] = eval_basis(pres, z)
+    out["fhat"] = fhat
+    out["underflow"] = under
+    out["attempt"] = attempt
     out["naive"] = eval_basis(seq, z)
     out["exact_norm"] = exact_derivative(coef, order, z)
     out["exact_phys"] = exact_derivative(coef, order, out["exact_z"]) / F(scale) ** order
@@ -500,11 +649,16 @@ def evaluate_core(coef, center, scale, bounds, x, order, allow):
         ok_alt, alt, step = derivative_scaled_kfold(out["naive"], scale, order)
         out["alt_note"] = ("k-fold quotient publishes %s" % fmt(alt, 25) if ok_alt
                            else "k-fold quotient rejected at step %d" % step)
-    if out["fhat"] is None:
+    if fhat is None:
         out["code"] = "curve.numerical_failure"
-        out["reason"] = "recurrence overflow"
+        out["reason"] = "derivative recurrence overflow"
         return out
-    ok, value, reason = scale_power(out["fhat"], scale, order, shift)
+    if fhat == 0 and under:
+        out["code"] = "curve.numerical_failure"
+        out["reason"] = "derivative intermediate underflow"
+        out["warning"] = "curve.nonzero_underflow"
+        return out
+    ok, value, reason = scale_power(fhat, scale, order, shift)
     if not ok:
         out["code"] = "curve.numerical_failure"
         out["reason"] = reason
@@ -547,7 +701,12 @@ def case(label, coef, center, scale, bounds, x, order, allow, want, note=""):
         print("  DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [%s] ; prescale shift = %d"
               % (", ".join(fmt(mp(v), 25) for v in r["seq"]), r["shift"]))
     if r["fhat"] is not None:
-        print("  BINARY64  prescaled recurrence result = %s" % fmt(mp(r["fhat"]), 25))
+        print("  BINARY64  recurrence result under attempt %s = %s"
+              % (r["attempt"], fmt(mp(r["fhat"]), 25)))
+        if r["underflow"]:
+            print("  UNDERFLOW a nonzero product of the recurrence rounded to zero")
+        if r["r1_note"]:
+            print("  SUBMITTED %s" % r["r1_note"])
         print("  ALT       the submitted k-fold quotient on the unprescaled recurrence: %s"
               % r["alt_note"])
     if r["exact_norm"] is not None:
@@ -570,13 +729,14 @@ def case(label, coef, center, scale, bounds, x, order, allow, want, note=""):
         if key in want:
             expect("%s %s" % (label, key), r[key] == want[key],
                    "expected %s, got %s" % (str(want[key]), str(r[key])))
-    if "value" in want and want["value"] is not None and r["value"] is not None:
-        expect("%s rounded reference" % label, r["value"] == r["rounded_ref"],
-               "published %s, correctly rounded exact %s" % (fmt(r["value"], 25), fmt(r["rounded_ref"], 25)))
+    if r["code"] == "success" and r["value"] is not None:
+        if "value" in want and want["value"] is not None:
+            expect("%s rounded reference" % label, r["value"] == r["rounded_ref"],
+                   "published %s, correctly rounded exact %s" % (fmt(r["value"], 25), fmt(r["rounded_ref"], 25)))
         tau, kind = band_for(order, coef, r["z"] if r["z"] is not None else F(0), scale,
                              r["exact_phys"], r["value"])
         deviation = abs(mp(r["value"]) - mp(r["exact_phys"]))
-        expect("%s inside band" % label, deviation <= tau,
+        expect("%s inside declared band" % label, deviation <= tau,
                "deviation %s <= %s (%s)" % (fmt(deviation, 12), fmt(tau, 12), kind))
     if note:
         print("  NOTE      %s" % note)
@@ -629,10 +789,12 @@ def want_fail(code, reason=MISSING, warning=MISSING, path=MISSING):
     return out
 
 
-print("T7.3-CP0-R1 numerical reference output")
+print("T7.3-CP0-R2 numerical reference output")
 print("python  : %s" % sys.version.split()[0])
 print("mpmath  : %s" % mpmath.__version__)
 print("digits  : %d" % MP)
+print("platform  : every figure is produced by exact integer/rational arithmetic and by exact "
+      "binary64 operation models, so the output does not depend on the host FPU, the OS or the locale")
 print("MachineEpsilon = %s ; 2^-45 = %s ; DBL_MAX = %s ; smallest positive binary64 = %s ; smallest normal = %s"
       % (fmt(mp(MACHINE_EPSILON), 25), fmt(mp(TAU_FACTOR), 25), fmt(mp(DBL_MAX), 25),
          fmt(mp(MIN_SUBNORMAL), 25), fmt(mp(DBL_MIN_NORMAL), 25)))
@@ -798,6 +960,29 @@ model("DER-HORNER-UNDERFLOW", [F(0), F(0), EPS], F(0), F(1, 4), None,
       "F150 mandatory witness: the accepted recurrence on the unprescaled derivative "
       "sequence rounds the nonzero product 2^-1075 to zero and publishes zero, while the "
       "exact physical derivative is 2 * epsilon.  The prescale policy retains it")
+
+model("DER-PRESCALE-UNDERFLOW", [F(0), F(0), EPS], F(0), F(2) ** -600,
+      (-(F(2) ** -600), F(2) ** -600),
+      [("d1 @ x = 2^-900 (in domain)", F(2) ** -900, 1, False, want_ok(F(2) ** -773))],
+      "F154 mandatory witness: the coordinate is INSIDE the training interval, z = 2^-300, "
+      "and the exact physical derivative is 2^-773.  The SUBMITTED prescale shift is 51, "
+      "which only makes the smallest coefficient normal, so the recurrence product still "
+      "rounds to zero and the submitted design publishes an exact zero.  The R2 rule bounds "
+      "the shift from the product exponents and publishes 2^-773")
+
+model("DER-PRESCALE-OVERFLOW", [F(0), EPS, F(2) ** 1019, F(2) ** 1019], F(0), F(1),
+      (F(-1), F(1)),
+      [("d1 @ x = 1", F(1), 1, False, want_ok(F(5) * F(2) ** 1019))],
+      "F154 mandatory witness: the unscaled derivative is finite (5 * 2^1019 plus an epsilon "
+      "term that rounds away), but the SUBMITTED prescale shift 3 pushes the accumulated "
+      "sum past DBL_MAX and the submitted design fails.  The R2 rule caps the shift by the "
+      "product exponents plus the sum headroom and publishes the finite result")
+
+model("DER-RETRY-UNSCALED", [F(0), EPS, F(2) ** 1022], F(0), F(1), (F(-1), F(1)),
+      [("d1 @ x = 1", F(1), 1, False, want_ok(F(2) ** 1023))],
+      "the exponent span of the derivative sequence exceeds the representable window, so "
+      "the bounded rule finds no safe prescale at all and the bounded unscaled path is "
+      "used; the representable result is still published rather than failed")
 
 model("NORM-OVF", [F(1), F(1)], -DBL_MAX, F(2), (F(0), F(1)),
       [("v @ x = DBL_MAX, AllowExtrapolation = false", DBL_MAX, 0, False,
@@ -975,7 +1160,7 @@ print("  nonzero-underflow is therefore defined against the correctly rounded re
       "zero, and the boundary is half the smallest subnormal unit with ties to even")
 
 print()
-print("=== a nonzero exact binary64 sum never rounds to zero (underflow can only come from scaling) ===")
+print("=== where a binary64 zero can and cannot come from (F154) ===")
 found = 0
 for a_exp in range(-1074, -1000):
     for b_exp in range(-1074, -1000):
@@ -984,7 +1169,17 @@ for a_exp in range(-1074, -1000):
         s = badd(a, b)
         if s == 0 and a + b != 0:
             found += 1
-expect("no nonzero binary64 sum rounds to zero", found == 0, "counterexamples = %d" % found)
+expect("no nonzero binary64 SUM rounds to zero", found == 0, "counterexamples = %d" % found)
+product_zero = bmul(F(2) ** -1073, F(2) ** -300)
+expect("a nonzero binary64 PRODUCT does round to zero, so intermediate underflow is a "
+       "product event and is not confined to the final scaling composition",
+       product_zero == F(0), "rnd(2^-1073 * 2^-300) = %s" % fmt(product_zero, 25))
+expect("the same operands are nonzero exactly and their exact product is nonzero",
+       F(2) ** -1073 * F(2) ** -300 != F(0), "")
+print("  the derivative surface therefore detects a product of two nonzero operands that rounds "
+      "to zero at the multiply itself (two comparisons) and classifies it; a cancellation to zero, "
+      "which needs the operands to cancel exactly, remains an exact published zero with no "
+      "underflow classification, and the accepted value-evaluation recurrence is unchanged")
 
 print()
 print("=== closed-form sums at the degree ceiling ===")
@@ -1000,6 +1195,7 @@ print("  the submitted figure 38844 is the double of 19422, not the sum of j(j-1
 # --------------------------------------------------------------------------- #
 
 LONG_MAX = 2 ** 63 - 1
+MIN_VALID_MEMORY_MEGABYTES = 1
 DERIVATIVE_ESTIMATE_VERSION = 4
 EXTRAPOLATION_EXTRA_WORK_PER_COORDINATE = 4
 WARNING_INVENTORY_BYTES = 64
@@ -1032,8 +1228,16 @@ def derivative_inventory(degree, order):
         ("prescale exponent scan and exact power-of-two rescale", max(0, p - order), 0),
         ("exponent-aware scaling: k mantissa divisions, exponent bookkeeping, one ScaleB",
          4 * order + 3, 0),
+        ("intermediate-underflow detection at each recurrence multiply", max(0, p - order), 0),
+        ("bounded unscaled retry (one extra recurrence pass, no new allocation)",
+         2 * max(0, p - order) + 1, 0),
         ("warning object and warning collection (bounded)", 4, WARNING_INVENTORY_BYTES),
     ]
+
+
+def derivative_delta_closed_form(p, order):
+    """Closed form of the itemized derivative delta inventory."""
+    return 7 * max(0, p - order) + 4 * order + 11
 
 
 def derivative_delta_work(degree, order):
@@ -1054,7 +1258,7 @@ def scalar_derivative_memory_bytes(degree, order):
 
 def closed_form_derivative_work(degree, order):
     p = degree + 1
-    return (2 * p + 5) + 4 * max(0, p - order) + 4 * order + 10
+    return (2 * p + 5) + derivative_delta_closed_form(p, order)
 
 
 def closed_form_derivative_memory(degree, order):
@@ -1076,6 +1280,17 @@ def batch_extrapolation_memory_bytes(count):
     return batch_evaluation_memory_bytes(count) + WARNING_INVENTORY_BYTES
 
 
+def scalar_extrapolation_work(degree):
+    """Scalar value evaluation with AllowExtrapolation = true: the accepted scalar
+    charge plus the overflow-aware normalization fallback and the extrapolation
+    warning charge, stated per coordinate (F155)."""
+    return scalar_evaluation_work(degree) + EXTRAPOLATION_EXTRA_WORK_PER_COORDINATE
+
+
+def scalar_extrapolation_memory_bytes():
+    return scalar_evaluation_memory_bytes() + WARNING_INVENTORY_BYTES
+
+
 def saturating_multiply(left, right):
     if left == 0 or right == 0:
         return 0
@@ -1093,7 +1308,7 @@ def admitted(work, memory_bytes, max_iterations, max_megabytes):
 
 print()
 print("=== derivative estimates: itemized inventory and the closed forms")
-print("  W(d, k) = (2p + 5) + 4 max(0, p - k) + 4k + 10 ; M(d, k) = 480 + 8 max(0, p - k) + 64 ; p = d + 1")
+print("  W(d, k) = (2p + 5) + 7 max(0, p - k) + 4k + 11 ; M(d, k) = 480 + 8 max(0, p - k) + 64 ; p = d + 1")
 for degree in (0, 1, 2, 3, 6, 10, 62):
     for order in (1, 2):
         p = degree + 1
@@ -1101,10 +1316,10 @@ for degree in (0, 1, 2, 3, 6, 10, 62):
         work = derivative_delta_work(degree, order)
         memory = derivative_delta_memory(degree, order)
         print("  d=%2d k=%d p=%2d  inventory work = %d ; closed-form delta = %d"
-              % (degree, order, p, work, 4 * max(0, p - order) + 4 * order + 10))
+              % (degree, order, p, work, derivative_delta_closed_form(p, order)))
         expect("inventory work equals the closed-form delta (d=%d,k=%d)" % (degree, order),
-               work == 4 * max(0, p - order) + 4 * order + 10,
-               "inventory = %d, closed form = %d" % (work, 4 * max(0, p - order) + 4 * order + 10))
+               work == derivative_delta_closed_form(p, order),
+               "inventory = %d, closed form = %d" % (work, derivative_delta_closed_form(p, order)))
         w = scalar_derivative_work(degree, order)
         m = scalar_derivative_memory_bytes(degree, order)
         expect("scalar derivative work closed form (d=%d,k=%d)" % (degree, order),
@@ -1115,11 +1330,29 @@ for degree in (0, 1, 2, 3, 6, 10, 62):
                "inventory = %d, closed form = %d" % (m, closed_form_derivative_memory(degree, order)))
         print("    W = %d ; M = %d ; accepted scalar evaluation W = %d ; M = 480 ; "
               "the derivative adds %d work and %d bytes"
-              % (w, m, scalar_evaluation_work(degree), 4 * max(0, p - order) + 4 * order + 10, memory))
+              % (w, m, scalar_evaluation_work(degree), derivative_delta_closed_form(p, order), memory))
         for item in items:
             print("      %-72s work %d  memory %d" % item)
 print("  ceiling degree 62, order 2: W = %d ; M = %d"
       % (scalar_derivative_work(62, 2), scalar_derivative_memory_bytes(62, 2)))
+
+print()
+print("=== scalar extrapolation estimates stated explicitly (F155)")
+for degree in (1, 2, 62):
+    w = scalar_extrapolation_work(degree)
+    m = scalar_extrapolation_memory_bytes()
+    print("  d=%2d value path, AllowExtrapolation = true : W = %d ; M = %d bytes "
+          "(accepted default W = %d ; M = %d bytes)"
+          % (degree, w, m, scalar_evaluation_work(degree), scalar_evaluation_memory_bytes()))
+    expect("scalar extrapolation differs from the accepted scalar estimate by exactly the stated charge (d=%d)" % degree,
+           w - scalar_evaluation_work(degree) == EXTRAPOLATION_EXTRA_WORK_PER_COORDINATE
+           and m - scalar_evaluation_memory_bytes() == WARNING_INVENTORY_BYTES,
+           "dW = %d, dM = %d" % (w - scalar_evaluation_work(degree), m - scalar_evaluation_memory_bytes()))
+    expect("the batch extrapolation estimate is the scalar extrapolation charge times N plus the batch constant (d=%d)" % degree,
+           batch_extrapolation_work(degree, 4) == scalar_extrapolation_work(degree) * 4 + 32,
+           "batch W = %d, scalar*4+32 = %d" % (batch_extrapolation_work(degree, 4), scalar_extrapolation_work(degree) * 4 + 32))
+    print("  d=%2d N=4 batch extrapolation W = %d ; M = %d bytes (batch constants, not the scalar ones)"
+          % (degree, batch_extrapolation_work(degree, 4), batch_extrapolation_memory_bytes(4)))
 
 print()
 print("=== estimate version selection and extrapolation neutrality ===")
@@ -1157,16 +1390,18 @@ for degree in (0, 1, 2, 3, 6, 10, 62):
     for order in (1, 2):
         w = scalar_derivative_work(degree, order)
         m = scalar_derivative_memory_bytes(degree, order)
-        mb = (m + 1024 * 1024 - 1) // (1024 * 1024)
-        expect("derivative work boundary admits W and rejects W+1 (d=%d,k=%d)" % (degree, order),
-               admitted(w, m, w, mb) and not admitted(w + 1, m, w, mb),
+        expect("a fixed-work operation is admitted at budget W and rejected at budget W-1 (d=%d,k=%d)" % (degree, order),
+               admitted(w, m, w, MIN_VALID_MEMORY_MEGABYTES)
+               and not admitted(w, m, w - 1, MIN_VALID_MEMORY_MEGABYTES),
                "W = %d" % w)
-        expect("derivative memory boundary admits at ceil(M/1MiB) MB (d=%d,k=%d)" % (degree, order),
-               admitted(w, m, LONG_MAX, mb) and (mb == 1 or not admitted(w, m, LONG_MAX, mb - 1)),
-               "M = %d bytes, %d MB" % (m, mb))
-print("  memory admission is asserted at whole-megabyte granularity because the published budget "
-      "field is MaxMemoryMegabytes; no byte-exact memory fixture is claimed and no global "
-      "NumericBudget semantic is changed to obtain one")
+        expect("the scalar derivative memory estimate is below one megabyte and is admitted at the "
+               "minimum valid budget (d=%d,k=%d)" % (degree, order),
+               m < 1024 * 1024 and admitted(w, m, LONG_MAX, MIN_VALID_MEMORY_MEGABYTES),
+               "M = %d bytes" % m)
+print("  work is admitted at the exact estimate and rejected one unit below it, which is the executable "
+      "public admission boundary; memory is compared in whole megabytes against MaxMemoryMegabytes, so "
+      "every scalar derivative estimate below one megabyte is admitted at the minimum valid budget of "
+      "1 MiB and no executable rejection test at a zero-megabyte budget is claimed")
 
 
 print()
