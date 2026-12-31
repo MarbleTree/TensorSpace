@@ -1,0 +1,1057 @@
+T7.3-CP0 numerical reference output
+python  : 3.12.10
+mpmath  : 1.4.1
+digits  : 60
+MachineEpsilon = 2.220446049250313080847263e-16 ; 2^-45 = 2.842170943040400743484497e-14 ; DBL_MAX = 1.797693134862315708145274e+308 ; smallest positive binary64 = 4.940656458412465441765688e-324 ; smallest normal = 2.225073858507201383090233e-308
+double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940656458412465441765688e-324
+
+=== CONST-DEG0  degree=0  p=1 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 1.0  [bits 0x3FF0000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [7.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [-3.0, 3.0]
+  NOTE      degree-zero model: every derivative order is the zero polynomial
+  CASE      v @ x=0
+  INPUT     x = 0.0  [bits 0x0000000000000000]
+  DOMAIN    x in [-3.0, 3.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 7.0  [bits 0x401C000000000000]
+  EXACT     fhat^(0)(z) = 7.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 1.98951966013e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 7.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 2.05169214951e-13 : True
+  CASE      v @ x=2.5
+  INPUT     x = 2.5  [bits 0x4004000000000000]
+  DOMAIN    x in [-3.0, 3.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 2.5
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 2.5  [bits 0x4004000000000000] ; |z| = 2.5
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 7.0  [bits 0x401C000000000000]
+  EXACT     fhat^(0)(z) = 7.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 1.98951966013e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 7.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 2.05169214951e-13 : True
+  CASE      d1 @ x=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [-3.0, 3.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     every coefficient of index >= 1 is exactly zero: the derivative IS the zero polynomial -> published value exactly 0, no scaling attempted
+  ASSERT    published derivative is exactly 0 : True ; scaling never invoked : True
+  CASE      d2 @ x=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [-3.0, 3.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     every coefficient of index >= 2 is exactly zero: the derivative IS the zero polynomial -> published value exactly 0, no scaling attempted
+  ASSERT    published derivative is exactly 0 : True ; scaling never invoked : True
+
+=== LIN  degree=1  p=2 ===
+  MODEL     CenterX = 2.0  [bits 0x4000000000000000] ; ScaleX = 2.0  [bits 0x4000000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [3.0, 5.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 4.0]
+  NOTE      the second derivative of a degree-one model is structurally zero
+  CASE      v @ x=2
+  INPUT     x = 2.0  [bits 0x4000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 3.0  [bits 0x4008000000000000]
+  EXACT     fhat^(0)(z) = 3.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 8.52651282912e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 3.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 8.79296635503e-14 : True
+  CASE      d1 @ x=2
+  INPUT     x = 2.0  [bits 0x4000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [5.0]
+  BINARY64  fhat^(1)(z) = 5.0  [bits 0x4014000000000000]
+  EXACT     fhat^(1)(z) = 5.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.42108547152e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 2.5  [bits 0x4004000000000000]
+  EXACT     f^(1)(x) in original units = 2.5
+  REFERENCE mpmath 400-digit cross-check of the published model = 2.5
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 7.32747196253e-14 : True
+  CASE      d1 @ x=0 (left boundary)
+  INPUT     x = 0.0  [bits 0x0000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [5.0]
+  BINARY64  fhat^(1)(z) = 5.0  [bits 0x4014000000000000]
+  EXACT     fhat^(1)(z) = 5.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.42108547152e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 2.5  [bits 0x4004000000000000]
+  EXACT     f^(1)(x) in original units = 2.5
+  REFERENCE mpmath 400-digit cross-check of the published model = 2.5
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 7.32747196253e-14 : True
+  CASE      d1 @ x=4 (right boundary)
+  INPUT     x = 4.0  [bits 0x4010000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [5.0]
+  BINARY64  fhat^(1)(z) = 5.0  [bits 0x4014000000000000]
+  EXACT     fhat^(1)(z) = 5.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.42108547152e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 2.5  [bits 0x4004000000000000]
+  EXACT     f^(1)(x) in original units = 2.5
+  REFERENCE mpmath 400-digit cross-check of the published model = 2.5
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 7.32747196253e-14 : True
+  CASE      d2 @ x=2
+  INPUT     x = 2.0  [bits 0x4000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     every coefficient of index >= 2 is exactly zero: the derivative IS the zero polynomial -> published value exactly 0, no scaling attempted
+  ASSERT    published derivative is exactly 0 : True ; scaling never invoked : True
+
+=== DER1-P1  degree=2  p=3 ===
+  MODEL     CenterX = 2.0  [bits 0x4000000000000000] ; ScaleX = 2.0  [bits 0x4000000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [1.0, -4.0, -4.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 4.0]
+  NOTE      the accepted P1 fixture: x=[0,1,2,3,4], y=[1,2,1,-2,-7], degree 2, frozen expectations f'(2) = -2 and f''(2) = -2
+  CASE      v @ x=2
+  INPUT     x = 2.0  [bits 0x4000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(0)(z) = 1.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 2.84217094304e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 1.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 2.93098878501e-14 : True
+  CASE      d1 @ x=2
+  INPUT     x = 2.0  [bits 0x4000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-4.0, -8.0]
+  BINARY64  fhat^(1)(z) = -4.0  [bits 0xC010000000000000]
+  EXACT     fhat^(1)(z) = -4.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.13686837722e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = -2.0  [bits 0xC000000000000000]
+  EXACT     f^(1)(x) in original units = -2.0
+  REFERENCE mpmath 400-digit cross-check of the published model = -2.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.86197757002e-14 : True
+  CASE      d2 @ x=2
+  INPUT     x = 2.0  [bits 0x4000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-8.0]
+  BINARY64  fhat^(2)(z) = -8.0  [bits 0xC020000000000000]
+  EXACT     fhat^(2)(z) = -8.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 2.27373675443e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = -2.0  [bits 0xC000000000000000]
+  EXACT     f^(2)(x) in original units = -2.0
+  REFERENCE mpmath 400-digit cross-check of the published model = -2.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.86197757002e-14 : True
+  CASE      d1 @ x=0
+  INPUT     x = 0.0  [bits 0x0000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-4.0, -8.0]
+  BINARY64  fhat^(1)(z) = 4.0  [bits 0x4010000000000000]
+  EXACT     fhat^(1)(z) = 4.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 3.41060513165e-13 : True
+  CONDITION sum|term| / |exact| = 3.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 2.0  [bits 0x4000000000000000]
+  EXACT     f^(1)(x) in original units = 2.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 2.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 1.72306613422e-13 : True
+  CASE      d2 @ x=4
+  INPUT     x = 4.0  [bits 0x4010000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-8.0]
+  BINARY64  fhat^(2)(z) = -8.0  [bits 0xC020000000000000]
+  EXACT     fhat^(2)(z) = -8.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 2.27373675443e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = -2.0  [bits 0xC000000000000000]
+  EXACT     f^(2)(x) in original units = -2.0
+  REFERENCE mpmath 400-digit cross-check of the published model = -2.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.86197757002e-14 : True
+
+=== CUBIC-STATIONARY  degree=3  p=4 ===
+  MODEL     CenterX = 10.0  [bits 0x4024000000000000] ; ScaleX = 4.0  [bits 0x4010000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [0.0, -3.0, 0.0, 1.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [6.0, 14.0]
+  NOTE      f(z) = z^3 - 3z: stationary points at z = +/-1, where the first derivative is exactly zero WITHOUT being structurally zero
+  CASE      v @ x=14
+  INPUT     x = 14.0  [bits 0x402C000000000000]
+  DOMAIN    x in [6.0, 14.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = -2.0  [bits 0xC000000000000000]
+  EXACT     fhat^(0)(z) = -2.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 1.13686837722e-13 : True
+  CONDITION sum|term| / |exact| = 2.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = -2.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 1.15463194561e-13 : True
+  CASE      d1 @ x=14 (z=1)
+  INPUT     x = 14.0  [bits 0x402C000000000000]
+  DOMAIN    x in [6.0, 14.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-3.0, 0.0, 3.0]
+  BINARY64  fhat^(1)(z) = 0.0  [bits 0x0000000000000000]
+  EXACT     fhat^(1)(z) = 0.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.70530256582e-13 : True
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 4.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 0.0  [bits 0x0000000000000000]
+  EXACT     f^(1)(x) in original units = 0.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 0.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 4.26325641456e-14 : True
+  CASE      d1 @ x=6 (z=-1)
+  INPUT     x = 6.0  [bits 0x4018000000000000]
+  DOMAIN    x in [6.0, 14.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-3.0, 0.0, 3.0]
+  BINARY64  fhat^(1)(z) = 0.0  [bits 0x0000000000000000]
+  EXACT     fhat^(1)(z) = 0.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.70530256582e-13 : True
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 4.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 0.0  [bits 0x0000000000000000]
+  EXACT     f^(1)(x) in original units = 0.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 0.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 4.26325641456e-14 : True
+  CASE      d1 @ x=10 (z=0)
+  INPUT     x = 10.0  [bits 0x4024000000000000]
+  DOMAIN    x in [6.0, 14.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-3.0, 0.0, 3.0]
+  BINARY64  fhat^(1)(z) = -3.0  [bits 0xC008000000000000]
+  EXACT     fhat^(1)(z) = -3.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 8.52651282912e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 4.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = -0.75  [bits 0xBFE8000000000000]
+  EXACT     f^(1)(x) in original units = -0.75
+  REFERENCE mpmath 400-digit cross-check of the published model = -0.75
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 2.19824158876e-14 : True
+  CASE      d2 @ x=10
+  INPUT     x = 10.0  [bits 0x4024000000000000]
+  DOMAIN    x in [6.0, 14.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [0.0, 6.0]
+  BINARY64  fhat^(2)(z) = 0.0  [bits 0x0000000000000000]
+  EXACT     fhat^(2)(z) = 0.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 0.0 : True
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 4.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 0.0  [bits 0x0000000000000000]
+  EXACT     f^(2)(x) in original units = 0.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 0.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 0.0 : True
+  CASE      d2 @ x=14
+  INPUT     x = 14.0  [bits 0x402C000000000000]
+  DOMAIN    x in [6.0, 14.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [0.0, 6.0]
+  BINARY64  fhat^(2)(z) = 6.0  [bits 0x4018000000000000]
+  EXACT     fhat^(2)(z) = 6.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 1.70530256582e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 4.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 0.375  [bits 0x3FD8000000000000]
+  EXACT     f^(2)(x) in original units = 0.375
+  REFERENCE mpmath 400-digit cross-check of the published model = 0.375
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 1.09912079438e-14 : True
+
+=== DEG62-CEILING  degree=62  p=63 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 1.0  [bits 0x3FF0000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [-1.0, 1.0]
+  NOTE      the maximum supported fitted degree (62): every coefficient/index product stays exact because the factors are small integers and the coefficients are 1
+  CASE      v @ z=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 63.0  [bits 0x404F800000000000]
+  EXACT     fhat^(0)(z) = 63.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 1.79056769412e-12 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 63.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 1.84652293456e-12 : True
+  CASE      d1 @ z=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 62.0]
+  BINARY64  fhat^(1)(z) = 1953.0  [bits 0x409E840000000000]
+  EXACT     fhat^(1)(z) = 1953.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 5.55075985176e-11 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 1953.0  [bits 0x409E840000000000]
+  EXACT     f^(1)(x) in original units = 1953.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 1953.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.72422109713e-11 : True
+  CASE      d2 @ z=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [2.0, 6.0, 12.0, 20.0, 30.0, 42.0, 56.0, 72.0, 90.0, 110.0, 132.0, 156.0, 182.0, 210.0, 240.0, 272.0, 306.0, 342.0, 380.0, 420.0, 462.0, 506.0, 552.0, 600.0, 650.0, 702.0, 756.0, 812.0, 870.0, 930.0, 992.0, 1056.0, 1122.0, 1190.0, 1260.0, 1332.0, 1406.0, 1482.0, 1560.0, 1640.0, 1722.0, 1806.0, 1892.0, 1980.0, 2070.0, 2162.0, 2256.0, 2352.0, 2450.0, 2550.0, 2652.0, 2756.0, 2862.0, 2970.0, 3080.0, 3192.0, 3306.0, 3422.0, 3540.0, 3660.0, 3782.0]
+  BINARY64  fhat^(2)(z) = 79422.0  [bits 0x40F363E000000000]
+  EXACT     fhat^(2)(z) = 79422.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 2.25730900638e-9 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 79422.0  [bits 0x40F363E000000000]
+  EXACT     f^(2)(x) in original units = 79422.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 79422.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 2.32784991283e-9 : True
+  CASE      v @ z=-1
+  INPUT     x = -1.0  [bits 0xBFF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(0)(z) = 1.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 1.79056769412e-12 : True
+  CONDITION sum|term| / |exact| = 63.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 1.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 1.79145587254e-12 : True
+  CASE      d1 @ z=-1
+  INPUT     x = -1.0  [bits 0xBFF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 62.0]
+  BINARY64  fhat^(1)(z) = -31.0  [bits 0xC03F000000000000]
+  EXACT     fhat^(1)(z) = -31.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 5.55075985176e-11 : True
+  CONDITION sum|term| / |exact| = 63.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = -31.0  [bits 0xC03F000000000000]
+  EXACT     f^(1)(x) in original units = -31.0
+  REFERENCE mpmath 400-digit cross-check of the published model = -31.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.55351320486e-11 : True
+  CASE      d2 @ z=-1
+  INPUT     x = -1.0  [bits 0xBFF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [2.0, 6.0, 12.0, 20.0, 30.0, 42.0, 56.0, 72.0, 90.0, 110.0, 132.0, 156.0, 182.0, 210.0, 240.0, 272.0, 306.0, 342.0, 380.0, 420.0, 462.0, 506.0, 552.0, 600.0, 650.0, 702.0, 756.0, 812.0, 870.0, 930.0, 992.0, 1056.0, 1122.0, 1190.0, 1260.0, 1332.0, 1406.0, 1482.0, 1560.0, 1640.0, 1722.0, 1806.0, 1892.0, 1980.0, 2070.0, 2162.0, 2256.0, 2352.0, 2450.0, 2550.0, 2652.0, 2756.0, 2862.0, 2970.0, 3080.0, 3192.0, 3306.0, 3422.0, 3540.0, 3660.0, 3782.0]
+  BINARY64  fhat^(2)(z) = 1922.0  [bits 0x409E080000000000]
+  EXACT     fhat^(2)(z) = 1922.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 2.25730900638e-9 : True
+  CONDITION sum|term| / |exact| = 41.32258065 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 1922.0  [bits 0x409E080000000000]
+  EXACT     f^(2)(x) in original units = 1922.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 1922.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 2.2590160853e-9 : True
+  CASE      d1 @ z=0.5
+  INPUT     x = 0.5  [bits 0x3FE0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.5
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.5  [bits 0x3FE0000000000000] ; |z| = 0.5
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 62.0]
+  BINARY64  fhat^(1)(z) = 4.0  [bits 0x4010000000000000]
+  EXACT     fhat^(1)(z) = 3.999999999999999972244424
+  ASSERT    |fhat^(1) - exact| = 2.77555756156e-17 <= 2^-45 * sum|term| = 1.13686837722e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 4.0  [bits 0x4010000000000000]
+  EXACT     f^(1)(x) in original units = 3.999999999999999972244424
+  REFERENCE mpmath 400-digit cross-check of the published model = 3.999999999999999972244424384371086489409
+  ASSERT    |published - exact| = 2.77555756156e-17 <= tau_deriv = 1.172395514e-13 : True
+
+=== DEG62-ALT  degree=62  p=63 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 1.0  [bits 0x3FF0000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [-1.0, 1.0]
+  NOTE      alternating unit coefficients at the ceiling degree: the value series cancels, so the absolute (term-magnitude) tolerance is used rather than a relative one
+  CASE      v @ z=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(0)(z) = 1.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 1.79056769412e-12 : True
+  CONDITION sum|term| / |exact| = 63.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 1.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 1.79145587254e-12 : True
+  CASE      d1 @ z=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-1.0, 2.0, -3.0, 4.0, -5.0, 6.0, -7.0, 8.0, -9.0, 10.0, -11.0, 12.0, -13.0, 14.0, -15.0, 16.0, -17.0, 18.0, -19.0, 20.0, -21.0, 22.0, -23.0, 24.0, -25.0, 26.0, -27.0, 28.0, -29.0, 30.0, -31.0, 32.0, -33.0, 34.0, -35.0, 36.0, -37.0, 38.0, -39.0, 40.0, -41.0, 42.0, -43.0, 44.0, -45.0, 46.0, -47.0, 48.0, -49.0, 50.0, -51.0, 52.0, -53.0, 54.0, -55.0, 56.0, -57.0, 58.0, -59.0, 60.0, -61.0, 62.0]
+  BINARY64  fhat^(1)(z) = 31.0  [bits 0x403F000000000000]
+  EXACT     fhat^(1)(z) = 31.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 5.55075985176e-11 : True
+  CONDITION sum|term| / |exact| = 63.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 31.0  [bits 0x403F000000000000]
+  EXACT     f^(1)(x) in original units = 31.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 31.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.55351320486e-11 : True
+  CASE      d2 @ z=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [2.0, -6.0, 12.0, -20.0, 30.0, -42.0, 56.0, -72.0, 90.0, -110.0, 132.0, -156.0, 182.0, -210.0, 240.0, -272.0, 306.0, -342.0, 380.0, -420.0, 462.0, -506.0, 552.0, -600.0, 650.0, -702.0, 756.0, -812.0, 870.0, -930.0, 992.0, -1056.0, 1122.0, -1190.0, 1260.0, -1332.0, 1406.0, -1482.0, 1560.0, -1640.0, 1722.0, -1806.0, 1892.0, -1980.0, 2070.0, -2162.0, 2256.0, -2352.0, 2450.0, -2550.0, 2652.0, -2756.0, 2862.0, -2970.0, 3080.0, -3192.0, 3306.0, -3422.0, 3540.0, -3660.0, 3782.0]
+  BINARY64  fhat^(2)(z) = 1922.0  [bits 0x409E080000000000]
+  EXACT     fhat^(2)(z) = 1922.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 2.25730900638e-9 : True
+  CONDITION sum|term| / |exact| = 41.32258065 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 1922.0  [bits 0x409E080000000000]
+  EXACT     f^(2)(x) in original units = 1922.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 1922.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 2.2590160853e-9 : True
+  CASE      d1 @ z=-1
+  INPUT     x = -1.0  [bits 0xBFF0000000000000]
+  DOMAIN    x in [-1.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-1.0, 2.0, -3.0, 4.0, -5.0, 6.0, -7.0, 8.0, -9.0, 10.0, -11.0, 12.0, -13.0, 14.0, -15.0, 16.0, -17.0, 18.0, -19.0, 20.0, -21.0, 22.0, -23.0, 24.0, -25.0, 26.0, -27.0, 28.0, -29.0, 30.0, -31.0, 32.0, -33.0, 34.0, -35.0, 36.0, -37.0, 38.0, -39.0, 40.0, -41.0, 42.0, -43.0, 44.0, -45.0, 46.0, -47.0, 48.0, -49.0, 50.0, -51.0, 52.0, -53.0, 54.0, -55.0, 56.0, -57.0, 58.0, -59.0, 60.0, -61.0, 62.0]
+  BINARY64  fhat^(1)(z) = -1953.0  [bits 0xC09E840000000000]
+  EXACT     fhat^(1)(z) = -1953.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 5.55075985176e-11 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = -1953.0  [bits 0xC09E840000000000]
+  EXACT     f^(1)(x) in original units = -1953.0
+  REFERENCE mpmath 400-digit cross-check of the published model = -1953.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.72422109713e-11 : True
+
+=== NONUNIT-SCALE-LARGE-OFFSET  degree=2  p=3 ===
+  MODEL     CenterX = 1000000000.0  [bits 0x41CDCD6500000000] ; ScaleX = 0.0002500000000000000052041704  [bits 0x3F30624DD2F1A9FC]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [1.5, -2.25, 0.5]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [999999999.9987499713897705, 1000000000.001250028610229]
+  NOTE      a 1e9 abscissa offset against a 2.5e-4 normalization scale: the subtraction is exact (Sterbenz does not apply, but the operands share a binade after rounding) and the derivative is divided back into original units
+  CASE      v @ center
+  INPUT     x = 1000000000.0  [bits 0x41CDCD6500000000]
+  DOMAIN    x in [999999999.9987499713898, 1000000000.00125002861] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 1.5  [bits 0x3FF8000000000000]
+  EXACT     fhat^(0)(z) = 1.5
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 4.26325641456e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 1.5 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 4.39648317752e-14 : True
+  CASE      d1 @ center
+  INPUT     x = 1000000000.0  [bits 0x41CDCD6500000000]
+  DOMAIN    x in [999999999.9987499713898, 1000000000.00125002861] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-2.25, 1.0]
+  BINARY64  fhat^(1)(z) = -2.25  [bits 0xC002000000000000]
+  EXACT     fhat^(1)(z) = -2.25
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 6.39488462184e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 0.0002500000000000000052041704 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = -9000.0  [bits 0xC0C1940000000000]
+  EXACT     f^(1)(x) in original units = -8999.999999999999812649865
+  REFERENCE mpmath 400-digit cross-check of the published model = -8999.99999999999981264986459450483770352
+  ASSERT    |published - exact| = 1.87350135405e-13 <= tau_deriv = 2.63788990651e-10 : True
+  CASE      d2 @ center
+  INPUT     x = 1000000000.0  [bits 0x41CDCD6500000000]
+  DOMAIN    x in [999999999.9987499713898, 1000000000.00125002861] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [1.0]
+  BINARY64  fhat^(2)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(2)(z) = 1.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 2.84217094304e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 0.0002500000000000000052041704 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 16000000.0  [bits 0x416E848000000000]
+  EXACT     f^(2)(x) in original units = 15999999.99999999933386619
+  REFERENCE mpmath 400-digit cross-check of the published model = 15999999.99999999933386618522490609654586
+  ASSERT    |published - exact| = 6.66133814775e-10 <= tau_deriv = 4.68958205602e-7 : True
+  CASE      d1 @ right boundary
+  INPUT     x = 1000000000.001250028610229  [bits 0x41CDCD65000028F6]
+  DOMAIN    x in [999999999.9987499713898, 1000000000.00125002861] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 5.000114440917968645914209
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 5.00011444091796875  [bits 0x4014001E00000000] ; |z| = 5.00011444091796875
+  NORMALIZE normalization rounding |z - exact| = 1.04085790839e-16
+  DERIV     sequence (ascending, normalized coordinate) = [-2.25, 1.0]
+  BINARY64  fhat^(1)(z) = 2.75011444091796875  [bits 0x4006003C00000000]
+  EXACT     fhat^(1)(z) = 2.75011444091796875
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 2.06060645977e-13 : True
+  CONDITION sum|term| / |exact| = 2.636295542 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 0.0002500000000000000052041704 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 11000.457763671875  [bits 0x40C57C3A98000000]
+  EXACT     f^(1)(x) in original units = 11000.45776367187477100697
+  REFERENCE mpmath 400-digit cross-check of the published model = 11000.45776367187477100697205040485742569
+  ASSERT    |published - exact| = 2.2899302795e-13 <= tau_deriv = 8.340129531e-10 : True
+  CASE      d2 @ left boundary
+  INPUT     x = 999999999.9987499713897705  [bits 0x41CDCD64FFFFD70A]
+  DOMAIN    x in [999999999.9987499713898, 1000000000.00125002861] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -5.000114440917968645914209
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -5.00011444091796875  [bits 0xC014001E00000000] ; |z| = 5.00011444091796875
+  NORMALIZE normalization rounding |z - exact| = 1.04085790839e-16
+  DERIV     sequence (ascending, normalized coordinate) = [1.0]
+  BINARY64  fhat^(2)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(2)(z) = 1.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 2.84217094304e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 0.0002500000000000000052041704 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 16000000.0  [bits 0x416E848000000000]
+  EXACT     f^(2)(x) in original units = 15999999.99999999933386619
+  REFERENCE mpmath 400-digit cross-check of the published model = 15999999.99999999933386618522490609654586
+  ASSERT    |published - exact| = 6.66133814775e-10 <= tau_deriv = 4.68958205602e-7 : True
+
+=== SC1  degree=1  p=2 ===
+  MODEL     CenterX = 4.940656458412465441765688e-324  [bits 0x0000000000000001] ; ScaleX = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [2.0, 9.881312916824930883531376e-324]
+  MODEL     constructed parameter set: no training-interval claim (fixture-specific)
+  NOTE      frozen SC1: coefficients [2, 2 * double.Epsilon], ScaleX = double.Epsilon, evaluated at x = CenterX.  1/ScaleX = +infinity, so a naive reciprocal would fail; the expected first derivative is EXACTLY 2
+  CASE      d1 @ x = CenterX
+  INPUT     x = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [9.881312916824930883531376e-324]
+  BINARY64  fhat^(1)(z) = 9.881312916824930883531376e-324  [bits 0x0000000000000002]
+  EXACT     fhat^(1)(z) = 9.881312916824930883531376e-324
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 2.80843804513e-337 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 4.940656458412465441765688e-324 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 2.0  [bits 0x4000000000000000]
+  EXACT     f^(1)(x) in original units = 2.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 2.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.86197757002e-14 : True
+  CASE      v @ x = CenterX
+  INPUT     x = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 2.0  [bits 0x4000000000000000]
+  EXACT     fhat^(0)(z) = 2.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 5.68434188608e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 2.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 5.86197757002e-14 : True
+
+=== ZD1  degree=1  p=2 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [5.0, 0.0]
+  MODEL     constructed parameter set: no training-interval claim (fixture-specific)
+  NOTE      frozen ZD1: coefficients [5, 0], ScaleX = double.Epsilon.  The derivative is structurally zero, so the published value is EXACTLY 0 and no scaling is attempted
+  CASE      d1 @ x = 0
+  INPUT     x = 0.0  [bits 0x0000000000000000]
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     every coefficient of index >= 1 is exactly zero: the derivative IS the zero polynomial -> published value exactly 0, no scaling attempted
+  ASSERT    published derivative is exactly 0 : True ; scaling never invoked : True
+  CASE      d1 @ x = ScaleX
+  INPUT     x = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     every coefficient of index >= 1 is exactly zero: the derivative IS the zero polynomial -> published value exactly 0, no scaling attempted
+  ASSERT    published derivative is exactly 0 : True ; scaling never invoked : True
+  CASE      d1 @ x = -ScaleX
+  INPUT     x = -4.940656458412465441765688e-324  [bits 0x8000000000000001]
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     every coefficient of index >= 1 is exactly zero: the derivative IS the zero polynomial -> published value exactly 0, no scaling attempted
+  ASSERT    published derivative is exactly 0 : True ; scaling never invoked : True
+
+=== EXT1  degree=1  p=2 ===
+  MODEL     CenterX = 2.0  [bits 0x4000000000000000] ; ScaleX = 2.0  [bits 0x4000000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [7.0, 4.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 4.0]
+  NOTE      frozen EXT1: the L1 model x=[0,1,2,3,4], y=[3,5,7,9,11] at x = 10 outside [0,4]; expected rejected value and, when allowed, value 23 with the extrapolation warning
+  CASE      v @ x=10, AllowExtrapolation = false
+  INPUT     x = 10.0  [bits 0x4024000000000000]
+  DOMAIN    x in [0.0, 4.0] = False   (comparison only: no subtraction is formed)
+  POLICY    out of domain, AllowExtrapolation = false -> curve.extrapolation_not_allowed : True
+  POLICY    no coordinate is clamped into the interval and no value is published : True
+  CASE      v @ x=10, AllowExtrapolation = true
+  INPUT     x = 10.0  [bits 0x4024000000000000]
+  DOMAIN    x in [0.0, 4.0] = False   (comparison only: no subtraction is formed)
+  POLICY    out of domain, AllowExtrapolation = true -> evaluate, extrapolated
+  NORMALIZE exact (x - CenterX)/ScaleX = 4.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 4.0  [bits 0x4010000000000000] ; |z| = 4.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 23.0  [bits 0x4037000000000000]
+  EXACT     fhat^(0)(z) = 23.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 6.53699316899e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 23.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 6.74127420552e-13 : True
+  CASE      d1 @ x=10, AllowExtrapolation = true
+  INPUT     x = 10.0  [bits 0x4024000000000000]
+  DOMAIN    x in [0.0, 4.0] = False   (comparison only: no subtraction is formed)
+  POLICY    out of domain, AllowExtrapolation = true -> evaluate, extrapolated
+  NORMALIZE exact (x - CenterX)/ScaleX = 4.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 4.0  [bits 0x4010000000000000] ; |z| = 4.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [4.0]
+  BINARY64  fhat^(1)(z) = 4.0  [bits 0x4010000000000000]
+  EXACT     fhat^(1)(z) = 4.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.13686837722e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 2.0  [bits 0x4000000000000000]
+  EXACT     f^(1)(x) in original units = 2.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 2.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 5.86197757002e-14 : True
+  CASE      d2 @ x=10, AllowExtrapolation = true
+  INPUT     x = 10.0  [bits 0x4024000000000000]
+  DOMAIN    x in [0.0, 4.0] = False   (comparison only: no subtraction is formed)
+  POLICY    out of domain, AllowExtrapolation = true -> evaluate, extrapolated
+  NORMALIZE exact (x - CenterX)/ScaleX = 4.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 4.0  [bits 0x4010000000000000] ; |z| = 4.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     every coefficient of index >= 2 is exactly zero: the derivative IS the zero polynomial -> published value exactly 0, no scaling attempted
+  ASSERT    published derivative is exactly 0 : True ; scaling never invoked : True
+  CASE      v @ x=4 (right boundary, in domain)
+  INPUT     x = 4.0  [bits 0x4010000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 11.0  [bits 0x4026000000000000]
+  EXACT     fhat^(0)(z) = 11.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 3.12638803734e-13 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 11.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 3.22408766351e-13 : True
+  CASE      v @ x=0 (left boundary, in domain)
+  INPUT     x = 0.0  [bits 0x0000000000000000]
+  DOMAIN    x in [0.0, 4.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = -1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = -1.0  [bits 0xBFF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 3.0  [bits 0x4008000000000000]
+  EXACT     fhat^(0)(z) = 3.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 3.12638803734e-13 : True
+  CONDITION sum|term| / |exact| = 3.666666667 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 3.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 3.15303338994e-13 : True
+
+=== OVF1  degree=1  p=2 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [0.0, 1.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 4.940656458412465441765688e-324]
+  NOTE      frozen OVF1: the smallest positive binary64 as the normalization scale.  The value evaluation succeeds, the first derivative exceeds DBL_MAX and fails, and the second derivative is structurally zero and still succeeds
+  CASE      v @ x = ScaleX (in domain)
+  INPUT     x = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  DOMAIN    x in [0.0, 4.940656458412465441766e-324] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(0)(z) = 1.0
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 2.84217094304e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 1.0 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 2.93098878501e-14 : True
+  CASE      d1 @ x = ScaleX (in domain)
+  INPUT     x = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  DOMAIN    x in [0.0, 4.940656458412465441766e-324] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [1.0]
+  BINARY64  fhat^(1)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(1)(z) = 1.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 2.84217094304e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 4.940656458412465441765688e-324 ; never 1/ScaleX, never ScaleX^2
+  SCALE     step 0 rejected; exact quotient magnitude = 2.024022533073106183524953e+323
+  CLASSIFY  curve.numerical_failure on the derivative only ; above DBL_MAX (overflow) : True
+  WARNING   no underflow warning: the exact magnitude exceeds DBL_MAX
+  PRESERVE  the fitted model and every earlier successful evaluation remain valid : True
+  CASE      d2 @ x = ScaleX (in domain)
+  INPUT     x = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  DOMAIN    x in [0.0, 4.940656458412465441766e-324] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     every coefficient of index >= 2 is exactly zero: the derivative IS the zero polynomial -> published value exactly 0, no scaling attempted
+  ASSERT    published derivative is exactly 0 : True ; scaling never invoked : True
+  CASE      d1 @ x = 2*ScaleX (extrapolated)
+  INPUT     x = 9.881312916824930883531376e-324  [bits 0x0000000000000002]
+  DOMAIN    x in [0.0, 4.940656458412465441766e-324] = False   (comparison only: no subtraction is formed)
+  POLICY    out of domain, AllowExtrapolation = true -> evaluate, extrapolated
+  NORMALIZE exact (x - CenterX)/ScaleX = 2.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 2.0  [bits 0x4000000000000000] ; |z| = 2.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [1.0]
+  BINARY64  fhat^(1)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(1)(z) = 1.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 2.84217094304e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 4.940656458412465441765688e-324 ; never 1/ScaleX, never ScaleX^2
+  SCALE     step 0 rejected; exact quotient magnitude = 2.024022533073106183524953e+323
+  CLASSIFY  curve.numerical_failure on the derivative only ; above DBL_MAX (overflow) : True
+  WARNING   no underflow warning: the exact magnitude exceeds DBL_MAX
+  PRESERVE  the fitted model and every earlier successful evaluation remain valid : True
+
+=== UNDERFLOW-QUOTIENT  degree=1  p=2 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 2.0  [bits 0x4000000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [0.0, 4.940656458412465441765688e-324]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 2.0]
+  NOTE      the smallest positive binary64 divided by 2 is nonzero but not representable: the accepted quotient rule rejects it, so curve.numerical_failure carries curve.nonzero_underflow
+  CASE      v @ x=2
+  INPUT     x = 2.0  [bits 0x4000000000000000]
+  DOMAIN    x in [0.0, 2.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  EXACT     fhat^(0)(z) = 4.940656458412465441765688e-324
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 1.40421902256e-337 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 4.940656458412465441765688e-324 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 1.44810086702e-337 : True
+  CASE      d1 @ x=2
+  INPUT     x = 2.0  [bits 0x4000000000000000]
+  DOMAIN    x in [0.0, 2.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [4.940656458412465441765688e-324]
+  BINARY64  fhat^(1)(z) = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  EXACT     fhat^(1)(z) = 4.940656458412465441765688e-324
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.40421902256e-337 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  SCALE     step 0 rejected; exact quotient magnitude = 2.470328229206232720882844e-324
+  CLASSIFY  curve.numerical_failure on the derivative only ; nonzero but below the smallest positive binary64 (underflow) : True
+  WARNING   curve.nonzero_underflow accompanies the failure (nonzero, not representable)
+  PRESERVE  the fitted model and every earlier successful evaluation remain valid : True
+  CASE      d1 @ x=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [0.0, 2.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.5
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.5  [bits 0x3FE0000000000000] ; |z| = 0.5
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [4.940656458412465441765688e-324]
+  BINARY64  fhat^(1)(z) = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  EXACT     fhat^(1)(z) = 4.940656458412465441765688e-324
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.40421902256e-337 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 2.0 ; never 1/ScaleX, never ScaleX^2
+  SCALE     step 0 rejected; exact quotient magnitude = 2.470328229206232720882844e-324
+  CLASSIFY  curve.numerical_failure on the derivative only ; nonzero but below the smallest positive binary64 (underflow) : True
+  WARNING   curve.nonzero_underflow accompanies the failure (nonzero, not representable)
+  PRESERVE  the fitted model and every earlier successful evaluation remain valid : True
+
+=== UNDERFLOW-DEEP  degree=1  p=2 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 4.149515568880992958512408e+180  [bits 0x6570000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [0.0, 4.940656458412465441765688e-324]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 4.149515568880992958512408e+180]
+  NOTE      the same shape with a 2^600 scale: the exact quotient is 2^-1674
+  CASE      v @ x = ScaleX
+  INPUT     x = 4.149515568880992958512408e+180  [bits 0x6570000000000000]
+  DOMAIN    x in [0.0, 4.149515568880992958512e+180] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  EXACT     fhat^(0)(z) = 4.940656458412465441765688e-324
+  ASSERT    |fhat^(0) - exact| = 0.0 <= 2^-45 * sum|term| = 1.40421902256e-337 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 4.940656458412465441765688e-324 ; no scaling step
+  ASSERT    |value - exact| = 0.0 <= tau_value = 1.44810086702e-337 : True
+  CASE      d1 @ x = ScaleX
+  INPUT     x = 4.149515568880992958512408e+180  [bits 0x6570000000000000]
+  DOMAIN    x in [0.0, 4.149515568880992958512e+180] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [4.940656458412465441765688e-324]
+  BINARY64  fhat^(1)(z) = 4.940656458412465441765688e-324  [bits 0x0000000000000001]
+  EXACT     fhat^(1)(z) = 4.940656458412465441765688e-324
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 1.40421902256e-337 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 4.149515568880992958512408e+180 ; never 1/ScaleX, never ScaleX^2
+  SCALE     step 0 rejected; exact quotient magnitude = 1.190658614577706191252104e-504
+  CLASSIFY  curve.numerical_failure on the derivative only ; nonzero but below the smallest positive binary64 (underflow) : True
+  WARNING   curve.nonzero_underflow accompanies the failure (nonzero, not representable)
+  PRESERVE  the fitted model and every earlier successful evaluation remain valid : True
+
+=== EXACT-ZERO-CANCELLATION  degree=3  p=4 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 1.0  [bits 0x3FF0000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [0.0, 1.0, -2.0, 1.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 1.0]
+  NOTE      f(z) = z^3 - 2z^2 + z: f'(1) = 0 and f''(1) = 0 arise from cancellation, not from a structural zero, and are still published as exactly 0
+  CASE      d1 @ z=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [0.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [1.0, -4.0, 3.0]
+  BINARY64  fhat^(1)(z) = 0.0  [bits 0x0000000000000000]
+  EXACT     fhat^(1)(z) = 0.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 2.27373675443e-13 : True
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 0.0  [bits 0x0000000000000000]
+  EXACT     f^(1)(x) in original units = 0.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 0.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 2.27373675443e-13 : True
+  CASE      d2 @ z=1
+  INPUT     x = 1.0  [bits 0x3FF0000000000000]
+  DOMAIN    x in [0.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.0  [bits 0x3FF0000000000000] ; |z| = 1.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-4.0, 6.0]
+  BINARY64  fhat^(2)(z) = 2.0  [bits 0x4000000000000000]
+  EXACT     fhat^(2)(z) = 2.0
+  ASSERT    |fhat^(2) - exact| = 0.0 <= 2^-45 * sum|term| = 2.84217094304e-13 : True
+  CONDITION sum|term| / |exact| = 5.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 2.0  [bits 0x4000000000000000]
+  EXACT     f^(2)(x) in original units = 2.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 2.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 2.85993451143e-13 : True
+  CASE      d1 @ z=0
+  INPUT     x = 0.0  [bits 0x0000000000000000]
+  DOMAIN    x in [0.0, 1.0] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 0.0
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 0.0  [bits 0x0000000000000000] ; |z| = 0.0
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [1.0, -4.0, 3.0]
+  BINARY64  fhat^(1)(z) = 1.0  [bits 0x3FF0000000000000]
+  EXACT     fhat^(1)(z) = 1.0
+  ASSERT    |fhat^(1) - exact| = 0.0 <= 2^-45 * sum|term| = 2.84217094304e-14 : True
+  CONDITION sum|term| / |exact| = 1.0 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 1.0  [bits 0x3FF0000000000000]
+  EXACT     f^(1)(x) in original units = 1.0
+  REFERENCE mpmath 400-digit cross-check of the published model = 1.0
+  ASSERT    |published - exact| = 0.0 <= tau_deriv = 2.93098878501e-14 : True
+
+=== NORM-OVF  degree=1  p=2 ===
+  MODEL     CenterX = -1.797693134862315708145274e+308  [bits 0xFFEFFFFFFFFFFFFF] ; ScaleX = 2.0  [bits 0x4000000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [1.0, 1.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 1.0]
+  NOTE      the exact normalized coordinate is DBL_MAX/2 and IS representable, but the accepted two-step normalization cannot form the difference: documented limitation, not a clamp
+  CASE      v @ x = DBL_MAX (extrapolated)
+  INPUT     x = 1.797693134862315708145274e+308  [bits 0x7FEFFFFFFFFFFFFF]
+  DOMAIN    x in [0.0, 1.0] = False   (comparison only: no subtraction is formed)
+  POLICY    out of domain, AllowExtrapolation = true -> evaluate, extrapolated
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.797693134862315708145274e+308
+  NORMALIZE binary64 x - CenterX is not representable -> curve.numerical_failure : True
+  LIMIT     the exact normalized coordinate IS representable; the accepted two-step normalization cannot form it (documented representability limitation)
+  CASE      d1 @ x = DBL_MAX (extrapolated)
+  INPUT     x = 1.797693134862315708145274e+308  [bits 0x7FEFFFFFFFFFFFFF]
+  DOMAIN    x in [0.0, 1.0] = False   (comparison only: no subtraction is formed)
+  POLICY    out of domain, AllowExtrapolation = true -> evaluate, extrapolated
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.797693134862315708145274e+308
+  NORMALIZE binary64 x - CenterX is not representable -> curve.numerical_failure : True
+  LIMIT     the exact normalized coordinate IS representable; the accepted two-step normalization cannot form it (documented representability limitation)
+
+=== CANCEL-POW10  degree=10  p=11 ===
+  MODEL     CenterX = 0.0  [bits 0x0000000000000000] ; ScaleX = 1.0  [bits 0x3FF0000000000000]
+  MODEL     normalized coefficients (ascending, c[j] multiplies z^j) = [1.0, -10.0, 45.0, -120.0, 210.0, -252.0, 210.0, -120.0, 45.0, -10.0, 1.0]
+  MODEL     training interval [TrainingXMin, TrainingXMax] = [0.0, 1.000000001000000082740371]
+  NOTE      the expanded binomial (z-1)^10 evaluated just right of z = 1: the exact value is 2^-300 while the term magnitudes reach 1024, so only an absolute band is defensible
+  CASE      v @ z = 1 + 2^-30
+  INPUT     x = 1.000000000931322574615479  [bits 0x3FF0000000400000]
+  DOMAIN    x in [0.0, 1.00000000100000008274] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.000000000931322574615479
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.000000000931322574615479  [bits 0x3FF0000000400000] ; |z| = 1.000000000931322574615479
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  BINARY64  fhat^(0)(z) = 0.0  [bits 0x0000000000000000]
+  EXACT     fhat^(0)(z) = 4.909093465297726553095772e-91
+  ASSERT    |fhat^(0) - exact| = 4.9090934653e-91 <= 2^-45 * sum|term| = 2.91038305923e-11 : True
+  CONDITION sum|term| / |exact| = 2.085924849e+93 ; the absolute band is the only defensible claim once this ratio grows
+  PUBLISH   value = 0.0 ; no scaling step
+  ASSERT    |value - exact| = 4.9090934653e-91 <= tau_value = 2.91038305923e-11 : True
+  CASE      d1 @ z = 1 + 2^-30
+  INPUT     x = 1.000000000931322574615479  [bits 0x3FF0000000400000]
+  DOMAIN    x in [0.0, 1.00000000100000008274] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.000000000931322574615479
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.000000000931322574615479  [bits 0x3FF0000000400000] ; |z| = 1.000000000931322574615479
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [-10.0, 90.0, -360.0, 840.0, -1260.0, 1260.0, -840.0, 360.0, -90.0, 10.0]
+  BINARY64  fhat^(1)(z) = 0.0  [bits 0x0000000000000000]
+  EXACT     fhat^(1)(z) = 5.271098971615261612174287e-81
+  ASSERT    |fhat^(1) - exact| = 5.27109897162e-81 <= 2^-45 * sum|term| = 1.45519152894e-10 : True
+  CONDITION sum|term| / |exact| = 9.713344502e+83 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     1 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 0.0  [bits 0x0000000000000000]
+  EXACT     f^(1)(x) in original units = 5.271098971615261612174287e-81
+  REFERENCE mpmath 400-digit cross-check of the published model = 5.271098971615261612174287025635009503855e-81
+  ASSERT    |published - exact| = 5.27109897162e-81 <= tau_deriv = 1.45519152894e-10 : True
+  CASE      d2 @ z = 1 + 2^-30
+  INPUT     x = 1.000000000931322574615479  [bits 0x3FF0000000400000]
+  DOMAIN    x in [0.0, 1.00000000100000008274] = True   (comparison only: no subtraction is formed)
+  NORMALIZE exact (x - CenterX)/ScaleX = 1.000000000931322574615479
+  BINARY64  z = rnd(rnd(x - CenterX) / ScaleX) = 1.000000000931322574615479  [bits 0x3FF0000000400000] ; |z| = 1.000000000931322574615479
+  NORMALIZE normalization rounding |z - exact| = 0.0
+  DERIV     sequence (ascending, normalized coordinate) = [90.0, -720.0, 2520.0, -5040.0, 6300.0, -5040.0, 2520.0, -720.0, 90.0]
+  BINARY64  fhat^(2)(z) = 0.0  [bits 0x0000000000000000]
+  EXACT     fhat^(2)(z) = 5.09381948184002570672388e-71
+  ASSERT    |fhat^(2) - exact| = 5.09381948184e-71 <= 2^-45 * sum|term| = 6.54836187716e-10 : True
+  CONDITION sum|term| / |exact| = 4.523128503e+74 ; the absolute band is the only defensible claim once this ratio grows
+  SCALE     2 overflow-aware quotient(s) by ScaleX = 1.0 ; never 1/ScaleX, never ScaleX^2
+  PUBLISH   derivative in ORIGINAL coordinate units = 0.0  [bits 0x0000000000000000]
+  EXACT     f^(2)(x) in original units = 5.09381948184002570672388e-71
+  REFERENCE mpmath 400-digit cross-check of the published model = 5.093819481840025706723879601124382876634e-71
+  ASSERT    |published - exact| = 5.09381948184e-71 <= tau_deriv = 6.54836187716e-10 : True
+
+=== BATCH MIXED-DOMAIN-REJECT  N=6 ===
+  MODEL     CenterX = 2.0 ; ScaleX = 2.0 ; coefficients = [7.0, 4.0]
+  MODEL     training interval = [0.0, 4.0]
+  INPUT     coordinates (order and duplicates preserved exactly) = [0.0, 2.0, 4.0, 10.0, 2.0, -1.0]
+  COORD     [0] x = 0.0 -> success
+  COORD     [1] x = 2.0 -> success
+  COORD     [2] x = 4.0 -> success
+  COORD     [3] x = 10.0 -> curve.extrapolation_not_allowed  (out of domain)
+  COORD     [4] x = 2.0 -> success
+  COORD     [5] x = -1.0 -> curve.extrapolation_not_allowed  (out of domain)
+  COUNT     ExtrapolatedCoordinateCount = 0 (successful evaluations outside the inclusive interval only; rejected coordinates are not counted)
+  ASSERT    0 <= ExtrapolatedCoordinateCount <= N : True
+  PUBLISH   all coordinates succeed -> publish Values[] of length 6 with the count
+  ALLORNOT  any_failure = True ; on failure no Values[] is published and no partial result is returned : True
+  NOTE      the default policy: one out-of-domain coordinate rejects the whole batch
+
+=== BATCH MIXED-DOMAIN-ALLOW  N=6 ===
+  MODEL     CenterX = 2.0 ; ScaleX = 2.0 ; coefficients = [7.0, 4.0]
+  MODEL     training interval = [0.0, 4.0]
+  INPUT     coordinates (order and duplicates preserved exactly) = [0.0, 2.0, 4.0, 10.0, 2.0, -1.0]
+  COORD     [0] x = 0.0 -> success
+  COORD     [1] x = 2.0 -> success
+  COORD     [2] x = 4.0 -> success
+  COORD     [3] x = 10.0 -> success  (out of domain)
+  COORD     [4] x = 2.0 -> success
+  COORD     [5] x = -1.0 -> success  (out of domain)
+  COUNT     ExtrapolatedCoordinateCount = 2 (successful evaluations outside the inclusive interval only; rejected coordinates are not counted)
+  ASSERT    0 <= ExtrapolatedCoordinateCount <= N : True
+  PUBLISH   all coordinates succeed -> publish Values[] of length 6 with the count
+  ALLORNOT  any_failure = False ; on failure no Values[] is published and no partial result is returned : True
+  NOTE      AllowExtrapolation = true: two coordinates are evaluated outside the interval, so the count is 2 and the warning curve.extrapolation_evaluated is attached once
+
+=== BATCH DUPLICATES-BOUNDARY  N=6 ===
+  MODEL     CenterX = 2.0 ; ScaleX = 2.0 ; coefficients = [1.0, -4.0, -4.0]
+  MODEL     training interval = [0.0, 4.0]
+  INPUT     coordinates (order and duplicates preserved exactly) = [0.0, 0.0, 4.0, 4.0, 2.0, 2.0]
+  COORD     [0] x = 0.0 -> success
+  COORD     [1] x = 0.0 -> success
+  COORD     [2] x = 4.0 -> success
+  COORD     [3] x = 4.0 -> success
+  COORD     [4] x = 2.0 -> success
+  COORD     [5] x = 2.0 -> success
+  COUNT     ExtrapolatedCoordinateCount = 0 (successful evaluations outside the inclusive interval only; rejected coordinates are not counted)
+  ASSERT    0 <= ExtrapolatedCoordinateCount <= N : True
+  PUBLISH   all coordinates succeed -> publish Values[] of length 6 with the count
+  ALLORNOT  any_failure = False ; on failure no Values[] is published and no partial result is returned : True
+  NOTE      duplicated boundary coordinates are in domain (the interval is inclusive) and are never counted as extrapolated
+
+=== BATCH BATCH-DERIV-FAILURE  N=3 ===
+  MODEL     CenterX = 0.0 ; ScaleX = 4.940656458412465441766e-324 ; coefficients = [0.0, 1.0]
+  MODEL     training interval = [0.0, 4.940656458412465441766e-324]
+  INPUT     coordinates (order and duplicates preserved exactly) = [4.940656458412465441766e-324, 4.940656458412465441766e-324, 9.881312916824930883531e-324]
+  COORD     [0] x = 4.940656458412465441766e-324 -> success
+  COORD     [1] x = 4.940656458412465441766e-324 -> curve.numerical_failure
+  COORD     [2] x = 9.881312916824930883531e-324 -> success  (out of domain)
+  COUNT     ExtrapolatedCoordinateCount = 1 (successful evaluations outside the inclusive interval only; rejected coordinates are not counted)
+  ASSERT    0 <= ExtrapolatedCoordinateCount <= N : True
+  PUBLISH   all coordinates succeed -> publish Values[] of length 3 with the count
+  ALLORNOT  any_failure = True ; on failure no Values[] is published and no partial result is returned : True
+  NOTE      a derivative failure at one coordinate rejects the whole batch: the model and every earlier scalar evaluation remain valid, but nothing partial is published
+
+=== k-fold quotient monotonicity: an intermediate never rejects a representable final result ===
+  combinations checked = 15360 ; representable finals lost by an intermediate step = 0
+  accepted results that differ from the exact quotient (expected rounding, not a rejection) = 22
+  ASSERT    no representable final result is rejected because of an intermediate : True
+
+=== a nonzero exact binary64 sum never rounds to zero (so underflow can only come from a quotient) ===
+  subnormal-binade pairs swept = 5476 ; pairs whose nonzero exact sum rounded to zero = 0 : True
+
+=== derivative estimates: W = 2p + 2k + 6 ; M = 480 + 8 max(0, p - k) ===
+  d= 0 k=1 p= 1  W=10  M=480   (scalar evaluation W=7 M=480 ; the derivative adds 3 work and 0 bytes; no sequence is allocated when p <= k)
+  d= 0 k=2 p= 1  W=12  M=480   (scalar evaluation W=7 M=480 ; the derivative adds 5 work and 0 bytes; no sequence is allocated when p <= k)
+  d= 1 k=1 p= 2  W=12  M=488   (scalar evaluation W=9 M=480 ; the derivative adds 3 work and 8 bytes; no sequence is allocated when p <= k)
+  d= 1 k=2 p= 2  W=14  M=480   (scalar evaluation W=9 M=480 ; the derivative adds 5 work and 0 bytes; no sequence is allocated when p <= k)
+  d= 2 k=1 p= 3  W=14  M=496   (scalar evaluation W=11 M=480 ; the derivative adds 3 work and 16 bytes; no sequence is allocated when p <= k)
+  d= 2 k=2 p= 3  W=16  M=488   (scalar evaluation W=11 M=480 ; the derivative adds 5 work and 8 bytes; no sequence is allocated when p <= k)
+  d= 3 k=1 p= 4  W=16  M=504   (scalar evaluation W=13 M=480 ; the derivative adds 3 work and 24 bytes; no sequence is allocated when p <= k)
+  d= 3 k=2 p= 4  W=18  M=496   (scalar evaluation W=13 M=480 ; the derivative adds 5 work and 16 bytes; no sequence is allocated when p <= k)
+  d= 6 k=1 p= 7  W=22  M=528   (scalar evaluation W=19 M=480 ; the derivative adds 3 work and 48 bytes; no sequence is allocated when p <= k)
+  d= 6 k=2 p= 7  W=24  M=520   (scalar evaluation W=19 M=480 ; the derivative adds 5 work and 40 bytes; no sequence is allocated when p <= k)
+  d=10 k=1 p=11  W=30  M=560   (scalar evaluation W=27 M=480 ; the derivative adds 3 work and 80 bytes; no sequence is allocated when p <= k)
+  d=10 k=2 p=11  W=32  M=552   (scalar evaluation W=27 M=480 ; the derivative adds 5 work and 72 bytes; no sequence is allocated when p <= k)
+  d=62 k=1 p=63  W=134  M=976   (scalar evaluation W=131 M=480 ; the derivative adds 3 work and 496 bytes; no sequence is allocated when p <= k)
+  d=62 k=2 p=63  W=136  M=968   (scalar evaluation W=131 M=480 ; the derivative adds 5 work and 488 bytes; no sequence is allocated when p <= k)
+  ceiling degree 62, order 2: W = 136 ; M = 968
+  the ceiling-degree scalar derivative is admitted under the 1 MiB boundary-test memory budget : True
+  and under the default 100000-unit work budget : True
+  batch evaluation estimates are unchanged by extrapolation (a bounded comparison sequence inside the accepted per-coordinate allowance): W = (2p+5)N+32 ; M = 32N+304
+  d= 1 N=4  W_eval = 68 ; M_eval = 432
+  d= 2 N=4  W_eval = 76 ; M_eval = 432
+  d=62 N=4  W_eval = 556 ; M_eval = 432
+  saturating arithmetic: 8 * (p - k) at p = Long.MaxValue/4 saturates to 9223372036854775807 : True
+  saturating arithmetic: 32 * N at N = Long.MaxValue saturates to 9223372036854775807 : True
+
+=== summary ===
+all internal consistency, convergence and expected-classification checks passed

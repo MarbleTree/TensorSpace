@@ -1347,3 +1347,45 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   goodness-of-fit diagnostics) remain unauthorized and are not begun. T7.1, T7.0-R3 and T0–T6 (including
   T2.6) remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged.
 
+## 2026-12-30 — T7.3-CP0 curve evaluation, derivatives and extrapolation planning (design and references only)
+
+- **Reviewed artefact.** From the accepted T7.2 closure head `6ea73c94ab0d8f9b196a3dfa44001d556bf7fb8b`,
+  the T7.3 planning contract is delivered as `docs/T7.3-CP0-DESIGN.md` (preserved decisions D-1, D-9,
+  D-10, D-14, D-15, D-23, D-24; public contracts P-1…P-18; numerical contracts N-1…N-14; extrapolation
+  contracts X-1…X-8; resource and execution contracts R-1…R-9; T7.2 compatibility C-1…C-6),
+  `docs/T7.3-NUMERICAL-REFERENCES.md` (predeclared tolerances and the fixture set
+  `CONST-DEG0`, `LIN`, `DER1-P1`, `CUBIC-STATIONARY`, `DEG62-CEILING`, `DEG62-ALT`,
+  `NONUNIT-SCALE-LARGE-OFFSET`, `SC1`, `ZD1`, `EXT1`, `OVF1`, `UNDERFLOW-QUOTIENT`,
+  `UNDERFLOW-DEEP`, `EXACT-ZERO-CANCELLATION`, `NORM-OVF`, `CANCEL-POW10` and the batch fixtures
+  `MIXED-DOMAIN-REJECT`, `MIXED-DOMAIN-ALLOW`, `DUPLICATES-BOUNDARY`, `BATCH-DERIV-FAILURE`) and
+  `docs/T7.3-IMPLEMENTATION-PLAN.md`, substantiated by the independent generator
+  `scripts/t7-3-cp0-numerical-reference.py` and its committed output
+  `scripts/t7-3-cp0-numerical-reference-output.txt` (`python 3.12.10`, `mpmath 1.4.1`, 60 digits,
+  exit status 0).
+- **Decision.** The evaluation surface is frozen as `CurveEvaluationOptions { AllowExtrapolation = false }`
+  with the accepted `get; init` accessor discipline, the existing scalar `Evaluate` and batch `EvaluateMany`
+  extended by a trailing defaulted options parameter that preserves the accepted default, and a scalar
+  `EvaluateDerivative` restricted to orders 1 and 2 with an eager `ArgumentOutOfRange` at the new
+  `DerivativeOrderValidation = 20` ordinal. Derivatives are evaluated by the accepted Horner kernel applied
+  to the derivative coefficient sequence and rescaled into original coordinate units by `k` successive
+  curve-local overflow-aware quotients, so `1/s`, `1/s²` and `s²` are never formed; structural zeros are
+  published as exactly `0` before any scaling. The authoritative domain remains the inclusive
+  `[TrainingXMin, TrainingXMax]`, tested by comparison only, with `curve.extrapolation_not_allowed` the
+  default rejection, `curve.extrapolation_evaluated` and an exact `ExtrapolatedCoordinateCount` when
+  extrapolation is permitted, and no clamping. `EstimateVersion` stays `3` and `FrozenEstimateVersion`
+  stays `2`; the new derivative estimates are `DerivativeEstimateVersion = 4` with
+  `W = 2p + 2k + 6` and `M = 480 + 8·max(0, p − k)`, and extrapolation adds no estimate term. The accepted
+  `DER1`, `SC1`, `ZD1`, `EXT1`, `OVF1` and `RMS1` fixtures are preserved and reconciled, with `SC1`
+  confirmed to publish exactly `2` and `ZD1` exactly `0`.
+- **Authorization.** This entry authorizes the planning artefacts above and the separately committed
+  Apache-2.0 package licensing metadata (`PackageLicenseExpression Apache-2.0`, `Copyright (c) 2026 Sang Lee`
+  in `TensorSpace.Core`, `TensorSpace.SignalProcessing` and `TensorSpace.Serialization.Json`, plus
+  `TensorSpace/LICENSE`). It authorizes **no** T7.3 production implementation, no T7.3 test, no T7.4 work,
+  no alternative polynomial basis, no new fitting algorithm, no forecasting or financial analysis, no
+  Aetherion or DataBench integration, no new production dependency, no serialization format change, no
+  package publication and no release tag.
+- **Not claimed.** T7.3-CP0 is **not** architecturally accepted here; acceptance is subject to independent
+  review. No relative error guarantee is claimed for cancellation-sensitive evaluation, no predictive claim
+  is made for extrapolation, and no claim is made that the production evaluator reproduces any reference
+  figure bit-for-bit.
+
