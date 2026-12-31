@@ -1398,3 +1398,89 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   is made for extrapolation, and no claim is made that the production evaluator reproduces any reference
   figure bit-for-bit.
 
+## 2026-12-31 — T7.3-CP0-R1 targeted planning correction (F149–F153 resolved, documentation and reference artefacts only)
+
+- **Reviewed artefact.** The submitted T7.3-CP0 head `ecf32d8243997cd15c0caf45be554a28a09424ff` is
+  conditionally reviewed: the overall T7.3 architectural direction is accepted in principle and the
+  Apache-2.0 licensing change is accepted unchanged, but `F149`–`F153` must be resolved before
+  production implementation. `docs/T7.3-CP0-R1-REVIEW-REFINEMENT.md` records the disposition of every
+  finding; the correction is restricted to planning documents, the independent reference generator and
+  its committed output.
+- **F149 (public API and compatibility).** `CurveEvaluationOptions` is a `sealed record` with an explicit
+  constructor and a `get; init` `AllowExtrapolation` accessor defaulting to `false`, mirroring the accepted
+  `CurveFitOptions` discipline. The accepted three-argument signatures are restated from the actual
+  production surface, `Evaluate(CurveModelSnapshot model, double coordinate, NumericContext context)` and
+  `EvaluateMany(CurveModelSnapshot model, IReadOnlyList<double> coordinates, NumericContext context)`, and
+  the options-accepting members are **separate overloads**, not optional-parameter replacements, so the
+  accepted call sites and their `ArgumentNullException` probes are preserved. One derivative-order precedence
+  is defined: `ArgumentOutOfRangeException` for orders outside `{1, 2}` before every other stage, with no
+  second order check later in the pipeline. Capability handling is reconciled against the real
+  `CurveModelDescriptor` surface (`CapabilityIds` and `RequiredFeatures` accessors, a private
+  `SupportedCapabilities` acceptance set, `CopyRequiredFeatures` throwing `NotSupportedException` for any
+  declared feature, schema `1.0` declaring none). `CurveFitFailureStage` is **not** extended: the published
+  evaluation failure contract is `NumericResult<T>` with `ErrorCode`, `ErrorMessage` and `Warnings` and has
+  no failure-stage field, so stage names and checkpoint phase strings are internal planning terminology.
+- **F150 (numerical derivative correction).** The universal assertion that successive rounded quotients
+  cannot lose a representable final derivative is withdrawn. The mandatory witnesses are reproduced by the
+  generator and printed against the submitted composition: `DER-SCALE-ROUNDING` (`ĉ = [0, 0, 0, ε]`,
+  `CenterX = 0`, `ScaleX = 19/8`, coordinate `19/16`, order 2, normalized second derivative `3ε`, exact
+  physical derivative `(192/361)ε`, correctly rounded reference `ε`) is rejected by the submitted k-fold
+  composition and published as `ε` by the R1 design; `DER-HORNER-UNDERFLOW` (`ĉ = [0, 0, ε]`,
+  `ScaleX = 1/4`, coordinate `1/16`, order 1, exact physical derivative `2ε`) publishes `0` under the
+  submitted normalized recurrence and `2ε` under the R1 design; `DER-SUBNORMAL-ROUNDING` confirms `ε / 1.5`
+  rounds to `ε` although the exact quotient is smaller than `ε`. The R1 policy builds the derivative
+  coefficient sequence with exact integer factors and a checked multiplication, prescales the whole sequence
+  by an exact power of two chosen from an exponent scan so no recurrence product is forced to zero before
+  scaling, and scales by mantissa-only divisions with integer exponent arithmetic and a single `ScaleB`,
+  never precomputing `1/s` and never forming `s²` in binary64. The coefficient indexing formula is corrected
+  to `d[i] = ĉ[i + k] · (i + k)! / i!` for `i = 0 .. p − k − 1`, and the accepted curve-local scaling helper
+  is extracted unchanged so accepted fit behaviour is untouched. `curve.nonzero_underflow` is defined
+  against the correctly rounded result with the half-`ε` boundary and ties to even. No exact-arithmetic or
+  universal-correct-rounding claim is made; the sweep over `24528` exponent/mantissa combinations shows the
+  R1 scaling losing `0` representable finals away from the rejection boundary (the submitted k-fold loses
+  `2`) and `910` accepted results differing from the correctly rounded exact quotient by expected mantissa
+  double rounding without ever being rejected. `SC1`, `ZD1`, `DER1` and `OVF1` are preserved.
+- **F151 (overflow-aware extrapolation normalization).** A targeted overflow-aware normalization fallback is
+  defined for explicitly enabled extrapolation only, with the mandatory witness `CenterX = −2^1023`,
+  `ScaleX = 2^1022`, training domain `[−3·2^1022, −2^1022]`, normalized coefficients `[1, 1]` and evaluation
+  coordinate `2^1023`, where the direct subtraction overflows but the exact normalized coordinate is `4` and
+  the value is `5`. The fallback rescales both operands by an exact power of two, verifies the rescale is
+  exact, and divides back inside the exponent-aware scaling; it is unreachable when extrapolation is not
+  explicitly permitted and unreachable inside the training interval, which `BATCH-VALUE-NUMERICAL-FAILURE`
+  demonstrates by failing an in-domain value batch. Accepted in-domain normalization is unchanged and no
+  coordinate is clamped.
+- **F152 (resource and execution reconciliation).** The derivative work estimate is reconciled item-by-item
+  with the complete inventory as `W(d, k) = (2p + 5) + 4·max(0, p − k) + 4k + 10` and
+  `M(d, k) = 480 + 8·max(0, p − k) + 64` with `p = d + 1` at `DerivativeEstimateVersion = 4`
+  (`degree = 62, k = 1 → W = 393, M = 1040`; `k = 2 → W = 393, M = 1032`), covering order validation and the
+  capability probe, the structural-zero scan, the derivative coefficient sequence, the prescale scan and
+  rescale, the exponent-aware scaling, the warning object and warning collection, and the result wrapper and
+  temporary storage. Default admission is byte-identical to the accepted `EstimateVersion = 3` and
+  `FrozenEstimateVersion = 2` figures, with an explicit version-selection rule for the opt-in extrapolation
+  path (`+4` work units per coordinate, `+64` bytes per batch, `dW = 16` and `dM = 64` at `N = 4`). Estimator
+  arithmetic tests are separated from executable public `NumericBudget` admission tests, memory admission is
+  asserted at whole-megabyte granularity because the published field is `MaxMemoryMegabytes`, and no global
+  `NumericBudget` semantic is changed to obtain a byte-exact boundary.
+- **F153 (reference integrity).** The reference document, generator and committed output are reconciled:
+  `LIN` at `x = CenterX` evaluates to `3`; the second derivative of `z³ − 2z² + z` at `z = 1` is `2`;
+  `Σ j(j − 1)` for `j = 2..62` is `79422`; mixed-order batch derivative fixtures are removed and replaced by
+  value-batch failure fixtures `BATCH-NONFINITE-COORDINATE` and `BATCH-VALUE-NUMERICAL-FAILURE` plus
+  independent scalar derivative failure fixtures; tautological prose assertions are replaced by executable
+  checks with the compared values; exact physical-coordinate references are separated from references
+  evaluated at a rounded normalized coordinate; and the generator exits with a non-zero status when any
+  mandatory expectation, classification, warning, count or tolerance check fails. The regenerated committed
+  output `scripts/t7-3-cp0-numerical-reference-output.txt` reports `python 3.12.10`, `mpmath 1.4.1`,
+  `digits 60`, `1571` lines, exit status `0` and `371` mandatory checks executed with all of them holding.
+- **Authorization.** This entry authorizes the corrected planning artefacts and the regenerated reference
+  output only. It authorizes **no** T7.3 production implementation, no T7.3 test, no production-source,
+  public-API, numerical-contract, resource-formula, dependency, package-version or serialization change, no
+  package publication and no release tag. The accepted Apache-2.0 licensing metadata and `TensorSpace/LICENSE`
+  are byte-identical and are not touched by this correction.
+- **Hosted gate.** Recorded in the follow-up documentation commit once the R1 head has been pushed and the
+  normal hosted run has completed.
+- **Not claimed.** T7.3-CP0-R1 is **not** architecturally accepted here; independent architectural acceptance
+  is awaited before any T7.3 production implementation begins. No exact-arithmetic or universal-correct-rounding
+  claim is made for the derivative scaling, no relative error guarantee is claimed for cancellation-sensitive
+  evaluation, no predictive claim is made for extrapolation, and no claim is made that the production evaluator
+  reproduces any reference figure bit-for-bit.
+
