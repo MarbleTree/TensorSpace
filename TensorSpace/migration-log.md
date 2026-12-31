@@ -1568,7 +1568,11 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   in size (`1145` tests per platform: `TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests`
   1087, `TensorSpace.Serialization.Json.Tests` 24) because this entry adds no production source and no
   test; all three `net10.0` version `1.0.0` packages are packed and both the scientific smoothing
-  consumer and the isolated external NuGet consumer pass.
+  consumer and the isolated external NuGet consumer pass. The follow-up R2 documentation heads re-ran
+  the same workflow green at `TensorSpace CI` #169 (run `53025812474`), #170 (run `53028466647`, head
+  `6d4616741adbab471f8b4da91f82282f5a49a732`) and #171 (run `53028643628`, head
+  `aeba1dbcc5977476def524181add01b60db339e7`, Ubuntu job `164199297480` and Windows job
+  `164199297772`), each with every step success on both platform jobs.
 - **Commit record.** The R2 correction commits `dd82b21e28cbb95cf1d1fcfccd1568d6a46b4d0c` (8 files: the
   new `docs/T7.3-CP0-R2-REVIEW-REFINEMENT.md`, the corrected `docs/T7.3-CP0-DESIGN.md`,
   `docs/T7.3-NUMERICAL-REFERENCES.md` and `docs/T7.3-IMPLEMENTATION-PLAN.md`, the corrected
