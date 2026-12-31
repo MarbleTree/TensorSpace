@@ -1309,3 +1309,41 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   re-review, and no T7.2 closure record is written. T7.3 and T7.4 remain unauthorized and are not begun. T7.1, T7.0-R3
   and T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged.
 
+## 2026-12-30 — T7.2 formal acceptance and closure (ACCEPTED AND CLOSED)
+
+- **Reviewed artefact.** The T7.2-R1 targeted implementation correction at head
+  `c6a1d9c2e05848501432a3071ec9cb3d72b50040`, with its documentation head `3c62d16dac6c6b554f2d3161c0ba930f19863530`,
+  built on the conditionally accepted candidate head `4153086846fa43c1e2ce7865acdb5c2e8d55a07b` and the accepted
+  planning head `dc58d1c4261fb22aca2ca707caf00beeea77dbd0`.
+- **Decision.** Independent architectural and implementation review of T7.2-R1 is **accepted**. All findings
+  `F144`–`F147` are closed with the dispositions recorded in `docs/T7.2-VALIDATION.md` §8, **no T7.2-R2 is
+  required**, and **T7.2 is ACCEPTED AND CLOSED**. The formal acceptance and closure record is
+  `docs/T7.2-CLOSURE.md`.
+- **Hosted evidence at the accepted heads.** `TensorSpace CI` **#160**, run `52853052217`, Ubuntu job
+  `163615291818` and Windows job `163615292290`, at the accepted implementation head; `TensorSpace CI`
+  **#161**, run `52857456722`, Windows job `163630252166` and Ubuntu job `163630252803`, at the accepted
+  delivery head. All four jobs `success`: each platform reported `0 Warning(s) / 0 Error(s)` in the Release
+  build of `TensorSpace/TensorSpace.slnx` and `Failed: 0, Skipped: 0` over **1145/1145** tests
+  (`Core 34 + SignalProcessing 1087 + Serialization.Json 24`), with all three `net10.0` version `1.0.0`
+  packages created, the scientific smoothing consumer passing and the isolated external NuGet package-only
+  consumer passing. No additional hosted validation campaign was dispatched for the closure documentation.
+- **What acceptance freezes.** The accepted production implementation of the T7.2 candidate and T7.2-R1
+  rounds: the generalized shared `Fit`/`Attempt` kernel at `p = degree + 1` with iterative monomial powers,
+  the normalized monomial basis, the degree-zero degenerate normalization convention, thin Householder QR
+  with singular-value-only SVD of `R`, rank tolerance `max(N, p) · ε · σ_max` and the `2²⁶` condition
+  threshold, the three recovery outcomes with **no coefficient clamping**, `dof = N − p`, the exact
+  limb-accumulated residual RMS, `CurveSingularValueRetention { None, Extrema, FullArray }` with the
+  `CurveSolverDiagnostics` payload invariants and the F137 identity, the nineteen-ordinal failure-stage
+  enum, and `EstimateVersion = 3` with the frozen `EstimateVersion = 2` model selected only for `degree == 1`
+  with `retention == None` (fit surface) and for `CurveModelSnapshot.Degree == 1` (evaluation surface).
+  Acceptance authorizes documentation-only updates that record it and authorizes no production-source,
+  public-API, numerical-contract, tolerance, resource-formula or version-marker change, no dependency,
+  package-version or serialization change, no package publication or release tag, and no reopening of
+  T0–T6 (including T2.6), T7.0 or T7.1.
+- **Future regression testing.** Additional v3 `Attempt` **memory**-boundary execution tests at degree zero
+  and higher degrees may be considered in future regression testing; they are **not** an acceptance blocker
+  and imply no production change.
+- **Status.** **T7.2 is accepted and closed.** T7.3 (derivatives and extrapolation) and T7.4 (extended
+  goodness-of-fit diagnostics) remain unauthorized and are not begun. T7.1, T7.0-R3 and T0–T6 (including
+  T2.6) remain accepted and closed and are not reopened; Aetherion and DataBench are unchanged.
+
