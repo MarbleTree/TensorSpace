@@ -1560,6 +1560,23 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   only. It authorizes **no** T7.3 production implementation, no T7.3 test, no production-source, public-API,
   numerical-contract, resource-formula, dependency, package-version or serialization change, no package
   publication and no release tag, and no supplementary hosted numerical or scientific campaign was dispatched.
+- **Hosted gate.** The R2 correction head `dd82b21e28cbb95cf1d1fcfccd1568d6a46b4d0c` is green at
+  `TensorSpace CI` **#168**, run `53023501546`, Ubuntu job `164182230401` and Windows job
+  `164182230899`: every step success on both platform jobs (Restore, Build, Test, Pack TensorSpace
+  libraries, Run scientific smoothing consumer, Validate external NuGet consumer), the Release build
+  reports no warnings and no errors, and the Test step passes on the accepted suite, which is unchanged
+  in size (`1145` tests per platform: `TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests`
+  1087, `TensorSpace.Serialization.Json.Tests` 24) because this entry adds no production source and no
+  test; all three `net10.0` version `1.0.0` packages are packed and both the scientific smoothing
+  consumer and the isolated external NuGet consumer pass.
+- **Commit record.** The R2 correction commit `dd82b21e28cbb95cf1d1fcfccd1568d6a46b4d0c` (8 files: the
+  new `docs/T7.3-CP0-R2-REVIEW-REFINEMENT.md`, the corrected `docs/T7.3-CP0-DESIGN.md`,
+  `docs/T7.3-NUMERICAL-REFERENCES.md` and `docs/T7.3-IMPLEMENTATION-PLAN.md`, the corrected
+  `scripts/t7-3-cp0-numerical-reference.py`, the regenerated
+  `scripts/t7-3-cp0-numerical-reference-output.txt`, `docs/ROADMAP.md` and `migration-log.md`) is pushed
+  to `main` on top of the R1 head `1b7508c1a46e7056949606ab82bb0fb9bbe6682e`, and the follow-up
+  documentation commit that records this hosted-gate evidence is pushed alongside it. No file under
+  `src/`, `tests/`, `TensorSpace/LICENSE` or any `.csproj` is touched by either commit.
 - **Not claimed.** T7.3-CP0-R2 is **not** architecturally accepted here; final independent architectural
   acceptance is awaited before any T7.3 production implementation begins. No exact-arithmetic or universal-correct-rounding
   claim is made for the derivative scaling, no relative error guarantee is claimed for cancellation-sensitive
