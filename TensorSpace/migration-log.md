@@ -1384,6 +1384,15 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   no alternative polynomial basis, no new fitting algorithm, no forecasting or financial analysis, no
   Aetherion or DataBench integration, no new production dependency, no serialization format change, no
   package publication and no release tag.
+- **Hosted gate.** TensorSpace CI `#163`, run `52921144916`, head `372592e49197366469840252c12a7f6fa825d240`,
+  Ubuntu job `163841283653` and Windows job `163841283978`: every step success, Release build at zero
+  warnings and zero errors, `1145`/`1145` tests per platform (`Core` 34, `SignalProcessing` 1087,
+  `Serialization.Json` 24) at zero failures and zero skips, all three `net10.0` version `1.0.0` packages
+  packed, and both the scientific smoothing consumer and the isolated external NuGet consumer. The
+  accepted T7.2 suite is unchanged in size because this entry adds no production source and no test.
+  Locally the Release build is clean and the three `.nuspec` manifests were verified to carry the Apache-2.0
+  expression and copyright; the local test run is blocked by a Windows Application Control policy
+  (`0x800711C7` on a freshly built unsigned test DLL), so the hosted run is the authoritative gate.
 - **Not claimed.** T7.3-CP0 is **not** architecturally accepted here; acceptance is subject to independent
   review. No relative error guarantee is claimed for cancellation-sensitive evaluation, no predictive claim
   is made for extrapolation, and no claim is made that the production evaluator reproduces any reference
