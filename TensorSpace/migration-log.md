@@ -1569,14 +1569,16 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   1087, `TensorSpace.Serialization.Json.Tests` 24) because this entry adds no production source and no
   test; all three `net10.0` version `1.0.0` packages are packed and both the scientific smoothing
   consumer and the isolated external NuGet consumer pass.
-- **Commit record.** The R2 correction commit `dd82b21e28cbb95cf1d1fcfccd1568d6a46b4d0c` (8 files: the
+- **Commit record.** The R2 correction commits `dd82b21e28cbb95cf1d1fcfccd1568d6a46b4d0c` (8 files: the
   new `docs/T7.3-CP0-R2-REVIEW-REFINEMENT.md`, the corrected `docs/T7.3-CP0-DESIGN.md`,
   `docs/T7.3-NUMERICAL-REFERENCES.md` and `docs/T7.3-IMPLEMENTATION-PLAN.md`, the corrected
   `scripts/t7-3-cp0-numerical-reference.py`, the regenerated
-  `scripts/t7-3-cp0-numerical-reference-output.txt`, `docs/ROADMAP.md` and `migration-log.md`) is pushed
-  to `main` on top of the R1 head `1b7508c1a46e7056949606ab82bb0fb9bbe6682e`, and the follow-up
-  documentation commit that records this hosted-gate evidence is pushed alongside it. No file under
-  `src/`, `tests/`, `TensorSpace/LICENSE` or any `.csproj` is touched by either commit.
+  `scripts/t7-3-cp0-numerical-reference-output.txt`, `docs/ROADMAP.md` and `migration-log.md`),
+  `c021285855b5b96e24299db091e26b1ce5d49b8d` (this hosted-gate and commit evidence, the `ROADMAP.md`
+  entry, the design gate table and the review gate table) and the follow-up commit that completes the
+  generator refinement and reconciles the reference figures are all pushed to `main` on top of the R1
+  head `1b7508c1a46e7056949606ab82bb0fb9bbe6682e`. No file under `src/`, `tests/`, `TensorSpace/LICENSE`
+  or any `.csproj` is touched by any of them.
 - **Not claimed.** T7.3-CP0-R2 is **not** architecturally accepted here; final independent architectural
   acceptance is awaited before any T7.3 production implementation begins. No exact-arithmetic or universal-correct-rounding
   claim is made for the derivative scaling, no relative error guarantee is claimed for cancellation-sensitive
