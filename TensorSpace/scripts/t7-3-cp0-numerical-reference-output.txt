@@ -94,7 +94,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.0  [bits 0x0000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [5.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 5.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 5.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 5.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 5/2
   EXACT-NORM fhat^(1)(zhat)/s^k = 2.5
@@ -112,7 +112,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = -1.0  [bits 0xBFF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [5.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 5.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 5.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 5.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 5/2
   EXACT-NORM fhat^(1)(zhat)/s^k = 2.5
@@ -130,7 +130,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [5.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 5.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 5.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 5.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 5/2
   EXACT-NORM fhat^(1)(zhat)/s^k = 2.5
@@ -182,7 +182,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.0  [bits 0x0000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-4.0, -8.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = -4.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = -4.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence -4.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes -2
   EXACT-NORM fhat^(1)(zhat)/s^k = -2.0
@@ -200,7 +200,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.0  [bits 0x0000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-8.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = -8.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = -8.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence -8.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes -2
   EXACT-NORM fhat^(2)(zhat)/s^k = -2.0
@@ -218,7 +218,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = -1.0  [bits 0xBFF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-4.0, -8.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 4.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 4.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 4.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 2
   EXACT-NORM fhat^(1)(zhat)/s^k = 2.0
@@ -236,7 +236,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-8.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = -8.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = -8.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence -8.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes -2
   EXACT-NORM fhat^(2)(zhat)/s^k = -2.0
@@ -274,7 +274,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-3.0, 0.0, 3.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 0.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 0.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 0.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 0
   EXACT-NORM fhat^(1)(zhat)/s^k = 0.0
@@ -292,7 +292,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = -1.0  [bits 0xBFF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-3.0, 0.0, 3.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 0.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 0.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 0.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 0
   EXACT-NORM fhat^(1)(zhat)/s^k = 0.0
@@ -310,7 +310,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.0  [bits 0x0000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-3.0, 0.0, 3.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = -3.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = -3.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence -3.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes -3/4
   EXACT-NORM fhat^(1)(zhat)/s^k = -0.75
@@ -328,7 +328,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.0  [bits 0x0000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [0.0, 6.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 0.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 0.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 0.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 0
   EXACT-NORM fhat^(2)(zhat)/s^k = 0.0
@@ -346,7 +346,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [0.0, 6.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 6.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 6.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 6.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 3/8
   EXACT-NORM fhat^(2)(zhat)/s^k = 0.375
@@ -384,7 +384,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 62.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1953.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1953.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1953.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 1953
   EXACT-NORM fhat^(1)(zhat)/s^k = 1953.0
@@ -402,7 +402,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [2.0, 6.0, 12.0, 20.0, 30.0, 42.0, 56.0, 72.0, 90.0, 110.0, 132.0, 156.0, 182.0, 210.0, 240.0, 272.0, 306.0, 342.0, 380.0, 420.0, 462.0, 506.0, 552.0, 600.0, 650.0, 702.0, 756.0, 812.0, 870.0, 930.0, 992.0, 1056.0, 1122.0, 1190.0, 1260.0, 1332.0, 1406.0, 1482.0, 1560.0, 1640.0, 1722.0, 1806.0, 1892.0, 1980.0, 2070.0, 2162.0, 2256.0, 2352.0, 2450.0, 2550.0, 2652.0, 2756.0, 2862.0, 2970.0, 3080.0, 3192.0, 3306.0, 3422.0, 3540.0, 3660.0, 3782.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 79422.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 79422.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 79422.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 79422
   EXACT-NORM fhat^(2)(zhat)/s^k = 79422.0
@@ -434,7 +434,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = -1.0  [bits 0xBFF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 62.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = -31.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = -31.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence -31.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes -31
   EXACT-NORM fhat^(1)(zhat)/s^k = -31.0
@@ -452,7 +452,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = -1.0  [bits 0xBFF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [2.0, 6.0, 12.0, 20.0, 30.0, 42.0, 56.0, 72.0, 90.0, 110.0, 132.0, 156.0, 182.0, 210.0, 240.0, 272.0, 306.0, 342.0, 380.0, 420.0, 462.0, 506.0, 552.0, 600.0, 650.0, 702.0, 756.0, 812.0, 870.0, 930.0, 992.0, 1056.0, 1122.0, 1190.0, 1260.0, 1332.0, 1406.0, 1482.0, 1560.0, 1640.0, 1722.0, 1806.0, 1892.0, 1980.0, 2070.0, 2162.0, 2256.0, 2352.0, 2450.0, 2550.0, 2652.0, 2756.0, 2862.0, 2970.0, 3080.0, 3192.0, 3306.0, 3422.0, 3540.0, 3660.0, 3782.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1922.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1922.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1922.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 1922
   EXACT-NORM fhat^(2)(zhat)/s^k = 1922.0
@@ -470,7 +470,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.5  [bits 0x3FE0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 62.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 4.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 4.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 4.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 4
   EXACT-NORM fhat^(1)(zhat)/s^k = 3.999999999999999972244424
@@ -506,7 +506,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-1.0, 2.0, -3.0, 4.0, -5.0, 6.0, -7.0, 8.0, -9.0, 10.0, -11.0, 12.0, -13.0, 14.0, -15.0, 16.0, -17.0, 18.0, -19.0, 20.0, -21.0, 22.0, -23.0, 24.0, -25.0, 26.0, -27.0, 28.0, -29.0, 30.0, -31.0, 32.0, -33.0, 34.0, -35.0, 36.0, -37.0, 38.0, -39.0, 40.0, -41.0, 42.0, -43.0, 44.0, -45.0, 46.0, -47.0, 48.0, -49.0, 50.0, -51.0, 52.0, -53.0, 54.0, -55.0, 56.0, -57.0, 58.0, -59.0, 60.0, -61.0, 62.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 31.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 31.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 31.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 31
   EXACT-NORM fhat^(1)(zhat)/s^k = 31.0
@@ -524,7 +524,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [2.0, -6.0, 12.0, -20.0, 30.0, -42.0, 56.0, -72.0, 90.0, -110.0, 132.0, -156.0, 182.0, -210.0, 240.0, -272.0, 306.0, -342.0, 380.0, -420.0, 462.0, -506.0, 552.0, -600.0, 650.0, -702.0, 756.0, -812.0, 870.0, -930.0, 992.0, -1056.0, 1122.0, -1190.0, 1260.0, -1332.0, 1406.0, -1482.0, 1560.0, -1640.0, 1722.0, -1806.0, 1892.0, -1980.0, 2070.0, -2162.0, 2256.0, -2352.0, 2450.0, -2550.0, 2652.0, -2756.0, 2862.0, -2970.0, 3080.0, -3192.0, 3306.0, -3422.0, 3540.0, -3660.0, 3782.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1922.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1922.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1922.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 1922
   EXACT-NORM fhat^(2)(zhat)/s^k = 1922.0
@@ -542,7 +542,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = -1.0  [bits 0xBFF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-1.0, 2.0, -3.0, 4.0, -5.0, 6.0, -7.0, 8.0, -9.0, 10.0, -11.0, 12.0, -13.0, 14.0, -15.0, 16.0, -17.0, 18.0, -19.0, 20.0, -21.0, 22.0, -23.0, 24.0, -25.0, 26.0, -27.0, 28.0, -29.0, 30.0, -31.0, 32.0, -33.0, 34.0, -35.0, 36.0, -37.0, 38.0, -39.0, 40.0, -41.0, 42.0, -43.0, 44.0, -45.0, 46.0, -47.0, 48.0, -49.0, 50.0, -51.0, 52.0, -53.0, 54.0, -55.0, 56.0, -57.0, 58.0, -59.0, 60.0, -61.0, 62.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = -1953.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = -1953.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence -1953.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes -1953
   EXACT-NORM fhat^(1)(zhat)/s^k = -1953.0
@@ -580,7 +580,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.0  [bits 0x0000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-2.25, 1.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = -2.25
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = -2.25
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence -2.25
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes -9000
   EXACT-NORM fhat^(1)(zhat)/s^k = -8999.999999999999812649865
@@ -596,7 +596,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.0  [bits 0x0000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 16000000
   EXACT-NORM fhat^(2)(zhat)/s^k = 15999999.99999999933386619
@@ -612,7 +612,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 5.00011444091796875  [bits 0x4014001E00000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 1.04085790839e-16
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-2.25, 1.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 2.75011444091796875
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 2.75011444091796875
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 2.75011444091796875
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 45057875/4096
   EXACT-NORM fhat^(1)(zhat)/s^k = 11000.45776367187477100697
@@ -628,7 +628,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = -5.00011444091796875  [bits 0xC014001E00000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 1.04085790839e-16
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 16000000
   EXACT-NORM fhat^(2)(zhat)/s^k = 15999999.99999999933386619
@@ -752,7 +752,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 4.0  [bits 0x4010000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [4.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 4.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 4.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 4.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 2
   EXACT-NORM fhat^(1)(zhat)/s^k = 2.0
@@ -834,7 +834,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient rejected at step 0
   EXACT-NORM fhat^(1)(zhat)/s^k = 2.024022533073106183524953e+323
@@ -865,7 +865,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 2.0  [bits 0x4000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient rejected at step 0
   EXACT-NORM fhat^(1)(zhat)/s^k = 2.024022533073106183524953e+323
@@ -1002,7 +1002,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0, -4.0, 3.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 0.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 0.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 0.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 0
   EXACT-NORM fhat^(1)(zhat)/s^k = 0.0
@@ -1020,7 +1020,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.0  [bits 0x3FF0000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-4.0, 6.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 2.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 2.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 2.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 2
   EXACT-NORM fhat^(2)(zhat)/s^k = 2.0
@@ -1038,7 +1038,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 0.0  [bits 0x0000000000000000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0, -4.0, 3.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 1
   EXACT-NORM fhat^(1)(zhat)/s^k = 1.0
@@ -1230,7 +1230,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.797693134862315708145274e+308  [bits 0x7FEFFFFFFFFFFFFF]
   NORMALIZE path = fallback ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 1/2
   EXACT-NORM fhat^(1)(zhat)/s^k = 0.5
@@ -1278,7 +1278,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 4.0  [bits 0x4010000000000000]
   NORMALIZE path = fallback ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [1.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 1.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 1.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 1.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 1/44942328371557897693232629769725618340449424473557664318357520289433168951375240783177119330601884005280028469967848339414697442203604155623211857659868531094441973356216371319075554900311523529863270738021251442209537670585615720368478277635206809290837627671146574559986811484619929076208839082406056034304
   EXACT-NORM fhat^(1)(zhat)/s^k = 2.225073858507201383090233e-308
@@ -1332,7 +1332,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.000000000931322574615479  [bits 0x3FF0000000400000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [-10.0, 90.0, -360.0, 840.0, -1260.0, 1260.0, -840.0, 360.0, -90.0, 10.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 0.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 0.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 0.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 0
   EXACT-NORM fhat^(1)(zhat)/s^k = 5.271098971615261612174287e-81
@@ -1348,7 +1348,7 @@ double.Epsilon (the binary64 value the fixtures write as double.Epsilon) = 4.940
   BINARY64  zhat = rnd(rnd(x - CenterX)/ScaleX) = 1.000000000931322574615479  [bits 0x3FF0000000400000]
   NORMALIZE path = accepted ; normalization rounding |zhat - z| = 0.0
   DERIV     d[i] = rnd(c[i+k] (i+k)!/i!) = [90.0, -720.0, 2520.0, -5040.0, 6300.0, -5040.0, 2520.0, -720.0, 90.0] ; prescale shift = 0
-  BINARY64  recurrence result under attempt unscaled (no safe prescale exists) = 0.0
+  BINARY64  recurrence result under attempt unscaled (the bounded window allows no positive shift) = 0.0
   SUBMITTED the SUBMITTED R1 prescale shift 0 gives recurrence 0.0
   ALT       the submitted k-fold quotient on the unprescaled recurrence: k-fold quotient publishes 0
   EXACT-NORM fhat^(2)(zhat)/s^k = 5.09381948184002570672388e-71

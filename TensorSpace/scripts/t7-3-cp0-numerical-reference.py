@@ -365,6 +365,21 @@ def prescale_shift_r1(seq):
     return max(0, min(MIN_NORMAL_EXPONENT - min(exponents), MAX_EXPONENT - max(exponents)))
 
 
+def prescale_window_r2(seq, z):
+    """The bounded prescale window (shift_min, shift_max) of the R2 rule."""
+    if z == 0:
+        terms = [ilogb_exact(v) for v in seq if v != 0]
+    else:
+        ez = ilogb_exact(z)
+        terms = [ilogb_exact(v) + i * ez for i, v in enumerate(seq) if v != 0]
+    if not terms:
+        return 0, 0
+    headroom = 0
+    while (1 << headroom) < len(terms):
+        headroom += 1
+    return max(0, MIN_SUBNORMAL_EXPONENT - min(terms)), MAX_EXPONENT - (max(terms) + headroom)
+
+
 def prescale_shift_r2(seq, z):
     """The R2 bounded prescale rule.  The shift is chosen from the exponents of
     the recurrence PRODUCTS t_i = ilogb(d[i]) + i * ilogb(zhat) over the nonzero
@@ -380,19 +395,15 @@ def prescale_shift_r2(seq, z):
     product normal when that is allowed, so the prescale stays bounded and is
     never larger than needed.  When shift_min > shift_max no safe prescale exists
     and the shift is zero, i.e. the bounded unscaled path is used."""
+    shift_min, shift_max = prescale_window_r2(seq, z)
+    if shift_min > shift_max:
+        return 0
     if z == 0:
         terms = [ilogb_exact(v) for v in seq if v != 0]
     else:
         ez = ilogb_exact(z)
         terms = [ilogb_exact(v) + i * ez for i, v in enumerate(seq) if v != 0]
     if not terms:
-        return 0
-    headroom = 0
-    while (1 << headroom) < len(terms):
-        headroom += 1
-    shift_min = max(0, MIN_SUBNORMAL_EXPONENT - min(terms))
-    shift_max = MAX_EXPONENT - (max(terms) + headroom)
-    if shift_min > shift_max:
         return 0
     normal_target = max(0, MIN_NORMAL_EXPONENT - min(terms))
     return min(max(shift_min, normal_target), shift_max)
@@ -628,10 +639,16 @@ def evaluate_core(coef, center, scale, bounds, x, order, allow):
     else:
         out["r1_note"] = "the SUBMITTED R1 prescale shift %d gives recurrence %s" % (
             shift_r1, fmt(mp(fhat_r1), 25))
+    window_min, window_max = prescale_window_r2(seq, z)
     shift = prescale_shift_r2(seq, z)
     pres, shift = prescale_apply(seq, shift)
     fhat, under = eval_basis_tracked(pres, z)
-    attempt = "prescaled (shift %d)" % shift if shift else "unscaled (no safe prescale exists)"
+    if shift:
+        attempt = "prescaled (shift %d)" % shift
+    elif window_min > window_max:
+        attempt = "unscaled (no safe prescale exists)"
+    else:
+        attempt = "unscaled (the bounded window allows no positive shift)"
     if fhat is None or under:
         retry, retry_under = eval_basis_tracked(list(seq), z)
         if retry is not None and not retry_under:
