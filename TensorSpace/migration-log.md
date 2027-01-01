@@ -1712,6 +1712,7 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   `4` new regression facts and no accepted test removed. The reference generator `scripts/t7-3-cp0-numerical-reference.py`
   exits 0 with `447` mandatory checks (up from `407`) and the committed transcript was regenerated; the accepted
   `scripts/t7-2-cp0-r1-numerical-reference.py` still exits 0.
+- **Hosted gate.** `TensorSpace CI` run #175 (run id `53097069855`, head `d7b5ceac3508d813eb9e9898ce5acd3420aeaa7d`) on the normal push trigger, jobs `164421361309` (`build-test (windows-latest)`) and `164421361340` (`build-test (ubuntu-latest)`), both `success`.
 - **Authorization.** This entry authorizes the T7.3-R1 targeted corrections and their tests only. It authorizes no
   batch or arbitrary-order derivative evaluation, no new serialization format, no alternative polynomial basis,
   no arbitrary-precision production arithmetic, no Aetherion-specific forecasting or financial behavior, no T7.4
