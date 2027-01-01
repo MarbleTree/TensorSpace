@@ -2008,3 +2008,85 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   changed in this delivery, so the hosted suite remains the accepted T7.3 suite at `1224` tests
   per platform. T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed
   and are not reopened; T8, package publication and release tagging remain unauthorized.
+## 2027-01-03 — T7.4-CP0-R2 final targeted planning correction (F165–F167 resolved, planning artefacts and independent references only, implementation not authorized)
+
+- **Authorization.** T7.4-CP0-R1 is reviewed and substantially accepted: the architectural direction,
+  the source-verification policy, the numerical authority reuse and the public API direction remain
+  approved. This round resolves only F165, F166 and F167 against the reviewed head
+  `cb7adda8b495927e43ce4934ecf6f1abe09a5422`, which is green on hosted `TensorSpace CI` #181 and
+  #182. It is a planning and independent-reference correction only; no production source and no
+  production unit-test change is authorised and none was made.
+
+- **F165 resource and execution consistency.** The version-5 unit comparison charge now uses the
+  actual UTF-16 code-unit lengths of the four unit spellings under saturating arithmetic, with no
+  cap at 4096 characters and no new public input restriction; the worked examples carry
+  `Σlen = 104` and a charge of `208` bytes of work. One authoritative execution order is used by the
+  design, the implementation plan and the reference model: eager argument and option validation,
+  source-dependency conflict validation, execution preflight, resource admission, fit invariant
+  checks, applicable source compatibility checks, applicable finiteness validation, source
+  verification, selected-metric accumulation and conversion, complete immutable result and warning
+  wrapper construction, then the final publication checkpoint. No caller observation array is
+  scanned before applicable count compatibility. One checkpoint naming contract is used everywhere:
+  `analysis preflight`, `resource admission`, `compatibility validation`, `verification predicate`,
+  `metric accumulation` and `analysis result publication`, each with one execution check per 4096
+  elements, and the accepted T2.6 discipline of constructing the complete immutable result and
+  wrapper before the final checkpoint is preserved. The admission-boundary table is corrected so
+  every public boundary fixture uses a publicly constructible fit: the `SSE`-only row moves to
+  `N = 2` with work `326` and memory `2840`, and the count-one case survives only as a defensive
+  internal case. Versions 2, 3 and 4 remain byte-identical.
+
+- **F166 signed zero and numerical failure precedence.** The sign of a nonzero negative R² that
+  rounds to zero is preserved by the accepted `FixedBinary64Math.TryRoundSignedRationalToDouble`
+  authority. The mandatory witness observations `-1, 0, 1` with fitted values `-2, -double.Epsilon,
+  0` and residuals `1, double.Epsilon, 1` give `S = 0`, `C = 6*2^2148` and `N*B = 6*2^2148 + 3`, so
+  exact R² is `-2^-2149` and the published figure is `-0.0` with bits `0x8000000000000000`, under
+  `curve.r_squared_below_zero` and `curve.nonzero_underflow` alongside the consistency-tier source
+  identity warning. The authority's negative-zero result is never normalised to positive zero. The
+  combined `SST`/`R²` path now fails in the declared order `SSE`, `SST`, `R²`, `MAE`, and a witness
+  with observations `±2^512` and stored residuals `DBL_MAX` shows both `SST = 2^1025` and
+  `R² ≈ -2^1026` unrepresentable, so the first failing selected metric is reported and nothing is
+  published. The remaining N-1 SST authority-table wording now agrees with the approved `SST`-only
+  path, which publishes through `FixedBinary64Math.TryRoundRationalToDouble` over the accepted
+  central moment without calling `TrendR2Calculator.TryEvaluate`. No existing numerical authority
+  was modified.
+
+- **F167 reference model reconciliation.** The independent generator now follows the authoritative
+  execution contract: a source count mismatch is reported as `curve.source_series_mismatch` and is
+  distinct from the internal `curve.residual_sequence_misaligned` state, source-dependency conflict
+  validation happens before any scan, `None` selection reads no observation and no residual sequence,
+  residual-only selection never inspects the observations, verification precedes accumulation, and
+  warning publication order agrees with P-17 on both success and failure while atomic publication
+  remains enforced. New regression witnesses cover the count mismatch, unrelated non-finite
+  observations on a residual-only request, and combined warning ordering, and the transcript gains
+  `SCAN`, `CONVERTED` and `ZERO-BITS` lines so the paths actually taken are visible. The degree-62
+  fixtures are reclassified honestly: the manually constructed fitted and residual arrays are
+  synthetic diagnostic-kernel evidence, degree-independent arithmetic may be verified on synthetic
+  carriers, and genuine public-path tests must consume actual `CurveFitResult` values; no fixture
+  requires a degree-62 fit to succeed contrary to the accepted rank and conditioning policy, and the
+  public-path coverage limitation is documented rather than hidden.
+
+- **Independent reference counts.** The regenerated transcript is `56` fixtures (`45` public-api and
+  `11` synthetic-kernel) over `652` mandatory checks with `0` failures, `388105` bytes over `1938`
+  CRLF lines, ASCII only, SHA-256 `88ee3f32ebf878c22596e3626273c627270664277c7ff8ac03ee8b537492c708`,
+  byte-identical across two consecutive runs. The R1 counts of `50` fixtures and `574` checks are
+  superseded by this round and appear nowhere in the committed artefacts.
+
+- **Artefact reconciliation.** `docs/T7.4-CP0-R2-REVIEW-REFINEMENT.md` records the F165–F167
+  dispositions. `docs/T7.4-CP0-DESIGN.md`, `docs/T7.4-NUMERICAL-REFERENCES.md` and
+  `docs/T7.4-IMPLEMENTATION-PLAN.md`, the generator and the committed transcript are reconciled to
+  one contract, including removal of the unsupported two-argument `Analyze` example, get-only
+  options that cannot be modified through a with-expression, explicit `ConsistencyPredicate` wording
+  that does not claim retained-reference identity, one warning ownership and publication contract,
+  and resource memory described in bytes throughout.
+
+- **Restrictions preserved.** No production source or production unit-test change, no architectural
+  redesign or mathematical scope expansion, no reopening of T0–T7.3, no dependency, package-version,
+  licensing or serialization change, no T8 authorization and no package publication. Every approved
+  T7.4-CP0-R1 decision is preserved. The recommendation to transition TensorSpace into a stable
+  foundational-library maintenance phase after final T7 acceptance is unchanged.
+
+- **Status.** **T7.4-CP0-R2 is delivered for final independent planning acceptance; it is not
+  accepted and no production implementation is authorized or begun.** No production source and no
+  test changed in this delivery, so the hosted suite remains the accepted T7.3 suite at `1224` tests
+  per platform. T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and
+  are not reopened; T8, package publication and release tagging remain unauthorized.

@@ -485,89 +485,145 @@ def analyze(obs, fit, selection, mode):
     if out["code"] != "success":
         out["publish"] = {}
         out["metrics"] = {}
+        out["publish_bits"] = {}
     return out
 
 
-def _verify(obs, fit, sel, mode):
-    """The verification decision table, derived from the actual objects.
+def publish_bits_of(num_int, value):
+    """The exact binary64 encoding the published figure carries.
 
-    Returns (verdict, error code or None, warnings, printed detail).  A source-
-    dependent metric is one whose value is computed from the observations, so it is
-    the only reason verification can run at all.  Coordinate compatibility is an
-    ORDERED comparison of the actual binary64 BITWISE encodings, so +0.0 and -0.0
-    are not compatible and a permutation of the coordinates is a mismatch; the
-    residual predicate is bitwise for the same reason.
+    FixedBinary64Math.TryRoundSignedRationalToDouble keeps the sign of a nonzero
+    rational that rounds to zero, so a negative numerator publishes -0.0 rather
+    than +0.0.  This helper models that authority instead of normalising the zero.
     """
-    detail = {"mode": mode,
-              "retained": ("same" if fit.source is obs else
-                           "other" if fit.source is not None else "none"),
-              "identity": None, "count_ok": None, "units_ok": None,
-              "coords_ok": None, "predicate_ok": None}
-    if not any(m in sel for m in SOURCE_DEPENDENT):
-        return "not_requested", None, [], detail
-    if mode == "not_requested":
-        return "not_requested", "curve.source_verification_required", [], detail
-    detail["identity"] = fit.source is obs
-    if mode in ("identity", "automatic") and fit.source is not None:
-        if fit.source is obs:
-            return "verified_by_reference_identity", None, [], detail
-        return "rejected", "curve.source_series_mismatch", [], detail
-    if mode == "identity":
-        return "rejected", "curve.source_series_mismatch", [], detail
-    detail["count_ok"] = obs.count == fit.count
-    if not detail["count_ok"]:
-        return "rejected", "curve.source_series_mismatch", [], detail
-    detail["units_ok"] = (obs.independent_unit == fit.independent_unit
-                          and obs.dependent_unit == fit.dependent_unit)
-    if not detail["units_ok"]:
-        return "rejected", "curve.source_series_mismatch", [], detail
-    detail["coords_ok"] = all(bits_of(a) == bits_of(b)
-                              for a, b in zip(obs.independent, fit.independent_values))
-    if not detail["coords_ok"]:
-        return "rejected", "curve.source_series_mismatch", [], detail
-    detail["predicate_ok"] = all(bits_of(bsub(y, yhat)) == bits_of(r)
-                                 for y, yhat, r in zip(obs.dependent,
-                                                       fit.fitted_values,
-                                                       fit.residual_values))
-    if not detail["predicate_ok"]:
-        return "rejected", "curve.source_series_mismatch", [], detail
-    return "consistent_not_verified", None, ["curve.source_identity_unverified"], detail
+    if value == 0 and num_int < 0:
+        return 0x8000000000000000
+    return bits_of(value)
+
+
+def applicable_sequences(obs, fit, sel, source_dep):
+    """Stage 7: the value sequences the selected path actually reads.
+
+    A None selection reads no value at all.  A residual-only selection never
+    inspects the observations, because neither SSE nor MAE depends on the source
+    sequence, and a selection that asks for nothing reads nothing.  The names are
+    recorded so a fixture can prove which scans really ran.
+    """
+    names = []
+    if not sel:
+        return names
+    if source_dep:
+        names.append("observations")
+        names.append("stored fitted values")
+    if "sse" in sel or "r2" in sel or "mae" in sel:
+        names.append("stored residual values")
+    return names
+
+
+def source_compatibility(out, obs, fit):
+    """Stage 6: count, both units and the ordered coordinates, before any scan.
+
+    A source count disagreement is a source mismatch; it is distinct from an
+    internally misaligned carrier, which is the defensive fit-invariant check.
+    Coordinates are compared bitwise, so -0.0 and +0.0 never compare equal.
+    """
+    if obs.count != fit.count:
+        out["verification"]["count_ok"] = False
+        return False
+    out["verification"]["units_ok"] = (obs.independent_unit == fit.independent_unit
+                                       and obs.dependent_unit == fit.dependent_unit)
+    if not out["verification"]["units_ok"]:
+        return False
+    ok = all(bits_of(a) == bits_of(b)
+             for a, b in zip(obs.independent, fit.independent_values))
+    out["verification"]["coords_ok"] = ok
+    return ok
 
 
 def _analyze_core(obs, fit, sel, mode):
     """The T7.4 contract, modelled independently.
 
-    Returns a dict with the validation/verification outcome, the exact accumulators
-    the selected path actually built, the exact metric rationals, the published
-    figures and the warning codes the design attaches.  Nothing here depends on the
-    model degree, the basis, the normalization record or the coordinates: the metric
-    path is a function of the observation sequence and the stored residual sequence
-    only.  Accumulators, capacity guards and rational conversions are built ONLY for
-    the selected metrics, so an unrequested R-squared is never accumulated, guarded
-    or converted.
+    Returns a dict with the validation and verification outcome, the exact
+    accumulators the selected path actually built, the exact metric rationals, the
+    published figures and the warning codes the design attaches.  Nothing here
+    depends on the model degree, the basis, the normalization record or the
+    coordinates: the metric path is a function of the observation sequence and the
+    stored residual sequence only.  Accumulators, capacity guards and rational
+    conversions are built ONLY for the selected metrics, so an unrequested
+    R-squared is never accumulated, guarded or converted.
+
+    The stages follow the authoritative execution order: fit invariants, source
+    dependency conflict, source compatibility, applicable finiteness validation,
+    source verification, then selected-metric accumulation and conversion.
     """
     out = {"code": "success", "warnings": [], "metrics": {}, "exact": {},
-           "publish": {}, "accum": {}, "degree": fit.degree}
+           "publish": {}, "accum": {}, "degree": fit.degree, "scan": [],
+           "converted": {}, "publish_bits": {}}
     n = obs.count
 
     if n < 2:
         out["code"] = "curve.insufficient_samples"
         return out
-    if fit.count != n or len(fit.residual_values) != n:
+    if len(fit.residual_values) != fit.count:
         out["code"] = "curve.residual_sequence_misaligned"
         return out
-    if any(isinstance(v, str) or not is_finite(v)
-           for v in obs.dependent + fit.fitted_values + fit.residual_values):
-        out["code"] = "curve.non_finite_input"
+
+    source_dep = any(m in sel for m in SOURCE_DEPENDENT)
+    out["verification"] = {"mode": mode,
+                           "retained": ("same" if fit.source is obs else
+                                        "other" if fit.source is not None else "none"),
+                           "identity": fit.source is obs,
+                           "count_ok": None, "units_ok": None, "coords_ok": None,
+                           "predicate_ok": None}
+
+    if not source_dep:
+        out["verdict"] = "not_requested"
+    elif mode == "not_requested":
+        out["code"] = "curve.source_verification_required"
+        out["verdict"] = "not_requested"
+        return out
+    elif mode == "identity":
+        if not out["verification"]["identity"]:
+            out["code"] = "curve.source_series_mismatch"
+            out["verdict"] = "rejected"
+            return out
+    elif out["verification"]["identity"] and mode == "automatic":
+        pass
+    elif fit.source is not None and mode == "automatic":
+        out["code"] = "curve.source_series_mismatch"
+        out["verdict"] = "rejected"
+        return out
+    elif not source_compatibility(out, obs, fit):
+        out["code"] = "curve.source_series_mismatch"
+        out["verdict"] = "rejected"
         return out
 
-    verdict, vcode, vwarn, detail = _verify(obs, fit, sel, mode)
-    out["verification"] = detail
-    out["verdict"] = verdict
-    if vcode is not None:
-        out["code"] = vcode
-        return out
-    out["warnings"] += vwarn
+    for name in applicable_sequences(obs, fit, sel, source_dep):
+        values = (obs.dependent if name == "observations" else
+                  fit.fitted_values if name == "stored fitted values"
+                  else fit.residual_values)
+        out["scan"].append(name)
+        if any(isinstance(v, str) or not is_finite(v) for v in values):
+            out["code"] = "curve.non_finite_input"
+            out["reason"] = "non-finite value in the %s sequence" % name
+            return out
+
+    if source_dep:
+        established = (out["verification"]["identity"]
+                       and mode in ("identity", "automatic"))
+        if established:
+            out["verdict"] = "verified_by_reference_identity"
+        else:
+            out["verification"]["predicate_ok"] = all(
+                bits_of(bsub(y, yhat)) == bits_of(r)
+                for y, yhat, r in zip(obs.dependent, fit.fitted_values,
+                                      fit.residual_values))
+            if not out["verification"]["predicate_ok"]:
+                out["code"] = "curve.source_series_mismatch"
+                out["verdict"] = "rejected"
+                return out
+            out["verdict"] = "consistent_not_verified"
+            out["warnings"].append("curve.source_identity_unverified")
 
     accum = {}
     if "mae" in sel:
@@ -632,6 +688,8 @@ def _analyze_core(obs, fit, sel, mode):
                 return out
             out["publish"]["r2"] = value
             out["metrics"]["r2"] = "available:%r" % value
+            out["converted"][metric] = value
+            out["publish_bits"][metric] = publish_bits_of(num, value)
             if num < 0:
                 out["warnings"].append("curve.r_squared_below_zero")
             if under:
@@ -648,6 +706,8 @@ def _analyze_core(obs, fit, sel, mode):
             return out
         out["publish"][metric] = value
         out["metrics"][metric] = "available:%r" % value
+        out["converted"][metric] = value
+        out["publish_bits"][metric] = publish_bits_of(num_int, value)
         if under:
             out["warnings"].append("curve.nonzero_underflow")
     out["warnings"] = list(dict.fromkeys(out["warnings"]))
@@ -729,6 +789,7 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
     fit = CurveFitResult(spec["fit_x"], fitted, residuals, degree,
                          spec["fit_units"][0], spec["fit_units"][1], source)
     res = analyze(obs, fit, sel, spec["mode"])
+    res["kind"] = kind
     FIXTURE_COUNT[0] += 1
     KIND_COUNT[kind] = KIND_COUNT.get(kind, 0) + 1
     n = len(ys)
@@ -751,6 +812,8 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
               % (v["identity"], v["count_ok"], v["units_ok"], v["coords_ok"], v["predicate_ok"]))
     else:
         print("  VERIFY    not reached (validation precedes verification)")
+    print("  SCAN      %s" % (", ".join(res["scan"]) if res["scan"]
+                              else "(no value sequence read)"))
     accum = res["accum"]
     for key, unit, limit in (("S", "2^-1074", SUM_BITS), ("A", "2^-1074", SUM_BITS),
                              ("Q", "2^-2148", MOMENT_BITS), ("B", "2^-2148", MOMENT_BITS),
@@ -776,6 +839,11 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
     for metric in METRIC_ORDER:
         if metric in res["metrics"]:
             print("  PUBLISH   %-22s %s" % (METRIC_NAMES[metric], res["metrics"][metric]))
+    print("  CONVERTED %s" % (", ".join(m for m in METRIC_ORDER if m in res["converted"])
+                              or "(none)"))
+    print("  ZERO-BITS %s" % (", ".join("%s = 0x%016X" % (m, res["publish_bits"][m])
+                                        for m in METRIC_ORDER if m in res["publish_bits"])
+                              or "(no published figure)"))
     print("  WARNING   %s" % (", ".join(res["warnings"]) if res["warnings"] else "(none)"))
 
     expect("%s code" % tag, res["code"] == code,
@@ -836,9 +904,11 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
                    "deviation %s <= half an ulp %s"
                    % (fmt(abs(mp(published) - mp(exact)), 12), fmt(mp(ulp(published)) / 2, 12)))
     if published_bits is not None:
-        expect("%s published zero bit pattern" % tag,
-               bits_of(res["publish"][published_bits]) == 0,
-               "the published zero never carries a sign bit: %s" % bits(res["publish"][published_bits]))
+        metric, want_bits = published_bits
+        expect("%s published bit pattern" % tag,
+               res["publish_bits"].get(metric) == want_bits,
+               "expected 0x%016X ; got 0x%016X"
+               % (want_bits, res["publish_bits"].get(metric, 0)))
     if "r2" in sel and res["exact"].get("r2") is not None:
         c = accum["C"]
         nb = accum["NB"]
@@ -853,8 +923,10 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
                or (num != 0 and pub == 0 and "curve.nonzero_underflow" in res["warnings"]),
                "C - N*B = %d ; published = %s" % (num, fmt(mp(pub), 25)))
         if num < 0:
-            expect("%s a negative numerator publishes a negative figure" % tag, pub < 0,
-                   "no clamp to zero and no absolute value")
+            expect("%s a negative numerator publishes a negative figure" % tag,
+                   pub < 0 or (pub == 0 and "curve.nonzero_underflow" in res["warnings"]),
+                   "no clamp to zero and no absolute value; a rounded zero keeps the sign "
+                   "bit and carries the underflow warning")
         if "sse" in sel and "sst" in sel and res["publish"]["sst"] != 0:
             naive = bsub(F(1), bdiv(res["publish"]["sse"], res["publish"]["sst"]))
             print("  NOTE      naive 1 - publishedSSE/publishedSST = %s" % fmt(mp(naive), 25))
@@ -902,8 +974,9 @@ expect("PERFECT-LINEAR zero MAE publishes zero", r["publish"]["mae"] == 0,
 ys62 = [F(i + 1) for i in range(63)]
 r = case("PERFECT-DEG62", ys62, list(ys62), [F(0)] * 63, ALL, "identity", "success",
          {"sse": F(0), "sst": F(20832), "r2": F(1), "mae": F(0)}, [],
-         "degree 62 needs 63 observations; the metric path is degree-agnostic",
-         degree=62)
+         "synthetic diagnostic-kernel evidence: the fitted and residual sequences are "
+         "constructed, not CurveRegressor output",
+         degree=62, kind="synthetic-kernel")
 expect("PERFECT-DEG62 exact SST", r["exact"]["sst"] == 20832,
        "C = 1312416 in 2^-2148 units, N = 63, so SST = 20832 exactly")
 expect("PERFECT-DEG62 accumulator headroom", bitlen(r["accum"]["C"]) < MOMENT_BITS,
@@ -912,7 +985,7 @@ expect("PERFECT-DEG62 degree is not a metric input",
        r["exact"]["sst"] == 20832 and r["publish"]["r2"] == 1,
        "the same observation sequence yields the same figures at any degree")
 
-# ------------------------------------------- degree 62 public path, nonzero fit
+# ------------------- degree-62 arithmetic on synthetic carriers (kernel evidence)
 ys63 = [F(i + 1) for i in range(63)]
 fit63 = [F(i + 1) for i in range(62)] + [F(64)]
 res63 = [F(0)] * 62 + [F(-1)]
@@ -920,18 +993,22 @@ r62 = case("DEG62-NONZERO-RESIDUALS", ys63, fit63, res63, ALL,
            {"mode": "predicate", "retained": "none"}, "success",
            {"sse": F(1), "sst": F(20832), "r2": "rounded-ref", "mae": "rounded-ref"},
            ["curve.source_identity_unverified"],
-           "CurveRegressor at degree 62 over 63 observations feeding Analyze",
-           degree=62)
+           "synthetic diagnostic-kernel evidence: the fitted and residual sequences are "
+           "constructed, not produced by CurveRegressor, so this fixture proves only "
+           "that the metric path is degree-independent",
+           degree=62, kind="synthetic-kernel")
 r62d0 = case("DEG62-NONZERO-RESIDUALS-DEG0", ys63, fit63, res63, ALL,
              {"mode": "predicate", "retained": "none"}, "success",
              {"sse": F(1), "sst": F(20832), "r2": "rounded-ref", "mae": "rounded-ref"},
              ["curve.source_identity_unverified"],
-             "the identical data at degree 0", degree=0)
+             "the identical synthetic data at degree 0", degree=0,
+             kind="synthetic-kernel")
 r62d1 = case("DEG62-NONZERO-RESIDUALS-DEG1", ys63, fit63, res63, ALL,
              {"mode": "predicate", "retained": "none"}, "success",
              {"sse": F(1), "sst": F(20832), "r2": "rounded-ref", "mae": "rounded-ref"},
              ["curve.source_identity_unverified"],
-             "the identical data at degree 1", degree=1)
+             "the identical synthetic data at degree 1", degree=1,
+             kind="synthetic-kernel")
 expect("DEG62-NONZERO-RESIDUALS degree independence",
        r62["publish"] == r62d0["publish"] and r62["publish"] == r62d1["publish"],
        "every figure is identical at degrees 62, 0 and 1 for the same data")
@@ -942,6 +1019,12 @@ expect("DEG62-NONZERO-RESIDUALS N accommodates the degree",
 expect("DEG62-NONZERO-RESIDUALS the carrier carries the degree",
        r62["degree"] == 62 and r62d0["degree"] == 0 and r62d1["degree"] == 1,
        "the CurveFitResult degree is a real input the metric path never reads")
+expect("DEG62-NONZERO-RESIDUALS the accumulators ignore the degree",
+       r62["accum"] == r62d0["accum"] and r62["accum"] == r62d1["accum"],
+       "the identical accumulators are built at degrees 62, 0 and 1")
+expect("DEG62-NONZERO-RESIDUALS the evidence is synthetic",
+       r62["kind"] == "synthetic-kernel" and r62d0["kind"] == "synthetic-kernel",
+       "the fitted and residual sequences are constructed, not CurveRegressor output")
 
 # --------------------------------------------------- nonzero residual sequence
 ys = [F(1), F(2), F(3), F(4)]
@@ -1293,10 +1376,140 @@ r = case("SIGNED-ZERO-RESIDUAL-PUBLISHED", ys, list(ys), [F(0)] * 3, SSE_ONLY,
          {"mode": "predicate", "retained": "none"}, "success",
          {"sse": F(0)}, [],
          "the companion success: the stored residual is +0.0 and SSE publishes +0.0",
-         published_bits="sse")
+         published_bits=("sse", 0))
 expect("SIGNED-ZERO-RESIDUAL-PUBLISHED the published zero is unsigned",
        bits_of(r["publish"]["sse"]) == 0,
        "0x0000000000000000: the published zero never carries a sign bit")
+# ------------------------------------------- signed-zero R2 underflow (F166)
+eps = MIN_SUBNORMAL
+ys = [-F(1), F(0), F(1)]
+fit = [-F(2), -eps, F(0)]
+res_ = [F(1), eps, F(1)]
+r_sz = case("SIGNED-ZERO-R2-UNDERFLOW", ys, fit, res_, ALL,
+            {"mode": "predicate", "retained": "none"}, "success",
+            {"sse": F(2), "sst": F(2), "r2": F(0), "mae": "rounded-ref"},
+            ["curve.source_identity_unverified", "curve.r_squared_below_zero",
+             "curve.nonzero_underflow"],
+            "the mandatory witness: exact R2 = -2^-2149 is nonzero and negative, so the "
+            "published zero keeps the sign bit",
+            published_bits=("r2", 0x8000000000000000))
+expect("SIGNED-ZERO-R2-UNDERFLOW exact R2 is -2^-2149",
+       r_sz["exact"]["r2"] == -(F(2) ** -2149),
+       "C = 6 * 2^2148 and N*B = 6 * 2^2148 + 3, so the numerator is -3")
+expect("SIGNED-ZERO-R2-UNDERFLOW the exact value is nonzero", r_sz["exact"]["r2"] != 0,
+       "the published zero is a rounding result, not an exact zero")
+expect("SIGNED-ZERO-R2-UNDERFLOW the published zero is negative",
+       r_sz["publish_bits"]["r2"] == 0x8000000000000000,
+       "0x8000000000000000, never normalised to +0.0")
+expect("SIGNED-ZERO-R2-UNDERFLOW the magnitude is below half a subnormal",
+       abs(r_sz["exact"]["r2"]) < MIN_SUBNORMAL / 2,
+       "2^-2149 against 2^-1075, so the correctly rounded figure is zero")
+expect("SIGNED-ZERO-R2-UNDERFLOW both warnings are attached in P-17 order",
+       r_sz["warnings"] == ["curve.source_identity_unverified",
+                            "curve.r_squared_below_zero", "curve.nonzero_underflow"],
+       "identity, then the sign, then the underflow")
+expect("SIGNED-ZERO-R2-UNDERFLOW the predicate is bitwise consistent",
+       r_sz["verification"]["predicate_ok"] is True,
+       "fl(0 - (-2^-1074)) = +2^-1074 equals the stored residual")
+expect("SIGNED-ZERO-R2-UNDERFLOW the sign is not clamped away",
+       r_sz["publish_bits"]["r2"] != 0 and r_sz["publish"]["r2"] == 0,
+       "a signed zero is published, not a positive zero and not a refusal")
+
+# ------------------------- path-distinguishing witnesses (F167)
+r = case("SOURCE-COUNT-MISMATCH", [F(1), F(2), F(3), F(4)], [F(1), F(2), F(3)],
+         [F(0), F(0), F(0)], ALL, {"mode": "predicate", "retained": "none"},
+         "curve.source_series_mismatch", {}, [],
+         "the caller's ObservationSet has four observations, the carrier has three",
+         verdict="rejected")
+expect("SOURCE-COUNT-MISMATCH the carrier is internally aligned",
+       len([F(0), F(0), F(0)]) == 3,
+       "residual length equals the carrier count, so this is not a misaligned carrier")
+expect("SOURCE-COUNT-MISMATCH the count comparison ran",
+       r["verification"]["count_ok"] is False, "4 against 3")
+expect("SOURCE-COUNT-MISMATCH no value sequence was scanned", r["scan"] == [],
+       "count compatibility precedes every finiteness scan")
+expect("SOURCE-COUNT-MISMATCH is distinct from internal misalignment",
+       r["code"] == "curve.source_series_mismatch",
+       "a source count disagreement is a source mismatch, not a misaligned carrier")
+
+ys = ["nan", F(2), F(3)]
+r = case("NONFINITE-OBSERVATION-RESIDUAL-ONLY", ys, [F(1), F(2), F(3)],
+         [F(0), F(0), F(0)], RESIDUAL_ONLY, {"mode": "not_requested"}, "success",
+         {"sse": F(0), "mae": F(0)}, [],
+         "an unrelated non-finite observation is never inspected by a residual-only request")
+expect("NONFINITE-OBSERVATION-RESIDUAL-ONLY observations are not scanned",
+       "observations" not in r["scan"], "the residual path reads residuals only")
+expect("NONFINITE-OBSERVATION-RESIDUAL-ONLY succeeds", r["code"] == "success",
+       "the observation sequence is irrelevant to SSE and MAE")
+expect("NONFINITE-OBSERVATION-RESIDUAL-ONLY only the residuals are scanned",
+       r["scan"] == ["stored residual values"],
+       "a residual-only selection reads the stored residual sequence alone")
+r = case("NONFINITE-OBSERVATION-SOURCE-DEPENDENT", ys, [F(1), F(2), F(3)],
+         [F(0), F(0), F(0)], ALL, {"mode": "predicate", "retained": "none"},
+         "curve.non_finite_input", {}, [],
+         "the same data with a source-dependent selection is rejected")
+expect("NONFINITE-OBSERVATION-SOURCE-DEPENDENT observations are scanned",
+       "observations" in r["scan"], "a source-dependent selection reads the observations")
+expect("NONFINITE-OBSERVATION-SOURCE-DEPENDENT the scan stops at the observations",
+       r["scan"] == ["observations"]
+       and r["reason"] == "non-finite value in the observations sequence",
+       "the first offending sequence ends the validation")
+expect("NONFINITE-OBSERVATION-SOURCE-DEPENDENT verification never ran",
+       "verdict" not in r, "finiteness validation precedes the verification decision")
+
+# ---------------- F166 combined SST and R2 unrepresentability
+A62 = F(2) ** 512
+ys = [A62, -A62] + [F(0)] * 6
+fit = [-DBL_MAX] * 8
+res_ = [bsub(y, f) for y, f in zip(ys, fit)]
+r_both = case("SST-AND-R2-BOTH-UNREPRESENTABLE", ys, fit, res_, SOURCE_ONLY,
+              {"mode": "predicate", "retained": "none"}, "curve.numerical_failure", {},
+              ["curve.source_identity_unverified"],
+              "SST = 2^1025 is above DBL_MAX and R2 = 1 - N*B/C is about -2^1026")
+expect("SST-AND-R2-BOTH-UNREPRESENTABLE SST is unrepresentable",
+       publish_ratio(r_both["accum"]["C"], 3, SQUARE_UNIT)[0] is None,
+       "SST = 2^1025, above the finite binary64 range")
+expect("SST-AND-R2-BOTH-UNREPRESENTABLE R2 is unrepresentable too",
+       r_both["exact"]["r2"] is not None and abs(r_both["exact"]["r2"]) > DBL_MAX,
+       "the exact rational is finite but far outside the binary64 range")
+expect("SST-AND-R2-BOTH-UNREPRESENTABLE the SST failure is reported first",
+       r_both.get("reason") == "sst not representable",
+       "selected-metric order sse, sst, r2, mae")
+expect("SST-AND-R2-BOTH-UNREPRESENTABLE the R2 conversion was never attempted",
+       "r2" not in r_both["converted"], "atomic failure: the second conversion is skipped")
+expect("SST-AND-R2-BOTH-UNREPRESENTABLE the accumulators stay in capacity",
+       fits(r_both["accum"]["C"], MOMENT_BITS) and fits(r_both["accum"]["B"], MOMENT_BITS),
+       "both exact sums are retained internally; only publication fails")
+expect("SST-AND-R2-BOTH-UNREPRESENTABLE the failure carries the verification warning",
+       r_both["warnings"] == ["curve.source_identity_unverified"],
+       "P-17 order on a failure path")
+expect("SST-AND-R2-BOTH-UNREPRESENTABLE the predicate still holds",
+       r_both["verification"]["predicate_ok"] is True,
+       "the residuals are exactly fl(y - yhat), so the tier is consistency, not mismatch")
+
+# ---------------- failure-path warning order with a metric warning attached
+tiny = MIN_SUBNORMAL
+ys = [F(0), tiny, 2 * tiny]
+fit = [-(F(2) ** 511)] * 3
+res_ = [F(2) ** 511, F(2) ** 511, F(2) ** 511]
+r_wo = case("WARNING-ORDER-ON-FAILURE", ys, fit, res_, ALL,
+            {"mode": "predicate", "retained": "none"}, "curve.numerical_failure", {},
+            ["curve.source_identity_unverified", "curve.nonzero_underflow"],
+            "SSE publishes, SST underflows to zero with a warning, then R2 is unrepresentable")
+expect("WARNING-ORDER-ON-FAILURE SST underflow warning precedes the failure",
+       r_wo["warnings"] == ["curve.source_identity_unverified", "curve.nonzero_underflow"],
+       "verification warning first, then the metric warning in metric order")
+expect("WARNING-ORDER-ON-FAILURE exact SST is nonzero and below a subnormal",
+       r_wo["exact"]["sst"] == F(2) ** -2147 and r_wo["exact"]["sst"] != 0,
+       "C = 6 in 2^-2148 units, N = 3, so SST = 2^-2147")
+expect("WARNING-ORDER-ON-FAILURE R2 is unrepresentable",
+       r_wo.get("reason") == "r-squared rational not representable",
+       "N*B/C is about 3 * 2^1021, so the rational is about -2^1022")
+expect("WARNING-ORDER-ON-FAILURE nothing is published", r_wo["publish"] == {},
+       "atomic publication: the partial SSE and SST figures are discarded")
+expect("WARNING-ORDER-ON-FAILURE SSE was converted before the failure",
+       "sse" in r_wo["converted"] and "r2" not in r_wo["converted"],
+       "conversion order sse, sst, r2, mae")
 
 # ------------------------------------------------------------- guard fixtures
 guard("GUARD-CAPACITY-OBSERVATION-BOUNDS", "synthetic-kernel",
