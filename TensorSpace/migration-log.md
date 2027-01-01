@@ -1590,3 +1590,77 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   reproduces any reference figure bit-for-bit. U-2 and the in-domain half of U-5 remain deferred, and the open
   question of whether `curve.nonzero_underflow` should also be emitted for value evaluations is carried to review
   rather than resolved by fiat.
+
+## 2026-12-31 — T7.3 implementation delivery (curve evaluation, derivatives and extrapolation)
+
+- **Baseline.** `0377c26c028eb4d11a803d0c4cf35196e1b23240` (`T7.3-CP0-R2`), the accepted planning head. T7.3-CP0,
+  including the R1 and R2 correction rounds, is **architecturally accepted** with the reviewer's binding
+  implementation clarifications A (options contract), B (bounded recovery contract) and C (resource contract);
+  no additional CP0 planning round was required and T7.3 production implementation is authorized from that head.
+- **Production change.** New file `CurveEvaluationOptions.cs`: a `public sealed record` (a reference type) with the
+  init-only `AllowExtrapolation` property defaulting to `false`. `CurveModelEvaluator` gains options-aware `Evaluate`
+  and `EvaluateMany` overloads beside the accepted options-free forms (separate overloads, not optional-parameter
+  extensions) and one scalar `EvaluateDerivative(snapshot, coordinate, order, context, options)` overload for orders
+  1 and 2 only; entry-point validation keeps the accepted null-check order and rejects a null options reference with
+  `ArgumentNullException` after the accepted null probes and before the derivative-order check and the execution
+  preflight, and the `ArgumentOutOfRangeException` for an invalid order precedes every budget and coordinate
+  condition. `CurveModelDescriptor` gains the operation-specific capability ids `evaluate.derivative.first` and
+  `evaluate.derivative.second`; `CurveModelErrorCodes` gains `curve.extrapolation_evaluated` and
+  `curve.nonzero_underflow`. Extrapolation is an explicit policy: the default rejects out-of-domain coordinates with
+  `curve.extrapolation_not_allowed` and publishes no value and no clamp, while the opt-in path uses overflow-aware
+  normalization (the accepted subtraction, then a fallback that forms the normalized coordinate without
+  materializing an overflowing difference), counts extrapolated coordinates in `ExtrapolatedCoordinateCount` and
+  attaches `curve.extrapolation_evaluated` once per batch. Derivative scaling is exponent-aware
+  (`TryRescaleProductQuotientPower`, k overflow-aware quotients so `1/s`, `1/s²` and `s²` are never formed) and the
+  bounded prescale (`PrescaleShift`) selects a shift from the exponents of the recurrence products
+  `t_i = ILogB(d[i]) + i * ILogB(ẑ)` with `shift_min = max(0, MIN_SUBNORMAL_EXPONENT - min(t_i))` and
+  `shift_max = MAX_EXPONENT - (max(t_i) + ceil(log2(number of terms)))`; the window is a heuristic for a useful
+  shift, acceptance is decided by actual finiteness and intermediate-underflow checks, and at most one prescaled
+  attempt plus one unscaled retry run, never a repeated identical unscaled attempt. A detected nonzero-to-zero
+  product classifies the request as `curve.numerical_failure` carrying `curve.nonzero_underflow` with reason
+  `derivative intermediate underflow` rather than publishing a misleading exact zero, and a computed zero with no
+  detected event remains a numerical cancellation result. `CurveResourceEstimator` keeps the accepted version-selection
+  rules and adds `DerivativeEstimateVersion = 4` for every derivative path and every opt-in extrapolation path,
+  charging exactly `+4` work per coordinate and `+64` bytes per batch (`68 → 84` and `432 → 496` at `N = 4`) and
+  `+4` work / `+64` bytes scalar; the unscaled retry reuses the prescale allocation so no additional inventory byte
+  is required. Default T7.2 evaluation admission is unchanged.
+- **Tests.** Seven new suites in `TensorSpace.SignalProcessing.Tests/CurveFitting` add `75` cases
+  (`CurveEvaluationOptionsTests` 7, `CurveModelExtrapolationTests` 11, `CurveDerivativeTests` 13,
+  `CurveDerivativeExtremeTests` 15, `CurveDerivativeEstimateTests` 9, `CurveDerivativeAdmissionTests` 8,
+  `CurveDerivativeExecutionTests` 12) and cover existing evaluation and snapshot compatibility, options immutability
+  and null validation, derivative orders and capability rejection, constant, linear and polynomial derivatives through
+  degree 62, original coordinate units and normalization, structural zero and cancellation, default extrapolation
+  rejection, explicit extrapolation warnings and counts, the extreme numerical witnesses including F154, bounded retry
+  and unrecovered intermediate underflow, work and memory admission boundaries, cancellation and time-budget precedence,
+  and all-or-nothing batch publication. No accepted test was weakened and no accepted case was removed.
+- **Reconciled references.** `scripts/t7-3-cp0-numerical-reference.py` is reconciled with the bounded recovery and
+  classification rules and re-runs at exit status `0` with `407` mandatory checks over `1789` output lines
+  (`python 3.12.10`, `mpmath 1.4.1`, `60` digits); the committed transcript
+  `scripts/t7-3-cp0-numerical-reference-output.txt` was regenerated byte-identically. The two clarification witnesses
+  are added: `DER-INTERMEDIATE-UNDERFLOW-UNRECOVERED` (`ĉ = [0, 2^1023, double.Epsilon]`, `CenterX = 0`, `ScaleX = 1`,
+  coordinate `1/8`, order 1) has no safe prescale (`shift_min = 2` exceeds `shift_max = -1`), so the unscaled recurrence
+  rounds the product `2^-1076` to zero at the multiply and the request is classified
+  `curve.numerical_failure` carrying `curve.nonzero_underflow` rather than silently accepted; `DER-RETRY-UNSCALED-RECOVERY`
+  (`ĉ = [0, double.Epsilon, 0, 2^1019]`, interval `[-1, 1]`, coordinate `7/4`, order 1, extrapolation enabled) overflows
+  at the allowed shift 2, recovers by the single unscaled retry and publishes exactly `147 · 2^1015 =
+  5.161345523921102313207185e+307` (`0x7FD2600000000000`) with `curve.extrapolation_evaluated`. The accepted reference
+  witnesses and approved accuracy tolerances are preserved.
+- **Deviations recorded.** The extrapolation estimate charge is `+4` work per coordinate, not the larger planning
+  placeholder, and the estimate test and boundary fixtures were reconciled to it. The right-edge slope of
+  `NONUNIT-SCALE-LARGE-OFFSET` is `11000.457763671875` because `1000000000.00125` maps to `z = 5.00011444091796875`,
+  not `5`; the naive `11000.4578125` figure is not asserted. The rescaled centre second derivative with `ScaleX = 2.5e-4`
+  is `2·c₂/s² = 16000000` exactly, not `1600000`. Two execution tests originally asserted `.Value` on a failed
+  `NumericResult`, whose accessors throw; those assertions were replaced by failure-code and message assertions.
+- **Validation record.** `docs/T7.3-VALIDATION.md`. Local Release gate: clean build (zero warnings, zero errors),
+  `1220` tests (`TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests` 1162,
+  `TensorSpace.Serialization.Json.Tests` 24) with zero failures and zero skips over the accepted `1145`, all three
+  `net10.0` version `1.0.0` packages packed, and both the scientific smoothing consumer and the isolated package-only
+  external NuGet consumer passing. Hosted gate recorded in the validation record and in the entry below.
+- **Authorization.** This entry authorizes the T7.3 production implementation and its tests only. It authorizes no
+  batch or arbitrary-order derivative evaluation, no new serialization format, no alternative polynomial basis,
+  no arbitrary-precision production arithmetic, no Aetherion-specific forecasting or financial behavior, no T7.4
+  goodness-of-fit diagnostics, no new production dependency and no licensing or package-version change.
+- **Not claimed.** T7.3 is **not** accepted or closed here: this is an implementation candidate delivered for
+  independent review and no T7.3 closure record is written. T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6) remain
+  accepted and closed and are not reopened; U-2 and the in-domain half of U-5 remain deferred and T7.4 remains
+  unauthorized.

@@ -11,19 +11,34 @@ public sealed class CurveModelDescriptor
     public const string ScalarEvaluationCapabilityId = "evaluate.scalar";
     public const string BatchEvaluationCapabilityId = "evaluate.batch";
 
+    // T7.3 P-11: the polynomial model type declares the two derivative operations additively. The
+    // accepted two ids keep their exact spelling and ordering, and the family, model type,
+    // coordinate-system, coefficient-convention and schema-version strings are unchanged.
+    public const string FirstDerivativeCapabilityId = "evaluate.derivative.first";
+    public const string SecondDerivativeCapabilityId = "evaluate.derivative.second";
+
     private static readonly Version SupportedSchemaVersion = new(1, 0);
 
+    // P-11: the acceptance set is extended at compile time alongside the published capability list,
+    // so an unknown capability string is still rejected at construction rather than at runtime.
     private static readonly HashSet<string> SupportedCapabilities =
     [
         ScalarEvaluationCapabilityId,
         BatchEvaluationCapabilityId,
+        FirstDerivativeCapabilityId,
+        SecondDerivativeCapabilityId,
     ];
 
     public static CurveModelDescriptor Current { get; } = new(
         SupportedFamilyId,
         SupportedModelTypeId,
         SupportedSchemaVersion,
-        [ScalarEvaluationCapabilityId, BatchEvaluationCapabilityId],
+        [
+            ScalarEvaluationCapabilityId,
+            BatchEvaluationCapabilityId,
+            FirstDerivativeCapabilityId,
+            SecondDerivativeCapabilityId,
+        ],
         SupportedCoordinateSystemId,
         SupportedCoefficientConventionId);
 

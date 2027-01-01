@@ -175,6 +175,141 @@ internal static class CurveResourceEstimator
         }
     }
 
+    // T7.3 R-1: EstimateVersion stays 3 and FrozenEstimateVersion stays 2, and every accepted fit,
+    // attempt, scalar-evaluation and batch-evaluation figure above is unchanged byte-for-byte.
+    // T7.3 R-2/R-3: the derivative surface and the opt-in extrapolation path are estimated at a NEW
+    // marker, version 4, so no accepted boundary test observes a changed version or figure.
+    internal const int DerivativeEstimateVersion = 4;
+
+    // R-3 (F155): the +4 per coordinate charges the overflow-aware normalization probe of X-9, and the
+    // +64 charges the bounded warning object and warning collection of R-6.
+    internal const int ExtrapolationExtraWorkPerCoordinate = 4;
+
+    internal const int WarningInventoryBytes = 64;
+
+    // R-2: the derivative-only rows of the R-5 inventory are stated once so the closed forms below are
+    // the sum of that inventory by construction rather than a restatement of it.
+    internal static long RetainedDerivativeTerms(int degree, int order)
+    {
+        if (degree < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(degree), degree, "Estimate degree must be non-negative.");
+        }
+
+        if (order < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(order), order, "Estimate order must be non-negative.");
+        }
+
+        long terms = (long)degree + 1L - order;
+        return terms > 0 ? terms : 0L;
+    }
+
+    internal static long DerivativeDeltaWork(int degree, int order)
+    {
+        long retained = RetainedDerivativeTerms(degree, order);
+        try
+        {
+            return checked(checked(7L * retained) + checked(4L * order + 11L));
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue;
+        }
+    }
+
+    internal static long DerivativeDeltaMemoryBytes(int degree, int order)
+    {
+        long retained = RetainedDerivativeTerms(degree, order);
+        try
+        {
+            return checked(checked(8L * retained) + WarningInventoryBytes);
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue;
+        }
+    }
+
+    internal static long ScalarDerivativeWork(int degree, int order)
+    {
+        try
+        {
+            return checked(ScalarEvaluationWork(degree) + DerivativeDeltaWork(degree, order));
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue;
+        }
+    }
+
+    internal static long ScalarDerivativeMemoryBytes(int degree, int order)
+    {
+        try
+        {
+            return checked(ScalarEvaluationMemoryBytes() + DerivativeDeltaMemoryBytes(degree, order));
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue;
+        }
+    }
+
+    // R-3: the opt-in extrapolation figures are derived from the accepted ones, so the delta is the
+    // stated charge rather than a restated constant.
+    internal static long ScalarExtrapolationWork(int degree)
+    {
+        try
+        {
+            return checked(ScalarEvaluationWork(degree) + ExtrapolationExtraWorkPerCoordinate);
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue;
+        }
+    }
+
+    internal static long ScalarExtrapolationMemoryBytes()
+    {
+        return checked(ScalarEvaluationMemoryBytes() + WarningInventoryBytes);
+    }
+
+    internal static long BatchExtrapolationWork(int coordinateCount, int degree = 1)
+    {
+        try
+        {
+            return checked(checked(ScalarEvaluationWork(degree) + ExtrapolationExtraWorkPerCoordinate) * coordinateCount + 32L);
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue;
+        }
+    }
+
+    internal static long BatchExtrapolationMemoryBytes(int coordinateCount)
+    {
+        try
+        {
+            return checked(BatchEvaluationMemoryBytes(coordinateCount) + WarningInventoryBytes);
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue;
+        }
+    }
+
+    // R-3: version selection. The value path with the default policy keeps the accepted v2/v3 rule
+    // exactly; a derivative request or an explicitly allowed extrapolation selects version 4.
+    internal static int SelectedEstimateVersion(int degree, int order, bool allowExtrapolation)
+    {
+        if (order > 0 || allowExtrapolation)
+        {
+            return DerivativeEstimateVersion;
+        }
+
+        return SelectedEvaluationVersion(degree);
+    }
+
     // §4.4 per-sample total (14p + 26)N plus the itemized backend allowance (3p² + 3p + 49)N,
     // which is (3p² + 17p + 75)N.
     private static long PerSampleWorkUnits(int degree)

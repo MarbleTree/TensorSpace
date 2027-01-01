@@ -650,10 +650,11 @@ def evaluate_core(coef, center, scale, bounds, x, order, allow):
     else:
         attempt = "unscaled (the bounded window allows no positive shift)"
     if fhat is None or under:
-        retry, retry_under = eval_basis_tracked(list(seq), z)
-        if retry is not None and not retry_under:
-            fhat, under = retry, retry_under
-            shift, attempt = 0, "bounded unscaled retry"
+        if shift:
+            retry, retry_under = eval_basis_tracked(list(seq), z)
+            if retry is not None and not retry_under:
+                fhat, under = retry, retry_under
+                shift, attempt = 0, "bounded unscaled retry"
     out["shift"] = shift
     out["fhat"] = fhat
     out["underflow"] = under
@@ -670,7 +671,7 @@ def evaluate_core(coef, center, scale, bounds, x, order, allow):
         out["code"] = "curve.numerical_failure"
         out["reason"] = "derivative recurrence overflow"
         return out
-    if fhat == 0 and under:
+    if under:
         out["code"] = "curve.numerical_failure"
         out["reason"] = "derivative intermediate underflow"
         out["warning"] = "curve.nonzero_underflow"
@@ -1031,8 +1032,35 @@ model("CANCEL-POW10", [F(math.comb(10, j)) * (F(-1) if (10 - j) % 2 else F(1)) f
       [("v @ z = 1 + 2^-30", badd(F(1), F(2) ** -30), 0, False, want_ok()),
        ("d1 @ z = 1 + 2^-30", badd(F(1), F(2) ** -30), 1, False, want_ok()),
        ("d2 @ z = 1 + 2^-30", badd(F(1), F(2) ** -30), 2, False, want_ok())],
-      "the expanded binomial (z-1)^10 evaluated just right of z = 1: the exact value is "
-      "2^-300 while the term magnitudes reach 1024, so only an absolute band is defensible")
+             "the expanded binomial (z-1)^10 evaluated just right of z = 1: the exact value is "
+             "2^-300 while the term magnitudes reach 1024, so only an absolute band is defensible")
+
+# --------------------------------------------------------------------------- #
+# targeted F154 witnesses: unrecovered intermediate underflow and actual recovery
+# --------------------------------------------------------------------------- #
+
+model("DER-INTERMEDIATE-UNDERFLOW-UNRECOVERED", [F(0), F(2) ** 1023, EPS], F(0), F(1),
+      (F(0), F(1)),
+      [("d1 @ x = 1/8", F(1, 8), 1, False,
+       want_fail("curve.numerical_failure", "derivative intermediate underflow",
+                 "curve.nonzero_underflow"))],
+      "targeted witness: the derivative sequence is [2^1023, 2^-1073] and z = 1/8.  The bounded "
+      "window of N-6a finds no safe prescale (shift_min 2 exceeds shift_max -1), so the applied "
+      "shift is zero and the recurrence runs unscaled.  Its second product 2^-1076 rounds to zero "
+      "at the multiply, which is a detected nonzero-to-zero event, and the recurrence value is "
+      "exactly zero.  The event is NOT silently accepted: the request is classified curve.numerical_failure "
+      "carrying curve.nonzero_underflow, no misleading exact zero is published, and because "
+      "the applied shift is already zero no identical unscaled retry is repeated")
+
+model("DER-RETRY-UNSCALED-RECOVERY", [F(0), EPS, F(0), F(2) ** 1019], F(0), F(1),
+      (F(-1), F(1)),
+      [("d1 @ x = 7/4, AllowExtrapolation = true", F(7, 4), 1, True,
+       want_ok(F(147) * F(2) ** 1015, "curve.extrapolation_evaluated"))],
+      "targeted witness: the derivative sequence is [epsilon, 0, 3 * 2^1019] and z = 7/4.  The "
+      "bounded window allows shift 2 and the prescaled sequence is exact, but the prescaled "
+      "recurrence overflows, so the bounded unscaled retry of N-6r runs exactly once and is finite "
+      "and free of a nonzero-to-zero product.  The published derivative is exactly 147 * 2^1015 in "
+      "original coordinate units, with curve.extrapolation_evaluated because 7/4 lies outside [-1, 1]")
 
 # --------------------------------------------------------------------------- #
 # batch semantics: value batches only (there is no batch derivative surface)
