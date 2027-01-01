@@ -1801,6 +1801,14 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   curve-fitting and regression subsystem and authorizes **planning, architecture, contract design and independent
   numerical reference artefacts only**. Production implementation requires separate architectural acceptance.
 
+- **Hosted gate at the delivery head.** `TensorSpace CI` **#179**, run `53111374804`, Windows job
+  `164465868264` and Ubuntu job `164465868057`, at the delivery head of this planning artefact set: both jobs
+  `success` on the normal push trigger with every step `success`, each reporting a Release build of
+  `TensorSpace/TensorSpace.slnx` at `0 Warning(s) / 0 Error(s)` and `Failed: 0, Skipped: 0` over **1224/1224**
+  tests (`Core 34 + SignalProcessing 1166 + Serialization.Json 24`), with all three `net10.0` version `1.0.0`
+  packages created, the scientific smoothing consumer passing and the isolated external NuGet package-only
+  consumer passing. The suite count is unchanged because this delivery adds no production source and no test.
+
 - **Artefacts delivered.** `docs/T7.4-CP0-DESIGN.md` (the public-API, numerical, source-verification, resource,
   compatibility, deferred-item and authorization record), `docs/T7.4-NUMERICAL-REFERENCES.md` (the verified
   independent-reference record), `docs/T7.4-IMPLEMENTATION-PLAN.md` (the ordered implementation work, phases,
