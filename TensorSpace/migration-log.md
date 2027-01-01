@@ -2085,6 +2085,13 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   T7.4-CP0-R1 decision is preserved. The recommendation to transition TensorSpace into a stable
   foundational-library maintenance phase after final T7 acceptance is unchanged.
 
+- **Hosted gate evidence.** The R2 head `2a7a7c9757919b5a7a305f1dcdcc438265da3382` is green on hosted `TensorSpace CI` #183, run
+  `53174266758`, Windows job `164663141988` and Ubuntu job `164663142139`. Both jobs report `success` on the
+  normal push trigger with every step `success` (setup, restore, build, test, pack, scientific smoothing
+  consumer, external NuGet consumer), and the suite remains the accepted T7.3 suite at `1224` tests per
+  platform because this delivery adds no production source and no test. No supplementary workflow
+  dispatch was used for this round.
+
 - **Status.** **T7.4-CP0-R2 is delivered for final independent planning acceptance; it is not
   accepted and no production implementation is authorized or begun.** No production source and no
   test changed in this delivery, so the hosted suite remains the accepted T7.3 suite at `1224` tests
