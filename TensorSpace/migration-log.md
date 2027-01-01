@@ -1673,3 +1673,50 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   independent review and no T7.3 closure record is written. T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6) remain
   accepted and closed and are not reopened; U-2 and the in-domain half of U-5 remain deferred and T7.4 remains
   unauthorized.
+## 2027-01-01 − T7.3-R1 targeted implementation correction (F157 and F158 resolved, no redesign)
+
+- **Baseline.** `350c5a3c4aed6984ab06ad6aa6733270cc54af61`, the T7.3 implementation candidate, reviewed with
+  `F157` and `F158` open and every other T7.3 obligation approved.
+- **Disposition.** Only `F157` and `F158` are resolved. The derivative numerical kernel, the exponent-aware
+  scaling, the bounded prescale and recovery policy, the accepted value-evaluation recurrence, the options
+  contract, the model schemas and the licensing and package metadata are approved and unchanged; no redesign
+  is authorized or performed, no derivative order or batch derivative surface is added and no new dependency,
+  serialization format or package version is introduced.
+- **F157.** The shared normalization helper `CurveModelEvaluator.TryNormalizeCoordinate` now takes the
+  already-computed domain flag, and the overflow-aware fallback is eligible only when `AllowExtrapolation`
+  is true, the coordinate lies **outside** the inclusive training interval, and the accepted subtraction `x − CenterX`
+  is nonfinite. A nonfinite quotient following a finite subtraction keeps the accepted `curve.numerical_failure`
+  behaviour, so an in-domain coordinate never becomes fallback-eligible merely because extrapolation is
+  enabled; `Evaluate`, `EvaluateMany` and `EvaluateDerivative` share the one rule. Regression evidence uses
+  coefficients `[1, 1]`, `CenterX = −Double.MaxValue`, `ScaleX = 2`, domain `[−Double.MaxValue, Double.MaxValue]`
+  and the coordinate `Double.MaxValue`: `InDomainNormalizationOverflowIsNeverFallbackEligible` asserts the
+  `curve.numerical_failure` value result under both policies, an atomic batch failure with no partial
+  publication and no `curve.extrapolation_evaluated` warning, and `InDomainNormalizationOverflowFailsConsistentlyForDerivatives`
+  asserts the same failure for orders 1 and 2 under both policies. The generator gained the `NORM-IN-DOMAIN-OVF`
+  fixture (five cases) and the `BATCH-VALUE-NUMERICAL-FAILURE-EXPLICIT` batch fixture, and every accepted
+  out-of-domain normalization recovery fixture still passes.
+- **F158.** The derivative surface retains an unscaled coefficient sequence and a separate prescaled attempt
+  sequence at the same time, so the version-4 memory inventory now charges both: `CurveResourceEstimator`
+  declares `RetainedDerivativeSequences = 2` and `DerivativeDeltaMemoryBytes` becomes `16 · max(0, p − k) + 64`, giving
+  the closed form `M(d, k) = 480 + 16 · max(0, p − k) + 64` with ceilings `1536` bytes at order 1 and `1520` bytes
+  at order 2 for the ceiling degree `62`. The estimate is corrected rather than the recovery algorithm redesigned,
+  and the accepted version-2 and version-3 estimates and version-selection rules are unchanged. `DerivativeMemoryCoversBothRetainedCoefficientSequences`
+  asserts the two-sequence inventory item-by-item, and `BatchExtrapolationMemoryAdmissionBoundaryAtOneMegabyte`
+  is the executable batch extrapolation memory boundary at the applicable whole-megabyte budget (`N = 32756`
+  admitted at `1048560` bytes, `N = 32757` rejected at `1048592` bytes); no executable scalar memory-rejection
+  boundary is claimed below the minimum valid memory budget. The generator's per-pair exact two-sequence equality
+  check and its degree-independent batch memory boundary block back the same figures.
+- **Validation record.** `docs/T7.3-VALIDATION.md` − 7 (T7.3-R1 targeted correction round). Local Release gate: clean build
+  at zero warnings and zero errors; `1224` tests (`TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests` 1166,
+  `TensorSpace.Serialization.Json.Tests` 24) with zero failures and zero skips − the `1220` delivered by the candidate plus
+  `4` new regression facts and no accepted test removed. The reference generator `scripts/t7-3-cp0-numerical-reference.py`
+  exits 0 with `447` mandatory checks (up from `407`) and the committed transcript was regenerated; the accepted
+  `scripts/t7-2-cp0-r1-numerical-reference.py` still exits 0.
+- **Authorization.** This entry authorizes the T7.3-R1 targeted corrections and their tests only. It authorizes no
+  batch or arbitrary-order derivative evaluation, no new serialization format, no alternative polynomial basis,
+  no arbitrary-precision production arithmetic, no Aetherion-specific forecasting or financial behavior, no T7.4
+  goodness-of-fit diagnostics, no new production dependency and no licensing or package-version change.
+- **Not claimed.** Formal T7.3 acceptance is **not** recorded: the T7.3-R1 correction is delivered for independent
+  re-review and no T7.3 closure record is written. T7.2, T7.1, T7.0-R3 and T0−T6 (including T2.6) remain accepted
+  and closed and are not reopened; U-2 and the in-domain half of U-5 remain deferred and T7.4 remains unauthorized.
+

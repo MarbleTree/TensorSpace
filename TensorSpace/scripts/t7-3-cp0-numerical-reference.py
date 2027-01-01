@@ -594,7 +594,12 @@ def evaluate_core(coef, center, scale, bounds, x, order, allow):
     out["exact_z"] = (F(x) - F(center)) / F(scale)
     z = normalize(x, center, scale)
     if z is None:
-        if out["extrapolated"]:
+        # F157: the overflow-aware fallback is eligible only when ALL THREE conditions hold - the
+        # policy explicitly allows extrapolation, the coordinate is outside the inclusive training
+        # interval, and the ACCEPTED subtraction rnd(x - CenterX) is itself nonfinite.  A nonfinite
+        # quotient that follows a finite subtraction keeps the accepted numerical-failure behaviour,
+        # and an in-domain coordinate is never made eligible merely because extrapolation is allowed.
+        if bsub(x, center) is None and out["extrapolated"]:
             z = normalize_overflow_aware(x, center, scale)
         if z is None:
             out["code"] = "curve.numerical_failure"
@@ -1027,6 +1032,22 @@ model("NORM-EXTRAP-OVF", [F(1), F(1)], -(F(2) ** 1023), F(2) ** 1022,
       "[-3 * 2^1022, -2^1022], coordinate 2^1023.  The direct subtraction is 2^1024 and "
       "overflows; the exact normalized coordinate is 4 and the expected value is 5")
 
+model("NORM-IN-DOMAIN-OVF", [F(1), F(1)], -DBL_MAX, F(2), (-DBL_MAX, DBL_MAX),
+      [("v @ x = DBL_MAX, AllowExtrapolation = false", DBL_MAX, 0, False,
+       want_fail("curve.numerical_failure", "normalization not representable", None, "accepted")),
+       ("v @ x = DBL_MAX, AllowExtrapolation = true", DBL_MAX, 0, True,
+       want_fail("curve.numerical_failure", "normalization not representable", None, "accepted")),
+       ("d1 @ x = DBL_MAX, AllowExtrapolation = false", DBL_MAX, 1, False,
+       want_fail("curve.numerical_failure", "normalization not representable", None, "accepted")),
+       ("d1 @ x = DBL_MAX, AllowExtrapolation = true", DBL_MAX, 1, True,
+       want_fail("curve.numerical_failure", "normalization not representable", None, "accepted")),
+       ("d2 @ x = DBL_MAX, AllowExtrapolation = true", DBL_MAX, 2, True,
+       want_fail("curve.numerical_failure", "normalization not representable", None, "accepted"))],
+      "F157 regression: CenterX = -DBL_MAX, ScaleX = 2, training interval [-DBL_MAX, DBL_MAX] and "
+      "the coordinate DBL_MAX is INSIDE the inclusive interval, so the fallback is not eligible "
+      "under either policy; rnd(x - CenterX) = 2 * DBL_MAX is nonfinite and the accepted curve.numerical_failure "
+      "publishes with no extrapolation warning on the value and derivative surfaces")
+
 model("CANCEL-POW10", [F(math.comb(10, j)) * (F(-1) if (10 - j) % 2 else F(1)) for j in range(11)],
       F(0), F(1), (F(0), d64("1.000000001")),
       [("v @ z = 1 + 2^-30", badd(F(1), F(2) ** -30), 0, False, want_ok()),
@@ -1131,6 +1152,12 @@ batch("BATCH-VALUE-NUMERICAL-FAILURE", [F(1), F(1)], -DBL_MAX, F(2), (-DBL_MAX, 
       [DBL_MAX, F(0)], False, 0, True,
       "an in-domain coordinate whose accepted normalization overflows fails the whole value "
       "batch: the overflow-aware fallback is NOT used inside the training interval")
+
+batch("BATCH-VALUE-NUMERICAL-FAILURE-EXPLICIT", [F(1), F(1)], -DBL_MAX, F(2), (-DBL_MAX, DBL_MAX),
+      [DBL_MAX, F(0)], True, 0, True,
+      "F157: the same in-domain batch with AllowExtrapolation = true still fails atomically with "
+      "curve.numerical_failure, publishes no Values[] and no partial result, counts nothing as "
+      "extrapolated and carries no extrapolation warning")
 
 # --------------------------------------------------------------------------- #
 # scaling sweeps: what the submitted composition actually loses
@@ -1244,6 +1271,8 @@ MIN_VALID_MEMORY_MEGABYTES = 1
 DERIVATIVE_ESTIMATE_VERSION = 4
 EXTRAPOLATION_EXTRA_WORK_PER_COORDINATE = 4
 WARNING_INVENTORY_BYTES = 64
+DERIVATIVE_SEQUENCE_ALLOCATIONS = 2
+BYTES_PER_DOUBLE = 8
 
 
 def scalar_evaluation_work(degree):
@@ -1268,8 +1297,10 @@ def derivative_inventory(degree, order):
     return [
         ("derivative order validation and capability probe", 3, 0),
         ("structural-zero scan over j >= k", max(0, p - order), 0),
-        ("derivative coefficient sequence (factor and one product per coefficient)",
-         2 * max(0, p - order), 8 * max(0, p - order)),
+        ("derivative coefficient sequence, unscaled (factor and one product per coefficient)",
+         2 * max(0, p - order), BYTES_PER_DOUBLE * max(0, p - order)),
+        ("prescaled attempt sequence (a second retained array of the same length)",
+         0, BYTES_PER_DOUBLE * max(0, p - order)),
         ("prescale exponent scan and exact power-of-two rescale", max(0, p - order), 0),
         ("exponent-aware scaling: k mantissa divisions, exponent bookkeeping, one ScaleB",
          4 * order + 3, 0),
@@ -1308,7 +1339,7 @@ def closed_form_derivative_work(degree, order):
 
 def closed_form_derivative_memory(degree, order):
     p = degree + 1
-    return 480 + 8 * max(0, p - order) + WARNING_INVENTORY_BYTES
+    return 480 + BYTES_PER_DOUBLE * DERIVATIVE_SEQUENCE_ALLOCATIONS * max(0, p - order) + WARNING_INVENTORY_BYTES
 
 
 def selected_estimate_version(degree, order, allow):
@@ -1353,7 +1384,8 @@ def admitted(work, memory_bytes, max_iterations, max_megabytes):
 
 print()
 print("=== derivative estimates: itemized inventory and the closed forms")
-print("  W(d, k) = (2p + 5) + 7 max(0, p - k) + 4k + 11 ; M(d, k) = 480 + 8 max(0, p - k) + 64 ; p = d + 1")
+print("  W(d, k) = (2p + 5) + 7 max(0, p - k) + 4k + 11 ; M(d, k) = 480 + 16 max(0, p - k) + 64 ; p = d + 1"
+      "  (F158: two retained coefficient sequences of max(0, p - k) doubles)")
 for degree in (0, 1, 2, 3, 6, 10, 62):
     for order in (1, 2):
         p = degree + 1
@@ -1376,6 +1408,10 @@ for degree in (0, 1, 2, 3, 6, 10, 62):
         print("    W = %d ; M = %d ; accepted scalar evaluation W = %d ; M = 480 ; "
               "the derivative adds %d work and %d bytes"
               % (w, m, scalar_evaluation_work(degree), derivative_delta_closed_form(p, order), memory))
+        expect("the derivative delta memory covers both retained sequences (d=%d,k=%d)" % (degree, order),
+               derivative_delta_memory(degree, order)
+               == BYTES_PER_DOUBLE * DERIVATIVE_SEQUENCE_ALLOCATIONS * max(0, p - order) + WARNING_INVENTORY_BYTES,
+               "delta = %d bytes" % derivative_delta_memory(degree, order))
         for item in items:
             print("      %-72s work %d  memory %d" % item)
 print("  ceiling degree 62, order 2: W = %d ; M = %d"
@@ -1447,6 +1483,30 @@ print("  work is admitted at the exact estimate and rejected one unit below it, 
       "public admission boundary; memory is compared in whole megabytes against MaxMemoryMegabytes, so "
       "every scalar derivative estimate below one megabyte is admitted at the minimum valid budget of "
       "1 MiB and no executable rejection test at a zero-megabyte budget is claimed")
+
+print()
+print("=== batch extrapolation memory-admission boundary at the whole-megabyte budget (F158)")
+limit = memory_budget_bytes(MIN_VALID_MEMORY_MEGABYTES)
+count = 1
+while batch_extrapolation_memory_bytes(count + 1) <= limit:
+    count += 1
+last_admitted = count
+first_rejected = count + 1
+print("  N = %d -> %d bytes admitted ; N = %d -> %d bytes rejected at MaxMemoryMegabytes = %d"
+      % (last_admitted, batch_extrapolation_memory_bytes(last_admitted),
+         first_rejected, batch_extrapolation_memory_bytes(first_rejected), MIN_VALID_MEMORY_MEGABYTES))
+expect("the last batch extrapolation coordinate count admitted at one megabyte",
+       batch_extrapolation_memory_bytes(last_admitted) <= limit
+       and batch_extrapolation_memory_bytes(first_rejected) > limit,
+       "N = %d / %d bytes, N+1 = %d / %d bytes"
+       % (last_admitted, batch_extrapolation_memory_bytes(last_admitted),
+          first_rejected, batch_extrapolation_memory_bytes(first_rejected)))
+for degree in (1, 2):
+    expect("the batch extrapolation work boundary stays executable at that count (d=%d)" % degree,
+           batch_extrapolation_work(degree, first_rejected) <= 1_000_000,
+           "W = %d" % batch_extrapolation_work(degree, first_rejected))
+print("  NOTE      the batch memory figure is degree-independent, so the count boundary is the same for "
+      "every degree; both boundaries are exercised through the public NumericBudget admission path")
 
 
 print()

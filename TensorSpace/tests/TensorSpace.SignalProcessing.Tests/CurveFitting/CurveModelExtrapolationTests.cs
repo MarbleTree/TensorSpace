@@ -259,6 +259,46 @@ public class CurveModelExtrapolationTests
     }
 
     [Fact]
+    public void InDomainNormalizationOverflowIsNeverFallbackEligible()
+    {
+        // F157: the coordinate is inside the inclusive training interval, so the overflow-aware
+        // normalization fallback is not eligible under either policy and the accepted numerical
+        // failure is what publishes. No extrapolation warning may accompany the request.
+        CurveModelSnapshot snapshot = Snapshot(
+            [1d, 1d],
+            -double.MaxValue,
+            2d,
+            -double.MaxValue,
+            double.MaxValue);
+        CurveEvaluationOptions allow = new(allowExtrapolation: true);
+
+        NumericResult<double> defaulted = _evaluator.Evaluate(snapshot, double.MaxValue, Context());
+        Assert.False(defaulted.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.NumericalFailure, defaulted.ErrorCode);
+        Assert.Contains("normalized coordinate", defaulted.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(defaulted.Warnings);
+
+        NumericResult<double> explicitPolicy = _evaluator.Evaluate(snapshot, double.MaxValue, Context(), allow);
+        Assert.False(explicitPolicy.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.NumericalFailure, explicitPolicy.ErrorCode);
+        Assert.Contains("normalized coordinate", explicitPolicy.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(explicitPolicy.Warnings);
+
+        NumericResult<CurveEvaluationResult> batch = _evaluator.EvaluateMany(
+            snapshot,
+            [double.MaxValue, 0d],
+            Context(),
+            allow);
+        Assert.False(batch.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.NumericalFailure, batch.ErrorCode);
+        Assert.DoesNotContain(
+            CurveModelErrorCodes.ExtrapolationEvaluated,
+            batch.ErrorMessage,
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(batch.Warnings);
+    }
+
+    [Fact]
     public void NoCoordinateIsClampedToTheDomain()
     {
         CurveModelSnapshot snapshot = Snapshot([7d, 4d], 2d, 2d, 0d, 4d);

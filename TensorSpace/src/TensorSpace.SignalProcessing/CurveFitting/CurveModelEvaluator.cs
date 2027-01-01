@@ -258,7 +258,10 @@ public sealed class CurveModelEvaluator
                     $"The coordinate {x:G17} lies outside the training domain [{trainingXMin:G17}, {trainingXMax:G17}]; extrapolation is not allowed by the evaluation policy.");
             }
 
-            if (!TryNormalizeCoordinate(x, centerX, scaleX, allowExtrapolation, out double normalizedCoordinate))
+            // F157: the fallback eligibility is the conjunction of the policy, the out-of-domain
+            // comparison and a nonfinite accepted subtraction, so an in-domain coordinate whose
+            // accepted normalization overflows keeps the accepted numerical failure.
+            if (!TryNormalizeCoordinate(x, centerX, scaleX, allowExtrapolation, extrapolated, out double normalizedCoordinate))
             {
                 return Failure(
                     CurveModelErrorCodes.NumericalFailure,
@@ -527,7 +530,7 @@ public sealed class CurveModelEvaluator
                 $"The derivative coordinate {coordinate:G17} lies outside the training domain [{model.Parameters.TrainingXMin:G17}, {model.Parameters.TrainingXMax:G17}]; extrapolation is not allowed by the evaluation policy.");
         }
 
-        if (!TryNormalizeCoordinate(coordinate, model.Parameters.CenterX, model.Parameters.ScaleX, allowExtrapolation, out double normalizedCoordinate))
+        if (!TryNormalizeCoordinate(coordinate, model.Parameters.CenterX, model.Parameters.ScaleX, allowExtrapolation, extrapolated, out double normalizedCoordinate))
         {
             return FailScalar(
                 CurveModelErrorCodes.NumericalFailure,
@@ -586,13 +589,18 @@ public sealed class CurveModelEvaluator
     }
 
     // N-1/N-2: the accepted two-step normalization z = rnd(rnd(x - CenterX)/ScaleX) is preserved
-    // unchanged. X-9: the overflow-aware fallback is reached only for an explicitly allowed
-    // extrapolation and only after the accepted subtraction has already failed.
+    // unchanged. X-9/F157: the overflow-aware fallback is eligible only when all three conditions
+    // hold - the policy explicitly allows extrapolation, the coordinate is outside the inclusive
+    // training interval, and the accepted subtraction rnd(x - CenterX) is itself nonfinite. A
+    // nonfinite quotient that follows a finite subtraction keeps the accepted numerical-failure
+    // behavior, and an in-domain coordinate is never made eligible merely because extrapolation
+    // was allowed.
     private static bool TryNormalizeCoordinate(
         double x,
         double centerX,
         double scaleX,
         bool allowExtrapolation,
+        bool outsideTrainingInterval,
         out double normalized)
     {
         double delta = x - centerX;
@@ -604,12 +612,16 @@ public sealed class CurveModelEvaluator
                 normalized = quotient;
                 return true;
             }
+
+            // N-2: the accepted subtraction is representable, so the accepted quotient is the
+            // failure and no rescaled fallback is attempted (F157).
+            normalized = 0;
+            return false;
         }
 
-        // N-2: either accepted step failed. The accepted path publishes curve.numerical_failure, and
-        // X-9 authorizes the overflow-aware fallback only for an explicitly allowed extrapolation.
         normalized = 0;
         return allowExtrapolation
+            && outsideTrainingInterval
             && TryRescaleNormalizedDifference(x, centerX, scaleX, out normalized);
     }
 

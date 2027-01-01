@@ -374,6 +374,38 @@ public class CurveDerivativeExtremeTests
         Assert.Empty(secondOrder.Warnings);
     }
 
+    [Fact]
+    public void InDomainNormalizationOverflowFailsConsistentlyForDerivatives()
+    {
+        // F157: the same in-domain coordinate whose accepted subtraction overflows must fail
+        // identically on the derivative surface under both policies, with no extrapolation warning.
+        CurveModelSnapshot snapshot = Snapshot(
+            [1d, 1d],
+            -double.MaxValue,
+            2d,
+            -double.MaxValue,
+            double.MaxValue);
+        CurveEvaluationOptions allow = new(allowExtrapolation: true);
+
+        NumericResult<double> defaultedFirst = _evaluator.EvaluateDerivative(snapshot, double.MaxValue, 1, Context(), new CurveEvaluationOptions());
+        Assert.False(defaultedFirst.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.NumericalFailure, defaultedFirst.ErrorCode);
+        Assert.Contains("normalized coordinate", defaultedFirst.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(defaultedFirst.Warnings);
+
+        NumericResult<double> allowedFirst = _evaluator.EvaluateDerivative(snapshot, double.MaxValue, 1, Context(), allow);
+        Assert.False(allowedFirst.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.NumericalFailure, allowedFirst.ErrorCode);
+        Assert.Contains("normalized coordinate", allowedFirst.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(allowedFirst.Warnings);
+
+        NumericResult<double> allowedSecond = _evaluator.EvaluateDerivative(snapshot, double.MaxValue, 2, Context(), allow);
+        Assert.False(allowedSecond.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.NumericalFailure, allowedSecond.ErrorCode);
+        Assert.Contains("normalized coordinate", allowedSecond.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(allowedSecond.Warnings);
+    }
+
     private static NumericContext Context()
     {
         return new NumericContext(budget: new NumericBudget(100_000, 16, TimeSpan.FromSeconds(30)));

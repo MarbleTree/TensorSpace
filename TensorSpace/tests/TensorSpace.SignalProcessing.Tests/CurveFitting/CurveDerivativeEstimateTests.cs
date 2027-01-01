@@ -73,16 +73,49 @@ public class CurveDerivativeEstimateTests
     [Fact]
     public void DerivativeMemoryMatchesTheClosedFormAcrossTheBoundaryTable()
     {
-        // M(d, k) = 480 + 8 max(0, p - k) + 64.
-        (int, int, long)[] foreachSet2 = [ (0, 1, 544L), (0, 2, 544L), (1, 1, 552L), (1, 2, 544L), (2, 1, 560L), (2, 2, 552L), (3, 1, 568L), (3, 2, 560L), (6, 1, 592L), (6, 2, 584L), (10, 1, 624L), (10, 2, 616L), (62, 1, 1_040L), (62, 2, 1_032L)];
+        // F158: M(d, k) = 480 + 16 max(0, p - k) + 64, i.e. the accepted scalar wrapper plus BOTH
+        // retained coefficient sequences (the unscaled sequence and the prescaled attempt) plus the
+        // bounded warning inventory.
+        (int, int, long)[] foreachSet2 = [ (0, 1, 544L), (0, 2, 544L), (1, 1, 560L), (1, 2, 544L), (2, 1, 576L), (2, 2, 560L), (3, 1, 592L), (3, 2, 576L), (6, 1, 640L), (6, 2, 624L), (10, 1, 704L), (10, 2, 688L), (62, 1, 1_536L), (62, 2, 1_520L)];
         foreach ((int degree, int order, long memory) in foreachSet2)
         {
             Assert.Equal(memory, CurveResourceEstimator.ScalarDerivativeMemoryBytes(degree, order));
             long retained = CurveResourceEstimator.RetainedDerivativeTerms(degree, order);
             Assert.Equal(
-                480L + (8L * retained) + 64L,
+                480L + (16L * retained) + 64L,
                 CurveResourceEstimator.ScalarDerivativeMemoryBytes(degree, order));
         }
+    }
+
+    [Fact]
+    public void DerivativeMemoryCoversBothRetainedCoefficientSequences()
+    {
+        Assert.Equal(2, CurveResourceEstimator.RetainedDerivativeSequences);
+
+        int[] foreachSet2b = [0, 1, 2, 3, 6, 10, 62];
+        foreach (int degree in foreachSet2b)
+        {
+            int[] foreachSet2c = [1, 2];
+            foreach (int order in foreachSet2c)
+            {
+                long retained = CurveResourceEstimator.RetainedDerivativeTerms(degree, order);
+                Assert.Equal(
+                    (8L * CurveResourceEstimator.RetainedDerivativeSequences * retained)
+                        + CurveResourceEstimator.WarningInventoryBytes,
+                    CurveResourceEstimator.DerivativeDeltaMemoryBytes(degree, order));
+                Assert.True(
+                    CurveResourceEstimator.DerivativeDeltaMemoryBytes(degree, order)
+                        >= (8L * retained) + CurveResourceEstimator.WarningInventoryBytes,
+                    "the single-sequence figure of the accepted draft is a lower bound that is now withdrawn");
+            }
+        }
+
+        Assert.Equal(
+            1_056L,
+            CurveResourceEstimator.DerivativeDeltaMemoryBytes(62, 1));
+        Assert.Equal(
+            1_040L,
+            CurveResourceEstimator.DerivativeDeltaMemoryBytes(62, 2));
     }
 
     [Fact]
@@ -160,9 +193,9 @@ public class CurveDerivativeEstimateTests
     public void LargeDerivativeEstimatesStayInsideTheAdmissionComparisonRange()
     {
         Assert.Equal(9_000_022L, CurveResourceEstimator.ScalarDerivativeWork(1_000_000, 1));
-        Assert.Equal(8_000_544L, CurveResourceEstimator.ScalarDerivativeMemoryBytes(1_000_000, 1));
+        Assert.Equal(16_000_544L, CurveResourceEstimator.ScalarDerivativeMemoryBytes(1_000_000, 1));
         Assert.Equal(9_000_019L, CurveResourceEstimator.ScalarDerivativeWork(1_000_000, 2));
-        Assert.Equal(8_000_536L, CurveResourceEstimator.ScalarDerivativeMemoryBytes(1_000_000, 2));
+        Assert.Equal(16_000_528L, CurveResourceEstimator.ScalarDerivativeMemoryBytes(1_000_000, 2));
         Assert.True(
             CurveResourceEstimator.ScalarDerivativeWork(1_000_000, 1) < long.MaxValue,
             "a large estimate is a finite figure that admission can compare against MaxIterations");

@@ -218,6 +218,43 @@ public class CurveDerivativeAdmissionTests
             Assert.Single(evaluated.Warnings).Code);
     }
 
+    [Fact]
+    public void BatchExtrapolationMemoryAdmissionBoundaryAtOneMegabyte()
+    {
+        // F158: the opt-in batch estimate is 32N + 304 + 64 bytes, so the last batch admitted at the
+        // whole-megabyte budget is N = 32_756 (1_048_560 bytes) and N = 32_757 (1_048_592 bytes) is
+        // rejected. Both boundaries are executable through the public NumericBudget admission path.
+        CurveModelSnapshot linear = Snapshot([3d, 5d], 2d, 2d, 0d, 4d);
+        CurveEvaluationOptions allow = new(allowExtrapolation: true);
+        NumericContext oneMegabyte = new(budget: new NumericBudget(1_000_000, 1, TimeSpan.FromSeconds(30)));
+
+        ImmutableArray<double> admittedCoordinates = RepeatedCoordinate(32_756);
+        NumericResult<CurveEvaluationResult> admittedBatch = _evaluator.EvaluateMany(
+            linear,
+            admittedCoordinates,
+            oneMegabyte,
+            allow);
+        Assert.True(admittedBatch.IsSuccess, admittedBatch.IsSuccess ? string.Empty : admittedBatch.ErrorMessage);
+        Assert.Equal(32_756, admittedBatch.Value.Count);
+        Assert.Equal(32_756, admittedBatch.Value.ExtrapolatedCoordinateCount);
+        Assert.Equal(
+            CurveModelErrorCodes.ExtrapolationEvaluated,
+            Assert.Single(admittedBatch.Warnings).Code);
+
+        ImmutableArray<double> rejectedCoordinates = RepeatedCoordinate(32_757);
+        NumericResult<CurveEvaluationResult> rejectedBatch = _evaluator.EvaluateMany(
+            linear,
+            rejectedCoordinates,
+            oneMegabyte,
+            allow);
+        Assert.False(rejectedBatch.IsSuccess);
+        Assert.Equal(CurveModelErrorCodes.ResourceBudgetExceeded, rejectedBatch.ErrorCode);
+        Assert.Contains(
+            "Estimated evaluation memory v4 1048592 bytes exceeds MaxMemoryMegabytes 1.",
+            rejectedBatch.ErrorMessage);
+        Assert.DoesNotContain("MaxIterations", rejectedBatch.ErrorMessage);
+    }
+
     private static CurveModelSnapshot Snapshot(
         ImmutableArray<double> coefficients,
         double centerX,
@@ -236,6 +273,17 @@ public class CurveDerivativeAdmissionTests
                 coefficients,
                 "sample",
                 "unit"));
+    }
+
+    private static ImmutableArray<double> RepeatedCoordinate(int count)
+    {
+        ImmutableArray<double>.Builder coordinates = ImmutableArray.CreateBuilder<double>(count);
+        for (int index = 0; index < count; index++)
+        {
+            coordinates.Add(10d);
+        }
+
+        return coordinates.ToImmutable();
     }
 
     private static ImmutableArray<double> AllOnes(int count)

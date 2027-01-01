@@ -218,12 +218,20 @@ internal static class CurveResourceEstimator
         }
     }
 
+    // F158: the simultaneous allocation plan on the derivative surface is the unscaled derivative
+    // coefficient sequence AND the prescaled sequence the bounded attempt of N-6 builds, i.e. two
+    // arrays of max(0, p - k) doubles. The unscaled retry of N-6r reuses the unscaled sequence and
+    // adds no allocation, so the plan stays at two sequences for every degree and order.
+    internal const int RetainedDerivativeSequences = 2;
+
     internal static long DerivativeDeltaMemoryBytes(int degree, int order)
     {
         long retained = RetainedDerivativeTerms(degree, order);
         try
         {
-            return checked(checked(8L * retained) + WarningInventoryBytes);
+            return checked(
+                checked(checked(8L * RetainedDerivativeSequences) * retained)
+                + WarningInventoryBytes);
         }
         catch (OverflowException)
         {
