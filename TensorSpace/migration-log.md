@@ -2163,7 +2163,10 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
 
 - **Hosted gate evidence.** This round is delivered on the normal push trigger with no supplementary workflow dispatch.
   The reviewed head `f96ee531526d21b52038e5a93d929a751bdd85ad` is covered by hosted `TensorSpace CI` #183 and #184, both
-  green, and the delivery heads of this round are recorded here once their runs complete. The hosted suite remains the
+  green. The R3 delivery head `f9d7372b66e913cda107bb22ef17285106cd7126` passed hosted [TensorSpace CI #185](https://github.com/MarbleTree/TensorSpace/actions/runs/53197416501):
+  Windows job [164736519012](https://github.com/MarbleTree/TensorSpace/actions/runs/53197416501/job/164736519012) and Ubuntu job [164736518630](https://github.com/MarbleTree/TensorSpace/actions/runs/53197416501/job/164736518630)
+  both `success` on the normal push trigger with every step `success` (setup, restore, build, test, pack,
+  scientific smoothing consumer, external NuGet consumer). The hosted suite remains the
   accepted T7.3 suite at `1224` tests per platform, because this delivery adds no production source and no test.
 
 - **Status.** **T7.4-CP0-R3 is delivered for final independent planning acceptance; it is not accepted and no production
