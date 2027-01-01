@@ -1994,6 +1994,15 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   transition TensorSpace into a stable foundational-library maintenance phase after final T7
   acceptance is preserved unchanged.
 
+- **Hosted gate evidence.** The R1 head `bdfdcf49ccf9f18cb5f4b8bb46a8326f96d76a47` is green on hosted
+  `TensorSpace CI` #181, run `53126134755`, Windows job `164512073100` and Ubuntu job `164512072773`.
+  Both jobs report `success` on the normal push trigger with every step `success`, a Release build
+  at `0 Warning(s) / 0 Error(s)`, `dotnet test` at `Failed: 0, Skipped: 0` over `1224/1224` tests
+  (`Core 34 + SignalProcessing 1166 + Serialization.Json 24`), all three `net10.0` version `1.0.0`
+  packages created, the scientific smoothing consumer passing and the isolated external NuGet
+  package-only consumer passing. The count is unchanged because this delivery adds no production
+  source and no test.
+
 - **Status.** **T7.4-CP0-R1 is delivered for independent architectural review; it is not accepted
   and no production implementation is authorized or begun.** No production source and no test
   changed in this delivery, so the hosted suite remains the accepted T7.3 suite at `1224` tests
