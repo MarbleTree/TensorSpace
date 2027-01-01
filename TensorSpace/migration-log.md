@@ -1655,7 +1655,16 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   `1220` tests (`TensorSpace.Core.Tests` 34, `TensorSpace.SignalProcessing.Tests` 1162,
   `TensorSpace.Serialization.Json.Tests` 24) with zero failures and zero skips over the accepted `1145`, all three
   `net10.0` version `1.0.0` packages packed, and both the scientific smoothing consumer and the isolated package-only
-  external NuGet consumer passing. Hosted gate recorded in the validation record and in the entry below.
+  external NuGet consumer passing.
+- **Hosted gate.** The implementation head `2a44ef88743bb2d6052382c6cba0a52a012a69ef` is green at
+  `TensorSpace CI` **#173**, run `53091328522`, Ubuntu job `164403319676` and Windows job `164403319314`:
+  every step success on both platform jobs (Restore, Build, Test, Pack TensorSpace libraries, Run scientific
+  smoothing consumer, Validate external NuGet consumer), the Release build reports `0 Warning(s)` and `0 Error(s)`,
+  and the Test step passes `1220/1220` tests per platform (`TensorSpace.Core.Tests` 34,
+  `TensorSpace.SignalProcessing.Tests` 1162, `TensorSpace.Serialization.Json.Tests` 24) with zero failures and
+  zero skips — the accepted `1145` plus the `75` new T7.3 cases, with no accepted case removed. All three
+  `net10.0` version `1.0.0` packages are packed and both the scientific smoothing consumer and the isolated
+  external NuGet consumer pass ("External package consumer passed using package references only.").
 - **Authorization.** This entry authorizes the T7.3 production implementation and its tests only. It authorizes no
   batch or arbitrary-order derivative evaluation, no new serialization format, no alternative polynomial basis,
   no arbitrary-precision production arithmetic, no Aetherion-specific forecasting or financial behavior, no T7.4
