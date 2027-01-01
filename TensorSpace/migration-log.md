@@ -2097,3 +2097,76 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   test changed in this delivery, so the hosted suite remains the accepted T7.3 suite at `1224` tests
   per platform. T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and
   are not reopened; T8, package publication and release tagging remain unauthorized.
+
+## 2027-01-04 — T7.4-CP0-R3 final targeted contract and reference correction (F168–F171 resolved, planning artefacts and independent references only, implementation not authorized)
+
+- **Authorization.** T7.4-CP0-R2 is reviewed and accepted in direction. This round starts from the R2 delivery
+  head `f96ee531526d21b52038e5a93d929a751bdd85ad`, green on hosted `TensorSpace CI` #183 and #184, and resolves
+  only F168, F169, F170 and F171. It is a planning and independent-reference correction only: no production
+  source file and no production unit test was added or modified, and none is authorised.
+
+- **F168 numerical authority integration.** The SST/R² conversion sequence is now stated as the accepted calls
+  with their actual argument lists, so it is implementable rather than aspirational. `TrendR2Calculator.TryEvaluate`
+  takes no precomputed `C`; it consumes `sourceSumMagnitude`, `sourceSumSign`, `sourceSquares` and `residualSquares`
+  and forms `C = N·Q − S²` itself into `centralMoment`. The mandated `SSE → SST → R² → MAE` precedence is therefore
+  honoured by forming `C` once for the SST conversion through `FixedBinary64Math.TryRoundRationalToDouble(C, N, 1074, ws, out)`
+  and letting the accepted owner form it again for the single signed conversion; the recomputation is charged as a
+  second `4623`-unit composition when both metrics are selected, the accepted owner is not modified, and no second
+  numerical implementation is introduced. The N-1 SST authority row now reads as the total sum of squared deviations
+  about the observation mean, agreeing with the approved SST-only path.
+
+- **F169 reference execution contract.** `fit.Count` is the authoritative denominator (N-17) and the transcript prints
+  a `DENOMINATOR` line for every fixture, so `fit.Count` and the caller observation count are separately visible. Four
+  mandatory witnesses reproduce the discrepancies found in the independent review: `DENOMINATOR-FROM-CARRIER-COUNT`
+  (five observations against a three-observation carrier, so a model dividing by the caller count is observably wrong);
+  `CONFLICT-PRECEDES-FIT-INVARIANTS` (a carrier that is both misaligned and in conflict classifies
+  `curve.source_verification_required`, never `curve.residual_sequence_misaligned`); `FIT-INVARIANT-ORDER`,
+  `FIT-INVARIANT-FITTED-LENGTH` and `RESIDUAL-ONLY-SINGLE-OBSERVATION` (misalignment precedes the count guard, the
+  fitted sequence is validated as well as the residual sequence, and the count guard is selection-dependent so a
+  count-one residual-only request succeeds); and `IDENTITY-TIER-STEP-SIX-EVIDENCE` (the identity tier still records
+  `count = True` and `units = False` and rejects, with only the ordered coordinate comparison subsumed under retained
+  identity). Conflict validation precedes the fit invariants, which precede source compatibility, finiteness validation,
+  verification and accumulation.
+
+- **F170 warning and fixture integrity.** Warnings are published in one canonical P-17c order, `curve.source_identity_unverified`,
+  `curve.r_squared_below_zero`, `curve.nonzero_underflow`, deduplicated on success and on failure alike; `WARNING-ORDER-ON-FAILURE`
+  proves the canonical prefix on a failing request whose SST conversion underflowed and whose R² conversion is unrepresentable.
+  The `SUBNORMAL-RESIDUALS` expectation is corrected to that order. The fixture classification is machine-checked rather
+  than asserted by hand: every fixture prints a `CARRIER` line recording whether its carrier satisfies the accepted
+  `CurveFitResult` constructor validation, a `public-api` fixture must hand a constructor-accepted carrier, and a
+  `synthetic-kernel` fixture must state why it is not public-path evidence. `SOURCE-COUNT-MISMATCH` is re-classified
+  public-api because its carrier is constructor-accepted and the disagreement it exercises is a source count mismatch at
+  the compatibility step.
+
+- **F171 resource reconciliation.** The version-5 inventory is reconciled against the accepted primitives. The source-moment
+  charge is `104·N` and not `103·N`, because the accepted path is `ExactBinary64Accumulator.TryAdd` over 34 limbs plus
+  `TryAddSquare` over 67 limbs, two accepted calls and two decodes; the second central-moment composition inside
+  `TrendR2Calculator.TryEvaluate` is charged `+4623·[SST ∧ R²]`. The affected estimator and admission-boundary literals are
+  recalculated to `31735`/`6064`, `32335`/`6064`, `24084`/`6064`, `11244`/`3112`, `16907`/`4184`, `12126`/`4184`,
+  `5584`/`5792`, `326`/`2840` and `96`/`736` bytes, and the memory ceiling is unchanged at `6064` bytes, admitted at
+  `MaxMemoryMegabytes = 1`. The degree-62 row is separated as estimator-only evidence, not an executable public admission
+  test, and `GUARD-RESOURCE-ESTIMATOR-V5` re-implements the closed forms independently of the tables and recomputes every
+  published literal, so a document/estimator disagreement fails the run. Accepted resource versions 2, 3 and 4 remain byte-identical.
+
+- **Reference artefacts.** `scripts/t7-4-cp0-numerical-reference.py` and its committed output
+  `scripts/t7-4-cp0-numerical-reference-output.txt` were regenerated. The run exits `0` with `0` failures over
+  `63` fixtures (`47` public-api and `16` synthetic-kernel) and `785` mandatory checks; the committed output is
+  `2291` CRLF lines, `427804` bytes, ASCII only, SHA-256 `72fbb5a251dbb82aa2514a0d719bbb1aa170caaece8aae546616762ebe771f49`,
+  and two consecutive runs produced byte-identical output. The superseded counts `28`, `331`, `50`, `56`, `574` and `652`
+  appear only as history in `docs/T7.4-NUMERICAL-REFERENCES.md`.
+
+- **Documents reconciled.** `docs/T7.4-CP0-R3-REVIEW-REFINEMENT.md` records the F168–F171 dispositions. `docs/T7.4-CP0-DESIGN.md`,
+  `docs/T7.4-NUMERICAL-REFERENCES.md` and `docs/T7.4-IMPLEMENTATION-PLAN.md` are reconciled to one contract: the conversion
+  sequence, the denominator authority, the step-6 tier rule, the canonical warning order, the classification audit, the
+  corrected closed forms and the separated admission tables. The bounded-interval charge now agrees with the corrected
+  per-element charge of `104`.
+
+- **Hosted gate evidence.** This round is delivered on the normal push trigger with no supplementary workflow dispatch.
+  The reviewed head `f96ee531526d21b52038e5a93d929a751bdd85ad` is covered by hosted `TensorSpace CI` #183 and #184, both
+  green, and the delivery heads of this round are recorded here once their runs complete. The hosted suite remains the
+  accepted T7.3 suite at `1224` tests per platform, because this delivery adds no production source and no test.
+
+- **Status.** **T7.4-CP0-R3 is delivered for final independent planning acceptance; it is not accepted and no production
+  implementation is authorised or begun.** T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed
+  and are not reopened; U-7 (source fingerprinting), U-8 (adjusted R² and other inference statistics) and U-9 (batch goodness-of-fit
+  analysis and other model families) remain deferred; T8, package publication and release tagging remain unauthorized.

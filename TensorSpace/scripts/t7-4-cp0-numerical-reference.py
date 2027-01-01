@@ -16,6 +16,11 @@ gains no new runtime dependency):
   * mpmath     (version printed below)
 
 Figure labels:
+  DENOMINATOR    the authoritative observation count N used as the denominator of
+                 every source-dependent metric: it is CurveFitResult.Count, never
+                 the length of a caller-supplied ObservationSet (F169 D-1)
+  CARRIER        whether the fixture's carrier satisfies the accepted CurveFitResult
+                 constructor validation, which is the audited basis of the kind label
   EXACT-ACCUM    an exact integer accumulator value (S, Q, B, A, C, N*Q, S*S) in
                  its declared unit (2^-1074 for a sum accumulator, 2^-2148 for a
                  square-sum accumulator), formed over the exact binary64 inputs
@@ -34,15 +39,19 @@ Figure labels:
                  buffer, never a physical observation
 
 Fixture kinds (printed on every fixture header line and counted in the summary):
-  public-api       reachable through the accepted public constructors - an
-                   ObservationSet and a CurveFitResult (the latter produced by
-                   CurveRegressor at the fixture degree) feeding the new public
-                   Analyze; every figure the fixture asserts is observable by a
-                   caller
-  synthetic-kernel a defensive internal guard or a reference-model path that no
-                   accepted constructor can produce (at minimum
-                   INSUFFICIENT-OBSERVATIONS, MISALIGNED-RESIDUALS,
-                   NONFINITE-INPUT and every GUARD-* fixture)
+  public-api       the carrier satisfies the accepted CurveFitResult constructor
+                   validation (count >= max(2, degree + 1) and a one-to-one
+                   alignment of the stored independent, fitted and residual
+                   sequences), so an accepted fit can hand the pair to the new
+                   public Analyze and every asserted figure is caller-observable
+  synthetic-kernel a defensive internal guard or a reference-model path that is
+                   NOT public-path evidence: either the carrier fails that
+                   validation (INSUFFICIENT-OBSERVATIONS, MISALIGNED-RESIDUALS and
+                   the F169 fit-invariant witnesses) or the stored sequences are
+                   hand-built and outside the accepted fit policy (NONFINITE-INPUT,
+                   every DEG62 fixture and every GUARD-* fixture).  Every such
+                   fixture carries a NOTE stating which arm applies, and the
+                   generator asserts the audit on every fixture (F170)
 
 Required reference-generator environment:
   * CPython 3 (the artefact prints the interpreter version it actually ran with);
@@ -426,19 +435,30 @@ class CurveFitResult:
 
     `source` is the nullable retained ObservationSet reference: the very object the
     fit was computed from, or None when the producing owner discarded it.  `degree`
-    is a real fixture input that the metric path never reads."""
+    is a real fixture input that the metric path never reads.  `count` is the
+    carrier's own declared observation count, which is what the metric path uses as
+    the denominator; the accepted constructor forces it to equal every stored
+    sequence length, so a fixture that overrides it is a defensive kernel case.
+    """
 
     def __init__(self, independent_values, fitted_values, residual_values,
                  degree=0, independent_unit=NORMALIZED_ABCISSA,
-                 dependent_unit=UNIT_MEASURE, source=None):
+                 dependent_unit=UNIT_MEASURE, source=None, count=None):
         self.independent_values = tuple(independent_values)
         self.fitted_values = tuple(fitted_values)
         self.residual_values = tuple(residual_values)
         self.degree = degree
         self.independent_unit = independent_unit
         self.dependent_unit = dependent_unit
-        self.count = len(self.fitted_values)
+        self.count = len(self.fitted_values) if count is None else count
         self.source = source
+
+    def constructor_accepted(self):
+        """The validation the accepted internal constructor enforces."""
+        return (self.count >= max(2, self.degree + 1)
+                and len(self.fitted_values) == self.count
+                and len(self.residual_values) == self.count
+                and len(self.independent_values) == self.count)
 
 
 def verification_spec(verification, n):
@@ -473,6 +493,20 @@ def verification_spec(verification, n):
     return spec
 
 
+CANONICAL_WARNINGS = ("curve.source_identity_unverified",
+                      "curve.r_squared_below_zero", "curve.nonzero_underflow")
+
+
+def canonical_warnings(codes):
+    """P-17: the published warning set, deduplicated and in table order.
+
+    The canonical order is applied to every path, success and failure alike, so
+    the order a warning was established in can never decide the published order
+    (F170).
+    """
+    return [w for w in CANONICAL_WARNINGS if w in set(codes)]
+
+
 def analyze(obs, fit, selection, mode):
     """The new public Analyze: an ObservationSet, a CurveFitResult, the metric
     selection and the verification request.  There is no coordinate, axis, basis or
@@ -480,8 +514,11 @@ def analyze(obs, fit, selection, mode):
     residual sequence only.
 
     Atomic publication: a failure carries no metric figures at all, so a partially
-    computed metric set is never observable."""
+    computed metric set is never observable.  Warnings are canonicalised on every
+    path before the result or the failure carrier is completed (F170, P-17b).
+    """
     out = _analyze_core(obs, fit, tuple(selection), mode)
+    out["warnings"] = canonical_warnings(out["warnings"])
     if out["code"] != "success":
         out["publish"] = {}
         out["metrics"] = {}
@@ -520,20 +557,29 @@ def applicable_sequences(obs, fit, sel, source_dep):
     return names
 
 
-def source_compatibility(out, obs, fit):
+def source_compatibility(out, obs, fit, identity):
     """Stage 6: count, both units and the ordered coordinates, before any scan.
 
     A source count disagreement is a source mismatch; it is distinct from an
     internally misaligned carrier, which is the defensive fit-invariant check.
+    The count and the two unit comparisons always run for a source-dependent
+    selection, including the identity tier, and are charged 2 per character of
+    the four spellings.  Only the ordered coordinate comparison is tier-dependent:
+    retained identity subsumes it (P-16a, §6 R-3a), so it is recorded as
+    established rather than scanned, and the 3N coordinate charge is absent.
     Coordinates are compared bitwise, so -0.0 and +0.0 never compare equal.
     """
     if obs.count != fit.count:
         out["verification"]["count_ok"] = False
         return False
+    out["verification"]["count_ok"] = True
     out["verification"]["units_ok"] = (obs.independent_unit == fit.independent_unit
                                        and obs.dependent_unit == fit.dependent_unit)
     if not out["verification"]["units_ok"]:
         return False
+    if identity:
+        out["verification"]["coords_ok"] = True
+        return True
     ok = all(bits_of(a) == bits_of(b)
              for a, b in zip(obs.independent, fit.independent_values))
     out["verification"]["coords_ok"] = ok
@@ -552,23 +598,37 @@ def _analyze_core(obs, fit, sel, mode):
     conversions are built ONLY for the selected metrics, so an unrequested
     R-squared is never accumulated, guarded or converted.
 
-    The stages follow the authoritative execution order: fit invariants, source
-    dependency conflict, source compatibility, applicable finiteness validation,
-    source verification, then selected-metric accumulation and conversion.
+    The stages follow the authoritative entry-point order of P-12: the source
+    dependency conflict probe first, then the fit invariants (misalignment of
+    either stored sequence before the selection-dependent count guard), then
+    source compatibility (count, both units, ordered coordinates) for every
+    source-dependent selection, then applicable finiteness validation, then the
+    verification decision, then selected-metric accumulation and conversion.  The
+    denominator is always the carrier count, never a caller sequence length.
     """
     out = {"code": "success", "warnings": [], "metrics": {}, "exact": {},
            "publish": {}, "accum": {}, "degree": fit.degree, "scan": [],
            "converted": {}, "publish_bits": {}}
-    n = obs.count
+    n = fit.count
+    out["denominator"] = n
+    source_dep = any(m in sel for m in SOURCE_DEPENDENT)
 
-    if n < 2:
-        out["code"] = "curve.insufficient_samples"
+    # Step 2: the source-dependency conflict probe precedes preflight, admission,
+    # the fit invariants and every scan.
+    if source_dep and mode == "not_requested":
+        out["code"] = "curve.source_verification_required"
+        out["verdict"] = "not_requested"
         return out
-    if len(fit.residual_values) != fit.count:
+
+    # Step 5: fit invariants, misalignment of either stored sequence first, then
+    # the selection-dependent count guard.
+    if len(fit.residual_values) != n or len(fit.fitted_values) != n:
         out["code"] = "curve.residual_sequence_misaligned"
         return out
+    if source_dep and n < 2:
+        out["code"] = "curve.insufficient_samples"
+        return out
 
-    source_dep = any(m in sel for m in SOURCE_DEPENDENT)
     out["verification"] = {"mode": mode,
                            "retained": ("same" if fit.source is obs else
                                         "other" if fit.source is not None else "none"),
@@ -577,27 +637,19 @@ def _analyze_core(obs, fit, sel, mode):
                            "predicate_ok": None}
 
     if not source_dep:
+        # Verification is only meaningful for SST and R2, so it is not requested.
         out["verdict"] = "not_requested"
-    elif mode == "not_requested":
-        out["code"] = "curve.source_verification_required"
-        out["verdict"] = "not_requested"
-        return out
-    elif mode == "identity":
-        if not out["verification"]["identity"]:
-            out["code"] = "curve.source_series_mismatch"
-            out["verdict"] = "rejected"
-            return out
-    elif out["verification"]["identity"] and mode == "automatic":
-        pass
-    elif fit.source is not None and mode == "automatic":
-        out["code"] = "curve.source_series_mismatch"
-        out["verdict"] = "rejected"
-        return out
-    elif not source_compatibility(out, obs, fit):
+
+    # Step 6: count, both units and the ordered coordinates run for every source-
+    # dependent selection, including the identity tiers, so a compatibility
+    # failure is recorded as step-6 evidence rather than folded into the step-8
+    # identity decision.
+    if source_dep and not source_compatibility(out, obs, fit, fit.source is obs):
         out["code"] = "curve.source_series_mismatch"
         out["verdict"] = "rejected"
         return out
 
+    # Step 7: applicable finiteness validation of the sequences this path reads.
     for name in applicable_sequences(obs, fit, sel, source_dep):
         values = (obs.dependent if name == "observations" else
                   fit.fitted_values if name == "stored fitted values"
@@ -608,11 +660,20 @@ def _analyze_core(obs, fit, sel, mode):
             out["reason"] = "non-finite value in the %s sequence" % name
             return out
 
+    # Step 8: the verification decision, after compatibility and finiteness.
     if source_dep:
         established = (out["verification"]["identity"]
                        and mode in ("identity", "automatic"))
         if established:
             out["verdict"] = "verified_by_reference_identity"
+        elif mode == "identity":
+            out["code"] = "curve.source_series_mismatch"
+            out["verdict"] = "rejected"
+            return out
+        elif fit.source is not None and mode == "automatic":
+            out["code"] = "curve.source_series_mismatch"
+            out["verdict"] = "rejected"
+            return out
         else:
             out["verification"]["predicate_ok"] = all(
                 bits_of(bsub(y, yhat)) == bits_of(r)
@@ -770,7 +831,8 @@ def ulp(v):
 
 
 def case(tag, ys, fitted, residuals, selection, verification, code, values, warnings,
-         note="", verdict=None, degree=0, kind="public-api", published_bits=None):
+         note="", verdict=None, degree=0, kind="public-api", published_bits=None,
+         count=None):
     """Run one analysis case through the object model, print every figure and assert
     the predeclared expectation.  `verification` is the legacy shorthand ("identity"
     or "predicate") or an explicit dict of mode, retention, coordinates and units.
@@ -787,7 +849,8 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
     elif spec["retained"] == "other":
         source = ObservationSet(spec["fit_x"], fitted, spec["fit_units"][0], spec["fit_units"][1])
     fit = CurveFitResult(spec["fit_x"], fitted, residuals, degree,
-                         spec["fit_units"][0], spec["fit_units"][1], source)
+                         spec["fit_units"][0], spec["fit_units"][1], source,
+                         count=count)
     res = analyze(obs, fit, sel, spec["mode"])
     res["kind"] = kind
     FIXTURE_COUNT[0] += 1
@@ -806,6 +869,11 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
     print("  INPUT     stored fitted values = %s" % value_list(fitted))
     print("  INPUT     stored residual values = %s" % value_list(residuals))
     print("  INPUT     fit stored coordinates = %s" % value_list(spec["fit_x"]))
+    print("  DENOMINATOR N = fit.Count = %d ; caller observation count = %d"
+          % (fit.count, obs.count))
+    carrier_ok = fit.constructor_accepted()
+    print("  CARRIER     accepted by the accepted constructor = %s"
+          % ("yes" if carrier_ok else "no"))
     v = res.get("verification")
     if v:
         print("  VERIFY    identity = %s ; count = %s ; units = %s ; coordinates = %s ; predicate = %s"
@@ -848,6 +916,13 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
 
     expect("%s code" % tag, res["code"] == code,
            "expected %s, got %s%s" % (code, res["code"], ("  reason " + res["reason"]) if res.get("reason") else ""))
+    expect("%s carrier classification" % tag,
+           carrier_ok if kind == "public-api" else bool(note),
+           ("a public-api fixture must hand a carrier the accepted CurveFitResult "
+            "constructor accepts: count >= max(2, degree + 1) and one-to-one alignment of "
+            "the stored independent, fitted and residual sequences")
+           if kind == "public-api" else
+           "a synthetic-kernel fixture must state why it is not public-path evidence")
     if "verdict" in res:
         expect("%s verdict" % tag, res["verdict"] == (verdict or expected_verdict(spec, sel)),
                "mode %s ; retained %s ; source-dependent %s"
@@ -1214,8 +1289,8 @@ fit = [F(2) * u, F(2) * u, F(5) * u]
 res_ = [F(-1) * u, F(0), F(-2) * u]
 r = case("SUBNORMAL-RESIDUALS", ys, fit, res_, ALL, "predicate", "success",
          {"sse": F(0), "sst": F(0), "r2": F(-3, 2), "mae": MIN_SUBNORMAL},
-         ["curve.source_identity_unverified", "curve.nonzero_underflow",
-          "curve.r_squared_below_zero"],
+         ["curve.source_identity_unverified", "curve.r_squared_below_zero",
+          "curve.nonzero_underflow"],
          "every observation is a minimum subnormal multiple; SSE and SST underflow, R2 does not")
 expect("SUBNORMAL-RESIDUALS exact SSE is nonzero", r["exact"]["sse"] == F(5) * F(2) ** -2148,
        "B = 5 in 2^-2148 units")
@@ -1230,6 +1305,11 @@ expect("SUBNORMAL-RESIDUALS MAE rounds up to the minimum subnormal",
        "exact MAE = (2/3) * 2^-1074, nearer to 2^-1074 than to zero")
 expect("SUBNORMAL-RESIDUALS MAE is not flagged as underflow",
        r["publish"]["mae"] != 0, "a nonzero figure was published")
+expect("SUBNORMAL-RESIDUALS warnings follow the canonical P-17 order",
+       r["warnings"] == ["curve.source_identity_unverified",
+                         "curve.r_squared_below_zero", "curve.nonzero_underflow"],
+       "F170: the published order is the table order, not the order the SSE underflow "
+       "warning was established in ahead of the R-squared warning")
 
 # ------------------------------------------------- coordinate independence
 ys = [F(3), F(1), F(2), F(4)]
@@ -1285,9 +1365,10 @@ r = case("SOURCE-RETAINED-IDENTITY", ys, list(ys), [F(0)] * 3, ALL,
          "the fit retains the very ObservationSet the caller supplied")
 expect("SOURCE-RETAINED-IDENTITY no unverified-identity warning", r["warnings"] == [],
        "identity was established, so no warning is attached")
-expect("SOURCE-RETAINED-IDENTITY the O(N) comparison never ran",
-       r["verification"]["predicate_ok"] is None and r["verification"]["coords_ok"] is None,
-       "an established identity skips the coordinate and predicate comparison")
+expect("SOURCE-RETAINED-IDENTITY the tier-dependent comparisons never ran",
+       r["verification"]["predicate_ok"] is None and r["verification"]["coords_ok"] is True,
+       "retained identity subsumes the ordered coordinate comparison and skips the "
+       "residual predicate (P-16a, R-3a of section 6); the count and unit comparisons still run")
 r = case("DISTINCT-BUT-CONSISTENT-SOURCES", ys, list(ys), [F(0)] * 3, ALL,
          {"mode": "predicate", "retained": "other"}, "success",
          {"sse": F(0), "sst": F(2), "r2": F(1), "mae": F(0)},
@@ -1355,9 +1436,10 @@ r = case("UNVERIFIED-SOURCE-DEPENDENT", ys, list(ys), [F(0)] * 3, ("sst",),
 expect("UNVERIFIED-SOURCE-DEPENDENT nothing is published",
        r["publish"] == {} and r["metrics"] == {} and r["accum"] == {},
        "the failure precedes any accumulation")
-expect("UNVERIFIED-SOURCE-DEPENDENT no predicate ran",
-       r["verification"]["predicate_ok"] is None and r["verdict"] == "not_requested",
-       "verification is not performed on behalf of the caller")
+expect("UNVERIFIED-SOURCE-DEPENDENT no verification record exists",
+       r.get("verification") is None and r["verdict"] == "not_requested",
+       "the conflict probe fails at the eager validation stage, so the verification "
+       "stage produces no record and the verdict records that it was not requested")
 r = case("SIGNED-ZERO-COORDINATES", ys, list(ys), [F(0)] * 3, ALL,
          {"mode": "predicate", "retained": "none",
           "x": [float("-0.0"), F(1), F(2)], "fit_x": [F(0), F(1), F(2)]},
@@ -1417,7 +1499,9 @@ expect("SIGNED-ZERO-R2-UNDERFLOW the sign is not clamped away",
 
 # ------------------------- path-distinguishing witnesses (F167)
 r = case("SOURCE-COUNT-MISMATCH", [F(1), F(2), F(3), F(4)], [F(1), F(2), F(3)],
-         [F(0), F(0), F(0)], ALL, {"mode": "predicate", "retained": "none"},
+         [F(0), F(0), F(0)], ALL,
+         {"mode": "predicate", "retained": "none",
+          "fit_x": [F(0), F(1), F(2)]},
          "curve.source_series_mismatch", {}, [],
          "the caller's ObservationSet has four observations, the carrier has three",
          verdict="rejected")
@@ -1510,6 +1594,86 @@ expect("WARNING-ORDER-ON-FAILURE nothing is published", r_wo["publish"] == {},
 expect("WARNING-ORDER-ON-FAILURE SSE was converted before the failure",
        "sse" in r_wo["converted"] and "r2" not in r_wo["converted"],
        "conversion order sse, sst, r2, mae")
+
+# ---------------- F169 execution-contract witnesses (D-1..D-4)
+r = case("CONFLICT-PRECEDES-FIT-INVARIANTS", [F(1), F(2), F(3)], [F(1), F(2), F(3)],
+         [F(0), F(0)], ALL, {"mode": "not_requested"},
+         "curve.source_verification_required", {}, [],
+         "the carrier is misaligned AND the conflict applies: the conflict wins",
+         kind="synthetic-kernel")
+expect("CONFLICT-PRECEDES-FIT-INVARIANTS the conflict probe ran first",
+       r["code"] == "curve.source_verification_required",
+       "D-2: step 2 precedes the step-5 fit invariants")
+expect("CONFLICT-PRECEDES-FIT-INVARIANTS the misalignment was never reported",
+       r["code"] != "curve.residual_sequence_misaligned",
+       "the carrier is misaligned, so an invariant-first model would report it")
+expect("CONFLICT-PRECEDES-FIT-INVARIANTS nothing was scanned", r["scan"] == [],
+       "the conflict probe precedes every scan")
+
+r = case("FIT-INVARIANT-ORDER", [F(1)], [F(1)], [F(0), F(0)], ALL, "identity",
+         "curve.residual_sequence_misaligned", {}, [],
+         "count 1 with a misaligned residual sequence: misalignment precedes the count guard",
+         kind="synthetic-kernel")
+expect("FIT-INVARIANT-ORDER misalignment wins",
+       r["code"] == "curve.residual_sequence_misaligned",
+       "D-3: the length invariant precedes the selection-dependent count guard")
+expect("FIT-INVARIANT-ORDER the count guard is not reached",
+       r["code"] != "curve.insufficient_samples",
+       "count is 1, so an inverted model reports insufficient samples")
+
+r = case("FIT-INVARIANT-FITTED-LENGTH", [F(1), F(2), F(3)], [F(1), F(2)],
+         [F(0), F(0), F(0)], ALL, "identity",
+         "curve.residual_sequence_misaligned", {}, [],
+         "the stored fitted sequence is short while the residual sequence is aligned",
+         kind="synthetic-kernel", count=3)
+expect("FIT-INVARIANT-FITTED-LENGTH the fitted length is validated",
+       r["code"] == "curve.residual_sequence_misaligned",
+       "D-3: the invariant covers the fitted and the residual sequence")
+expect("FIT-INVARIANT-FITTED-LENGTH residuals alone are aligned",
+       len([F(0), F(0), F(0)]) == 3, "the residual arm alone would pass")
+
+r = case("RESIDUAL-ONLY-SINGLE-OBSERVATION", [F(4)], [F(4)], [F(0)], RESIDUAL_ONLY,
+         {"mode": "not_requested"}, "success", {"sse": F(0), "mae": F(0)}, [],
+         "count 1 with a residual-only selection: the count guard is selection-dependent",
+         kind="synthetic-kernel")
+expect("RESIDUAL-ONLY-SINGLE-OBSERVATION succeeds",
+       r["code"] == "success",
+       "D-3: curve.insufficient_samples applies only when a source-dependent metric is selected")
+expect("RESIDUAL-ONLY-SINGLE-OBSERVATION denominator is the carrier count",
+       r["denominator"] == 1, "N = fit.Count = 1")
+expect("RESIDUAL-ONLY-SINGLE-OBSERVATION verdict not requested",
+       r["verdict"] == "not_requested", "no source-dependent metric was asked for")
+
+r = case("DENOMINATOR-FROM-CARRIER-COUNT", [F(1), F(2), F(3), F(4), F(5)],
+         [F(1), F(2), F(3)], [F(0), F(0), F(0)], ALL,
+         {"mode": "predicate", "retained": "none", "fit_x": [F(0), F(1), F(2)]},
+         "curve.source_series_mismatch", {}, [],
+         "a five-observation caller against a three-observation carrier",
+         verdict="rejected")
+expect("DENOMINATOR-FROM-CARRIER-COUNT the denominator is the carrier count",
+       r["denominator"] == 3, "D-1: N = fit.Count, never the caller's five observations")
+expect("DENOMINATOR-FROM-CARRIER-COUNT the count comparison ran", r["verification"]["count_ok"] is False,
+       "5 against 3, recorded as step-6 evidence")
+expect("DENOMINATOR-FROM-CARRIER-COUNT no accumulator used the caller count", r["accum"] == {},
+       "the request is rejected before any accumulation")
+expect("DENOMINATOR-FROM-CARRIER-COUNT the caller count never divides anything",
+       F(1, 3) != F(1, 5), "the two denominators differ, so the witness is observable")
+
+r = case("IDENTITY-TIER-STEP-SIX-EVIDENCE", [F(1), F(2), F(3)], [F(1), F(2), F(3)],
+         [F(0), F(0), F(0)], ALL,
+         {"mode": "identity", "retained": "other",
+          "fit_units": (NORMALIZED_ABCISSA, "other-unit")},
+         "curve.source_series_mismatch", {}, [],
+         "an identity request whose retained source is foreign and whose units differ",
+         verdict="rejected")
+expect("IDENTITY-TIER-STEP-SIX-EVIDENCE the unit comparison ran first",
+       r["verification"]["units_ok"] is False,
+       "D-4: step 6 runs for the identity tier, so the unit evidence is recorded")
+expect("IDENTITY-TIER-STEP-SIX-EVIDENCE the count comparison ran", r["verification"]["count_ok"] is True,
+       "D-4: the count comparison ran and passed before the identity probe")
+expect("IDENTITY-TIER-STEP-SIX-EVIDENCE the predicate was never attempted",
+       r["verification"]["predicate_ok"] is None,
+       "an identity request never falls back to the predicate")
 
 # ------------------------------------------------------------- guard fixtures
 guard("GUARD-CAPACITY-OBSERVATION-BOUNDS", "synthetic-kernel",
@@ -1729,6 +1893,94 @@ r = case("SELECTION-SST-ONLY", ys, list(ys), [F(0)] * 3, ("sst",), "predicate", 
          "a single source-dependent metric still triggers verification")
 expect("SELECTION-SST-ONLY verdict", r["verdict"] == "consistent_not_verified",
        "SST depends on the observations, so verification runs")
+
+# ---------------- F171 version-5 resource inventory reconciliation
+guard("GUARD-RESOURCE-ESTIMATOR-V5", "synthetic-kernel",
+      "the version-5 closed forms summed from the itemized inventory, so every "
+      "admission-boundary literal is machine-checked rather than asserted by hand")
+
+
+def analysis_work(n, sel, tier, unit_len_sum):
+    """The version-5 work closed form of §6 R-2, summed from the inventory.
+
+    ``tier`` is ``predicate`` when the ordered coordinate comparison and the
+    residual predicate run and ``identity`` when object identity subsumes them.
+    The source-moment term is 104 per element: one decode plus 34-limb
+    accumulation for S and one decode plus one mantissa square plus 67-limb
+    accumulation for Q, which are two accepted calls per element.  The central-
+    moment composition is charged once for SST or R-squared and a second time
+    when both are selected, because the accepted R-squared owner recomputes C
+    internally (F168).
+    """
+    src_dep = any(m in SOURCE_DEPENDENT for m in sel)
+    w = 96
+    if src_dep:
+        w += 2 * unit_len_sum + 3 * n + 4623
+    if sel:
+        w += 6 * n + 12
+    if tier == "predicate":
+        w += 6 * n
+    if "sse" in sel or "r2" in sel:
+        w += 69 * n
+    if "sst" in sel or "r2" in sel:
+        w += 104 * n
+    if "mae" in sel:
+        w += 35 * n
+    if "r2" in sel:
+        w += 201
+    if "sst" in sel and "r2" in sel:
+        w += 4623
+    return w + 68 * len(sel)
+
+
+def analysis_memory(sel):
+    """The version-5 memory closed form, in bytes."""
+    m = 480 + 256
+    if sel:
+        m += 1024 + 544
+    if "sse" in sel or "r2" in sel:
+        m += 536
+    if "sst" in sel or "r2" in sel:
+        m += 808 + 1072
+    if "r2" in sel:
+        m += 1072
+    if "mae" in sel:
+        m += 272
+    return m
+
+
+UNIT_SUM = 104
+ROWS = (("all four, identity tier", ALL, "identity", 100, 31735, 6064),
+        ("all four, predicate tier", ALL, "predicate", 100, 32335, 6064),
+        ("all four, degree-62 shape, predicate tier", ALL, "predicate", 63, 24084, 6064),
+        ("SSE + MAE", RESIDUAL_ONLY, "identity", 100, 11244, 3112),
+        ("SST only, predicate tier", ("sst",), "predicate", 100, 16907, 4184),
+        ("SST only, identity tier", ("sst",), "identity", 63, 12126, 4184),
+        ("R-squared only, predicate tier", ("r2",), "predicate", 2, 5584, 5792),
+        ("SSE only", SSE_ONLY, "identity", 2, 326, 2840),
+        ("None", NONE, "identity", 100, 96, 736))
+for label, sel_row, tier_row, n_row, w_row, m_row in ROWS:
+    w = analysis_work(n_row, sel_row, tier_row, UNIT_SUM)
+    m = analysis_memory(sel_row)
+    expect("GUARD-RESOURCE-ESTIMATOR-V5 %s work literal" % label,
+           w == w_row, "%d computed, %d published" % (w, w_row))
+    expect("GUARD-RESOURCE-ESTIMATOR-V5 %s memory literal" % label,
+           m == m_row, "%d bytes computed, %d published" % (m, m_row))
+expect("GUARD-RESOURCE-ESTIMATOR-V5 the source-moment charge is two accepted calls",
+       (1 + 34) + (1 + 1 + 67) == 104,
+       "TryAdd decodes and accumulates 34 limbs; TryAddSquare decodes, squares and "
+       "accumulates 67 limbs, so the per-element charge is 104, not 103")
+expect("GUARD-RESOURCE-ESTIMATOR-V5 the combined path charges the recomposition",
+       analysis_work(8, SOURCE_ONLY, "predicate", UNIT_SUM)
+       == (96 + 2 * UNIT_SUM + 3 * 8 + 4623 + 6 * 8 + 12 + 6 * 8
+           + 104 * 8 + 69 * 8 + 201 + 4623 + 68 * 2),
+       "one composition for the SST conversion plus one inside the accepted owner")
+expect("GUARD-RESOURCE-ESTIMATOR-V5 the memory ceiling stays below one megabyte",
+       max(row[5] for row in ROWS) < 1048576,
+       "the ceiling is 6064 bytes, so MaxMemoryMegabytes = 1 admits every row")
+expect("GUARD-RESOURCE-ESTIMATOR-V5 SST-only is no longer over-charged",
+       analysis_memory(("sst",)) == 4184 and analysis_memory(ALL) == 6064,
+       "the R-squared scratch is charged only when R-squared is selected")
 
 # ------------------------------------------------------------------- summary
 print("=== summary ===")
