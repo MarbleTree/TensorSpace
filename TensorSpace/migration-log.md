@@ -1789,3 +1789,101 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
 - **Status.** **T7.3 is accepted and closed.** T7.4 remains unauthorized and is not begun. T7.2, T7.1,
   T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and
   DataBench are unchanged.
+## 2027-01-01 — T7.4-CP0 goodness-of-fit diagnostics planning (design and independent references only, implementation not authorized)
+
+- **Baseline and authorization.** T7.3 is formally accepted and closed at
+  `639ed8f048ca40f814532f898d14f43e2c51cbda`, verified by `TensorSpace CI` **#178**, run `53103172049`,
+  Windows job `164440463723` and Ubuntu job `164440463397`, both `success` on the normal push trigger with every
+  step `success`, each reporting a Release build at
+  `0 Warning(s) / 0 Error(s)` and `1224/1224` tests (`Core 34 + SignalProcessing 1166 + Serialization.Json 24`)
+  at `Failed: 0, Skipped: 0`, three `net10.0` version `1.0.0` packages, the scientific smoothing consumer and
+  the isolated external NuGet package-only consumer. T7.4-CP0 opens as the final planned milestone of the T7
+  curve-fitting and regression subsystem and authorizes **planning, architecture, contract design and independent
+  numerical reference artefacts only**. Production implementation requires separate architectural acceptance.
+
+- **Artefacts delivered.** `docs/T7.4-CP0-DESIGN.md` (the public-API, numerical, source-verification, resource,
+  compatibility, deferred-item and authorization record), `docs/T7.4-NUMERICAL-REFERENCES.md` (the verified
+  independent-reference record), `docs/T7.4-IMPLEMENTATION-PLAN.md` (the ordered implementation work, phases,
+  invariants and boundary table, every step marked not authorized until CP0 acceptance),
+  `scripts/t7-4-cp0-numerical-reference.py` (the independent reference generator) and
+  `scripts/t7-4-cp0-numerical-reference-output.txt` (the committed reproducible output, 891 CRLF lines, 207740
+  bytes, ASCII only).
+
+- **Public API contracts proposed.** One coordinate-independent analysis operation
+  `CurveFitQualityAnalyzer.Analyze(CurveFitResult, ObservationSet, CurveFitQualityOptions, NumericContext)`
+  returning `NumericResult<CurveFitQualityResult>` in `TensorSpace.SignalProcessing.CurveFitting`, kept separate
+  from model training and evaluation. `CurveFitQualityOptions` is a `sealed record` with init-only `MetricSelection`
+  (default `All`) over the additive flags `SumOfResidualSquares`, `TotalSumOfSquares`, `CoefficientOfDetermination`
+  and `MeanAbsoluteError` (residual standard error deliberately absent) and init-only `SourceVerification`
+  (default `Automatic`) over `NotRequested`, `ConsistencyPredicate` and `Automatic`. `CurveFitQualityResult` carries
+  the four `AnalysisMetric` values plus `CurveSourceVerificationVerdict`
+  (`NotRequested`, `VerifiedByRetention`, `ConsistentNotVerified`, `Rejected`). The harmonic-specific
+  `FitQualityResult` and `HarmonicFitResult` carriers are not reused. Every accepted `CurveRegressor`,
+  `CurveModelEvaluator`, `CurveFitResult`, `ObservationSet`, `AnalysisMetric` and `TrendR2Calculator` signature is
+  preserved and the new error codes (`curve.source_series_mismatch`, `curve.residual_sequence_misaligned`,
+  `curve.source_identity_unverified`, `curve.r_squared_below_zero`) and reason codes
+  (`analysis.metric_not_requested`, `analysis.insufficient_observations`, `analysis.constant_observations`) are
+  additive.
+
+- **Numerical contracts.** No new numerical authority is created: `FixedBinary64Math`, `ExactBinary64Accumulator`
+  and `TrendR2Calculator` are reused. SSE accumulates over the accepted stored residual sequence; SST uses the
+  accepted two-term moment accumulation about the observation mean (never a mean-subtraction form); R² is one exact
+  signed rational `(C − N·B) / C` with `C = N·Q − S²`, never a quotient of rounded public figures, so
+  `ROUNDED-QUOTIENT-DIVERGES` publishes `0.333333333333333259318465` where the naive rounded quotient would give
+  `0.3333333333333333703407675`; RMSE is read from `CurveFitResult.ResidualRootMeanSquare` and never recomputed;
+  `C = 0` yields `MathematicallyUndefined(analysis.constant_observations)` with no invented value while SST publishes
+  a defined zero; a negative R² is retained with the `curve.r_squared_below_zero` warning and never clamped; a
+  non-zero exact value rounding to zero publishes `0` with the accepted `curve.nonzero_underflow`; an unrepresentable
+  metric is a failure carrying the accepted `curve.numerical_failure` with nothing published.
+
+- **Source verification.** The accepted T2.6 verification tiers are reused rather than re-invented. Retained
+  immutable source identity (`fit.Source` object identity against the supplied observation set) publishes
+  `VerifiedByRetention`; a consistent residual sequence without retained identity publishes
+  `ConsistentNotVerified` carrying `curve.source_identity_unverified`; a failed consistency predicate is the hard
+  rejection `curve.source_series_mismatch` with nothing published and no warning. Verification runs only when a
+  source-dependent metric is selected and verification is requested. Irregular, unordered and repeated coordinates
+  are supported without any synthetic `SampledSeries` or `TimeAxis`, and coordinate independence is demonstrated by
+  `COORD-INDEPENDENCE`, whose permuted coordinates reproduce the `PERFECT-LINEAR` figures exactly. Source
+  fingerprinting remains deferred as U-7.
+
+- **Resource and execution contracts.** `AnalysisEstimateVersion = 5` is a new additive version and the accepted
+  fitting and evaluation versions 2, 3 and 4 remain byte-identical. Work is `96 + 69N[SSE ∨ R²] + 103N[SST ∨ R²] +
+  35N[MAE] + 3N[verification] + 4623[SST ∨ R²] + 201[R²] + 68·|selection| + 4` and memory is independent of `N` with
+  ceiling `4848` bytes, so admission at `MaxMemoryMegabytes = 1` is asserted and no zero-megabyte rejection boundary
+  is claimed. Checkpoints are `analysis preflight`, `sequence validation`, `metric accumulation`,
+  `verification predicate` and `analysis result publication`; validation precedence is null probes, enum validation,
+  execution preflight, resource admission, sequence alignment, sample count, finiteness, source compatibility,
+  numerical path; publication is atomic.
+
+- **Independent numerical references.** `scripts/t7-4-cp0-numerical-reference.py` is an independent exact-rational
+  reference model (CPython 3.12.10, mpmath 1.4.1, `mp.dps = 60`) that exits `0` with **331 mandatory checks** over
+  **28 fixtures** and no tolerance band required. Every expected figure, classification, verdict, warning set,
+  count and band is predeclared before production implementation. The fixtures cover perfect fits, non-zero residuals,
+  constant observations with and without non-zero residuals, degree-zero models, negative R², the rounded-quotient
+  trap, large observation offsets, extreme binary64 magnitudes, subnormals, representability boundaries, selection
+  semantics, insufficient observations, misaligned residual sequences, non-finite input, all three verification tiers,
+  coordinate independence and degree-62 compatibility. The generator's `EXACT-RATIO` line was relabelled from
+  `RMSE` to `MEANSQ` and a separate `RMSE` line now reports the square root, so the printed mean-square figure no
+  longer masquotes the accepted `ResidualRootMeanSquare` authority (the `EXTREME-*` fixtures now report
+  `RMSE = 1.15229893997e+292` and `1.79769313486e+308`, matching the accepted authority).
+
+- **Documentation corrections.** `docs/T7.3-CLOSURE.md` is reconciled in two places as a nonbehavioral wording
+  correction, without reopening T7.3: the underflow discipline now names both detected derivative underflow events
+  (`derivative intermediate underflow` and `derivative scaling underflow`, the latter set by the accepted scaling
+  check) rather than an intermediate-underflow event only, and the admission rule is asserted at scalar value, scalar
+  derivative with and without the extrapolation charge and batch value shapes rather than at nonexistent batch
+  derivative shapes.
+
+- **Deferred items preserved.** U-2, U-3, U-5 and U-6 remain deferred and unauthorized, and the new deferred items
+  U-7 (source fingerprinting), U-8 (adjusted R² and other inference statistics) and U-9 (batch goodness-of-fit
+  analysis and other model families) are recorded. U-4 (integration with existing numerical metric owners without a
+  synthetic time axis) is **resolved** by this design: the analysis operation reads the accepted stored residual
+  sequence and `ResidualRootMeanSquare` and never constructs a time axis. Nonlinear regression, batch or arbitrary-order
+  derivatives, new model families, forecasting or financial methodology, Aetherion-specific or DataBench-specific
+  behaviour, new dependencies, packages, serialization formats and package versions remain out of scope.
+
+- **Status.** **T7.4-CP0 is delivered for independent architectural review; it is not accepted and no production
+  implementation is authorized or begun.** No production source and no test changed in this delivery, so the hosted
+  suite remains the accepted T7.3 suite at `1224` tests per platform. T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including
+  T2.6) remain accepted and closed and are not reopened; T8, package publication and release tagging remain
+  unauthorized.
