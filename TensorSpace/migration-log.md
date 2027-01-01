@@ -1692,8 +1692,9 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   and the coordinate `Double.MaxValue`: `InDomainNormalizationOverflowIsNeverFallbackEligible` asserts the
   `curve.numerical_failure` value result under both policies, an atomic batch failure with no partial
   publication and no `curve.extrapolation_evaluated` warning, and `InDomainNormalizationOverflowFailsConsistentlyForDerivatives`
-  asserts the same failure for orders 1 and 2 under both policies. The generator gained the `NORM-IN-DOMAIN-OVF`
-  fixture (five cases) and the `BATCH-VALUE-NUMERICAL-FAILURE-EXPLICIT` batch fixture, and every accepted
+  asserts the same failure for order 1 under both policies and for order 2 with extrapolation enabled; the
+  order-2 default-policy combination is not directly exercised by that witness. The generator gained the
+  `NORM-IN-DOMAIN-OVF` fixture (five cases) and the `BATCH-VALUE-NUMERICAL-FAILURE-EXPLICIT` batch fixture, and every accepted
   out-of-domain normalization recovery fixture still passes.
 - **F158.** The derivative surface retains an unscaled coefficient sequence and a separate prescaled attempt
   sequence at the same time, so the version-4 memory inventory now charges both: `CurveResourceEstimator`
@@ -1721,3 +1722,70 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   re-review and no T7.3 closure record is written. T7.2, T7.1, T7.0-R3 and T0−T6 (including T2.6) remain accepted
   and closed and are not reopened; U-2 and the in-domain half of U-5 remain deferred and T7.4 remains unauthorized.
 
+## 2027-01-01 — T7.3 formal acceptance and closure (ACCEPTED AND CLOSED)
+
+- **Reviewed artefact.** The T7.3-R1 targeted implementation correction at head
+  `d7b5ceac3508d813eb9e9898ce5acd3420aeaa7d`, with its documentation head
+  `782856434cc3a51b5a2375c63dd9db7331fcc020`, built on the T7.3 implementation candidate
+  `2a44ef88743bb2d6052382c6cba0a52a012a69ef` and the accepted planning head
+  `0377c26c028eb4d11a803d0c4cf35196e1b23240`.
+
+- **Decision.** Independent architectural and implementation review of T7.3-R1 is **accepted**.
+  `F157` and `F158` are **closed** with the dispositions recorded in `docs/T7.3-VALIDATION.md` §8 and
+  `docs/T7.3-CLOSURE.md` §2, **no T7.3-R2 is required**, no finding remains open, and **T7.3 is
+  ACCEPTED AND CLOSED**. The formal acceptance and closure record is `docs/T7.3-CLOSURE.md`.
+
+- **F157 disposition.** The shared normalization helper `CurveModelEvaluator.TryNormalizeCoordinate`
+  keeps the overflow-aware fallback eligible only when `AllowExtrapolation` is true, the coordinate lies
+  **outside** the inclusive training interval and the accepted subtraction `x − CenterX` is nonfinite;
+  a nonfinite quotient following a finite subtraction retains the accepted `curve.numerical_failure`
+  behaviour, so an in-domain coordinate is never fallback-eligible merely because extrapolation is enabled.
+  The in-domain regression witness exercises order 1 under both policies and order 2 with extrapolation
+  enabled; the order-2 default-policy combination is not directly exercised and is recorded as a
+  non-blocking coverage note, not an open finding and not a reason for further correction.
+
+- **F158 disposition.** The version-4 derivative memory inventory charges both retained coefficient
+  sequences simultaneously: `CurveResourceEstimator.RetainedDerivativeSequences = 2` and
+  `DerivativeDeltaMemoryBytes = 16 · max(0, p − k) + 64`, giving the closed form
+  `M(d, k) = 480 + 16 · max(0, p − k) + 64` with ceilings `1536` bytes at order 1 and
+  `1520` bytes at order 2 at the ceiling degree `62`. The estimate was corrected rather than the recovery
+  algorithm redesigned, and the accepted version-2 and version-3 estimates and selection rules are unchanged.
+  The executable batch extrapolation memory-admission boundary at the applicable whole-megabyte budget is
+  `N = 32756` admitted at `1048560` bytes and `N = 32757` rejected at `1048592` bytes; no scalar
+  memory-rejection boundary is claimed below the minimum valid memory budget.
+
+- **Hosted evidence at the accepted heads.** `TensorSpace CI` **#175**, run `53097069855`, Windows job
+  `164421361309` and Ubuntu job `164421361340`, at the accepted implementation head; `TensorSpace CI`
+  **#176**, run `53097892345`, Windows job `164423924775` and Ubuntu job `164423924547`, at the accepted
+  delivery head. All four jobs `success`: each platform reported `0 Warning(s) / 0 Error(s)` in the Release
+  build of `TensorSpace/TensorSpace.slnx` and `Failed: 0, Skipped: 0` over **1224/1224** tests
+  (`Core 34 + SignalProcessing 1166 + Serialization.Json 24`), with all three `net10.0` version `1.0.0`
+  packages created, the scientific smoothing consumer passing and the isolated external NuGet package-only
+  consumer passing. The reference generator `scripts/t7-3-cp0-numerical-reference.py` reports `447`
+  mandatory checks passing and the accepted `scripts/t7-2-cp0-r1-numerical-reference.py` still exits 0.
+  No supplementary validation campaign was dispatched for the closure documentation.
+
+- **What acceptance freezes.** The accepted production implementation of the T7.3 candidate and T7.3-R1
+  rounds: `CurveEvaluationOptions` as a public sealed reference record with the init-only `AllowExtrapolation`
+  property defaulting to false and explicit null options rejected during entry-point argument validation,
+  the options-aware `Evaluate` and `EvaluateMany` overloads with the accepted null-check order (options
+  validated before derivative order and before execution preflight), scalar `EvaluateDerivative` for orders
+  1 and 2 only behind the `evaluate.derivative.first` and `evaluate.derivative.second` model capabilities,
+  the explicit extrapolation policy with extrapolated-coordinate counting and the `curve.extrapolation_evaluated`
+  warning, the overflow-aware normalization fallback with the accepted `curve.numerical_failure` and
+  `curve.nonzero_underflow` discipline, the bounded prescale-and-retry recovery heuristic with at most one
+  prescaled attempt and one unscaled retry, the exponent-aware derivative scaling, and `EstimateVersion = 4`
+  with the frozen `EstimateVersion = 3` and `EstimateVersion = 2` selection rules. Acceptance authorizes
+  documentation-only updates that record it and authorizes no production-source, public-API, numerical-contract,
+  tolerance, resource-formula or version-marker change, no dependency, package-version, model-schema or
+  serialization change, no package publication or release tag, and no reopening of T0–T6 (including T2.6),
+  T7.0-R3, T7.1 or T7.2.
+
+- **Deferred items preserved.** U-2 (batch and arbitrary-order derivative evaluation), the in-domain half of
+  U-5 (in-domain normalization overflow recovery) and U-6 (T7.4 goodness-of-fit diagnostics) remain deferred
+  and unauthorized, together with the order-2 default-policy derivative coverage note; none of these is an
+  acceptance blocker and none implies a production change.
+
+- **Status.** **T7.3 is accepted and closed.** T7.4 remains unauthorized and is not begun. T7.2, T7.1,
+  T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed and are not reopened; Aetherion and
+  DataBench are unchanged.
