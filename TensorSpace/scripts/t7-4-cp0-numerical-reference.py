@@ -33,6 +33,17 @@ Figure labels:
   GUARD          a defensive invariant or capacity guard exercised on a synthetic
                  buffer, never a physical observation
 
+Fixture kinds (printed on every fixture header line and counted in the summary):
+  public-api       reachable through the accepted public constructors - an
+                   ObservationSet and a CurveFitResult (the latter produced by
+                   CurveRegressor at the fixture degree) feeding the new public
+                   Analyze; every figure the fixture asserts is observable by a
+                   caller
+  synthetic-kernel a defensive internal guard or a reference-model path that no
+                   accepted constructor can produce (at minimum
+                   INSUFFICIENT-OBSERVATIONS, MISALIGNED-RESIDUALS,
+                   NONFINITE-INPUT and every GUARD-* fixture)
+
 Required reference-generator environment:
   * CPython 3 (the artefact prints the interpreter version it actually ran with);
     no float() arithmetic is used anywhere in the numeric path, so the figures do
@@ -59,6 +70,49 @@ CP0 notes:
     stored residual sequence only, so degree independence is an executable check
   * the accepted R-squared rule is exercised as one exact signed rational, and the
     rounded-quotient alternative is exhibited as a diverging figure, not adopted
+
+R1 notes (review correction round):
+  * verification is a real object model rather than a fixture-supplied tier string:
+    an immutable ObservationSet (independent, dependent, independent_unit,
+    dependent_unit, count) and a CurveFitResult carrier (independent_values,
+    fitted_values, residual_values, degree, count, units and a nullable retained
+    source reference).  Object identity of the retained source is what the identity
+    tier means, and the verdict is DERIVED from it by an executable decision table:
+    no source-dependent metric means verification never runs; mode not_requested
+    with a source-dependent metric fails eagerly with curve.source_verification_required
+    and publishes nothing; identity requires the very same object and never falls back
+    to the predicate; automatic rejects a foreign retained source rather than
+    silently weakening; predicate never claims identity.  Coordinate compatibility is
+    an ordered comparison of the actual binary64 BITWISE encodings, so +0.0 and -0.0
+    are not compatible and a permutation of the coordinates is a mismatch, and the
+    residual predicate is bitwise for the same reason.  float("-0.0") appears as a
+    fixture INPUT only as a bit-pattern marker: its exact rational value is zero, so
+    no float arithmetic enters the numeric path
+  * accumulator work, capacity guards and rational conversions follow the selected
+    metric path: SSE and MAE read only the retained residual sequence (B, A); SST-only
+    uses only the central-moment primitives (S, Q, N*Q, S*S, C); R-squared adds N*B,
+    the magnitude-plus-sign numerator and one signed-rational conversion; a combined
+    selection computes C once and reuses it for both the SST publication and the
+    R-squared denominator.  Every fixture asserts that no accumulator outside the
+    selected path exists, so an unrequested R-squared can never fail a representable
+    SST-only request
+  * sqrt_round's overflow midpoint is DBL_MAX + 2^970, half of ulp(DBL_MAX) = 2^971,
+    and significand_parity reads the 53-bit binary64 significand from the bit pattern
+    rather than decode()'s odd-trimmed significand (always odd, so it can never
+    exercise ties-to-even)
+  * capacity fixtures use the actual scaled integers the accumulator helpers build from
+    real binary64 observations, bounded by the supported observation count (an int
+    array length, so N <= 2^31 - 1); the one 2^4288 buffer is labelled a synthetic
+    buffer, not an observation set
+  * always-true mandatory assertions became checks that can fail: the RMSE check
+    compares the reference RMSE with the correctly rounded sqrt(B/(N*2^2148)) and
+    brackets the exact mean square within one ulp of the square of the figure, the
+    R-squared identity check compares the published figure with rnd((C - N*B)/C)
+    computed independently of the SSE/SST publications, and the numerator-sign checks
+    compare the sign of C - N*B with the published figure
+  * the degree is a real fixture input carried by the CurveFitResult, so the degree-62
+    public path (CurveRegressor at degree 62 over 63 observations feeding Analyze) is
+    exercised with a nonzero residual sequence and asserted to be degree-independent
 """
 
 import sys
@@ -85,9 +139,16 @@ SUM_BITS = SUM_LIMB_COUNT * 64
 SUM_UNIT = 1074
 SQUARE_UNIT = 2148
 
+# The accepted ObservationSet/CurveFitResult count is an int array length.
+MAX_OBSERVATION_COUNT = (1 << 31) - 1
+DBL_MAX_SIGNIFICAND = (1 << 53) - 1
+NORMALIZED_ABCISSA = "tensorspace.curve-fitting.normalized-abscissa.v1"
+UNIT_MEASURE = "unit"
+
 CHECKS = 0
 FAILURES = []
 FIXTURE_COUNT = [0]
+KIND_COUNT = {}
 
 # --------------------------------------------------------------------------- #
 # exact-rational binary64 model
@@ -155,8 +216,20 @@ def d64(v):
     return rnd(F(v))
 
 
+def bits_of(v):
+    """The 64-bit binary64 encoding of a value as an integer.
+
+    A raw Python float is a BIT-PATTERN MARKER only (float("-0.0") is the sole one
+    used by the fixtures): its exact rational value is zero, so it never takes part
+    in arithmetic, but its sign bit must survive a bitwise comparison.  Every other
+    value is an exact Fraction rendered without any float arithmetic."""
+    if isinstance(v, float):
+        return unpack(">Q", pack(">d", v))[0]
+    return unpack(">Q", pack(">d", float(v)))[0]
+
+
 def bits(v):
-    return "0x%016X" % unpack(">Q", pack(">d", float(v)))[0]
+    return "0x%016X" % bits_of(v)
 
 
 def badd(a, b):
@@ -185,7 +258,10 @@ def decode(v):
     A finite binary64 value v decodes to (significand, shift) with
     v = significand * 2^(shift - 1074).  The odd-significand form is used, which
     is value-identical to the hidden-bit form the accepted primitive decodes, so
-    every accumulator built from it is the same integer."""
+    every accumulator built from it is the same integer.  A raw float operand is
+    the bit-pattern marker and contributes its exact rational value (zero)."""
+    if isinstance(v, float):
+        v = F(v)
     if v == 0:
         return 0, 0
     a = -v if v < 0 else v
@@ -250,7 +326,7 @@ def sqrt_round(num_int, den_int):
     if num_int == 0:
         return F(0)
     r = F(num_int, den_int)
-    overflow_mid = DBL_MAX + F(2) ** 971
+    overflow_mid = DBL_MAX + F(2) ** 970
     if r >= overflow_mid * overflow_mid:
         return None
     a = rnd(mp(mpmath.sqrt(mp(r))))
@@ -292,9 +368,14 @@ def decode_bits(u):
 
 
 def significand_parity(v):
-    """The significand of a positive binary64 value, for ties-to-even decisions."""
-    m, sh = decode(v)
-    return m % 2
+    """The parity of the 53-bit binary64 significand of a positive finite value,
+    read from the bit pattern: frac | (1 << 52) for a normal value, frac for a
+    subnormal.  decode() trims to an odd significand, whose parity is always 1,
+    so it can never exercise ties-to-even; this can."""
+    u = bits_of(v)
+    exp = (u >> 52) & 0x7FF
+    frac = u & ((1 << 52) - 1)
+    return (frac if exp == 0 else frac | (1 << 52)) % 2
 
 
 # --------------------------------------------------------------------------- #
@@ -305,99 +386,246 @@ METRIC_ORDER = ("sse", "sst", "r2", "mae")
 METRIC_NAMES = {"sse": "SumOfResidualSquares", "sst": "TotalSumOfSquares",
                 "r2": "CoefficientOfDetermination", "mae": "MeanAbsoluteError"}
 SOURCE_DEPENDENT = ("sst", "r2")
+VERIFICATION_MODES = ("not_requested", "predicate", "identity", "automatic")
 
 
-def analyze(ys, fitted, residuals, selection, tier):
-    """The T7.4 contract, modelled independently.
+def path_accumulators(sel):
+    """The accumulators a metric selection is allowed to build.  Anything else is
+    off-path work: an unrequested R-squared must never be accumulated, guarded or
+    converted, so a representable SST-only request can never be failed by it."""
+    keys = set()
+    if "mae" in sel:
+        keys.add("A")
+    if "sse" in sel or "r2" in sel:
+        keys.add("B")
+    if "sst" in sel or "r2" in sel:
+        keys |= {"S", "Q", "NQ", "SS", "C"}
+    if "r2" in sel:
+        keys.add("NB")
+    return keys
+
+
+class ObservationSet:
+    """Reference model of the accepted public ObservationSet.
+
+    Immutable: the sequences are tuples, the fields are assigned once and nothing
+    mutates them.  Object identity is what the identity verification tier means, so
+    two ObservationSets with identical contents are still two distinct sources."""
+
+    def __init__(self, independent, dependent,
+                  independent_unit=NORMALIZED_ABCISSA, dependent_unit=UNIT_MEASURE):
+        self.independent = tuple(independent)
+        self.dependent = tuple(dependent)
+        self.independent_unit = independent_unit
+        self.dependent_unit = dependent_unit
+        self.count = len(self.dependent)
+
+
+class CurveFitResult:
+    """Reference model of the accepted public CurveFitResult carrier.
+
+    `source` is the nullable retained ObservationSet reference: the very object the
+    fit was computed from, or None when the producing owner discarded it.  `degree`
+    is a real fixture input that the metric path never reads."""
+
+    def __init__(self, independent_values, fitted_values, residual_values,
+                 degree=0, independent_unit=NORMALIZED_ABCISSA,
+                 dependent_unit=UNIT_MEASURE, source=None):
+        self.independent_values = tuple(independent_values)
+        self.fitted_values = tuple(fitted_values)
+        self.residual_values = tuple(residual_values)
+        self.degree = degree
+        self.independent_unit = independent_unit
+        self.dependent_unit = dependent_unit
+        self.count = len(self.fitted_values)
+        self.source = source
+
+
+def verification_spec(verification, n):
+    """Normalise the fixture's verification slot.
+
+    The legacy shorthand is preserved: "identity" means automatic verification of a
+    retained source that IS the supplied ObservationSet, "predicate" means automatic
+    verification with no retained source at all.  An explicit dict carries the mode,
+    the retention, the observation coordinates (x), the coordinates the fit stored
+    (fit_x) and the observation/fit unit pairs.  A retained "other" source is a
+    second ObservationSet built from the fit's own stored data, so identical stored
+    data means identical contents held by a different object.
+
+    Defaults: mode automatic, retained none, coordinates the exact integers
+    range(N), units the accepted normalised-abscissa / unit pair."""
+    if isinstance(verification, str):
+        if verification == "identity":
+            verification = {"retained": "same"}
+        elif verification == "predicate":
+            verification = {}
+        else:
+            raise ValueError("unknown verification shorthand: %s" % verification)
+    spec = {"mode": "automatic", "retained": "none",
+            "x": [F(i) for i in range(n)], "fit_x": [F(i) for i in range(n)],
+            "units": (NORMALIZED_ABCISSA, UNIT_MEASURE),
+            "fit_units": (NORMALIZED_ABCISSA, UNIT_MEASURE)}
+    spec.update(verification)
+    if spec["mode"] not in VERIFICATION_MODES:
+        raise ValueError("unknown verification mode: %s" % spec["mode"])
+    if spec["retained"] not in ("same", "other", "none"):
+        raise ValueError("unknown retention: %s" % spec["retained"])
+    return spec
+
+
+def analyze(obs, fit, selection, mode):
+    """The new public Analyze: an ObservationSet, a CurveFitResult, the metric
+    selection and the verification request.  There is no coordinate, axis, basis or
+    degree parameter - the metric path reads the observation sequence and the stored
+    residual sequence only.
 
     Atomic publication: a failure carries no metric figures at all, so a partially
     computed metric set is never observable."""
-    out = _analyze_core(ys, fitted, residuals, selection, tier)
+    out = _analyze_core(obs, fit, tuple(selection), mode)
     if out["code"] != "success":
         out["publish"] = {}
         out["metrics"] = {}
     return out
 
 
-def _analyze_core(ys, fitted, residuals, selection, tier):
+def _verify(obs, fit, sel, mode):
+    """The verification decision table, derived from the actual objects.
+
+    Returns (verdict, error code or None, warnings, printed detail).  A source-
+    dependent metric is one whose value is computed from the observations, so it is
+    the only reason verification can run at all.  Coordinate compatibility is an
+    ORDERED comparison of the actual binary64 BITWISE encodings, so +0.0 and -0.0
+    are not compatible and a permutation of the coordinates is a mismatch; the
+    residual predicate is bitwise for the same reason.
+    """
+    detail = {"mode": mode,
+              "retained": ("same" if fit.source is obs else
+                           "other" if fit.source is not None else "none"),
+              "identity": None, "count_ok": None, "units_ok": None,
+              "coords_ok": None, "predicate_ok": None}
+    if not any(m in sel for m in SOURCE_DEPENDENT):
+        return "not_requested", None, [], detail
+    if mode == "not_requested":
+        return "not_requested", "curve.source_verification_required", [], detail
+    detail["identity"] = fit.source is obs
+    if mode in ("identity", "automatic") and fit.source is not None:
+        if fit.source is obs:
+            return "verified_by_reference_identity", None, [], detail
+        return "rejected", "curve.source_series_mismatch", [], detail
+    if mode == "identity":
+        return "rejected", "curve.source_series_mismatch", [], detail
+    detail["count_ok"] = obs.count == fit.count
+    if not detail["count_ok"]:
+        return "rejected", "curve.source_series_mismatch", [], detail
+    detail["units_ok"] = (obs.independent_unit == fit.independent_unit
+                          and obs.dependent_unit == fit.dependent_unit)
+    if not detail["units_ok"]:
+        return "rejected", "curve.source_series_mismatch", [], detail
+    detail["coords_ok"] = all(bits_of(a) == bits_of(b)
+                              for a, b in zip(obs.independent, fit.independent_values))
+    if not detail["coords_ok"]:
+        return "rejected", "curve.source_series_mismatch", [], detail
+    detail["predicate_ok"] = all(bits_of(bsub(y, yhat)) == bits_of(r)
+                                 for y, yhat, r in zip(obs.dependent,
+                                                       fit.fitted_values,
+                                                       fit.residual_values))
+    if not detail["predicate_ok"]:
+        return "rejected", "curve.source_series_mismatch", [], detail
+    return "consistent_not_verified", None, ["curve.source_identity_unverified"], detail
+
+
+def _analyze_core(obs, fit, sel, mode):
     """The T7.4 contract, modelled independently.
 
-    Returns a dict with the validation/verification outcome, the exact
-    accumulators, the exact metric rationals, the published figures and the
-    warning codes the design attaches.  Nothing here depends on the model degree,
-    the basis, the normalization record or the coordinates: the metric path is a
-    function of the observation sequence and the stored residual sequence only.
+    Returns a dict with the validation/verification outcome, the exact accumulators
+    the selected path actually built, the exact metric rationals, the published
+    figures and the warning codes the design attaches.  Nothing here depends on the
+    model degree, the basis, the normalization record or the coordinates: the metric
+    path is a function of the observation sequence and the stored residual sequence
+    only.  Accumulators, capacity guards and rational conversions are built ONLY for
+    the selected metrics, so an unrequested R-squared is never accumulated, guarded
+    or converted.
     """
-    out = {"code": "success", "warnings": [], "metrics": {}, "exact": {}, "publish": {}}
-    n = len(ys)
+    out = {"code": "success", "warnings": [], "metrics": {}, "exact": {},
+           "publish": {}, "accum": {}, "degree": fit.degree}
+    n = obs.count
 
     if n < 2:
         out["code"] = "curve.insufficient_samples"
         return out
-    if len(fitted) != n or len(residuals) != n:
+    if fit.count != n or len(fit.residual_values) != n:
         out["code"] = "curve.residual_sequence_misaligned"
         return out
-    if any(isinstance(v, str) or not is_finite(v) for v in ys + fitted + residuals):
+    if any(isinstance(v, str) or not is_finite(v)
+           for v in obs.dependent + fit.fitted_values + fit.residual_values):
         out["code"] = "curve.non_finite_input"
         return out
 
-    source_dependent = any(m in selection for m in SOURCE_DEPENDENT)
-    if source_dependent:
-        if tier == "identity":
-            out["verdict"] = "verified_by_reference_identity"
-        else:
-            predicate = all(bsub(y, yhat) == r for y, yhat, r in zip(ys, fitted, residuals))
-            out["verdict"] = ("consistent_not_verified" if predicate else "rejected")
-        if out["verdict"] == "rejected":
-            out["code"] = "curve.source_series_mismatch"
+    verdict, vcode, vwarn, detail = _verify(obs, fit, sel, mode)
+    out["verification"] = detail
+    out["verdict"] = verdict
+    if vcode is not None:
+        out["code"] = vcode
+        return out
+    out["warnings"] += vwarn
+
+    accum = {}
+    if "mae" in sel:
+        accum["A"] = acc_abs(fit.residual_values)
+    if "sse" in sel or "r2" in sel:
+        accum["B"] = acc_square(fit.residual_values)
+    if "sst" in sel or "r2" in sel:
+        accum["S"] = acc_sum(obs.dependent)
+        accum["Q"] = acc_square(obs.dependent)
+        accum["NQ"] = accum["Q"] * n
+        accum["SS"] = accum["S"] * accum["S"]
+        accum["C"] = accum["NQ"] - accum["SS"]
+    if "r2" in sel:
+        accum["NB"] = accum["B"] * n
+    out["accum"] = accum
+
+    for key in ("S", "A"):
+        if key in accum and not fits(accum[key], SUM_BITS):
+            out["code"] = "curve.numerical_failure"
+            out["reason"] = "sum accumulator capacity"
             return out
-        if tier == "predicate":
-            out["warnings"].append("curve.source_identity_unverified")
-    else:
-        out["verdict"] = "not_requested"
+    for key in ("Q", "B", "NQ", "SS", "C", "NB"):
+        if key in accum and not fits(accum[key], MOMENT_BITS):
+            out["code"] = "curve.numerical_failure"
+            out["reason"] = "moment accumulator capacity"
+            return out
 
-    s = acc_sum(ys)
-    q = acc_square(ys)
-    b = acc_square(residuals)
-    a = acc_abs(residuals)
-    nq = q * n
-    ss = s * s
-    c = nq - ss
-    out["accum"] = {"S": s, "Q": q, "B": b, "A": a, "NQ": nq, "SS": ss, "C": c}
-    out["exact"] = {"sse": F(b, 2 ** SQUARE_UNIT),
-                    "mae": F(a, n * 2 ** SUM_UNIT),
-                    "sst": F(c, n * 2 ** SQUARE_UNIT),
-                    "r2": (F(c - n * b, c) if c != 0 else None),
-                    "meansq": F(b, n * 2 ** SQUARE_UNIT)}
-
-    if not fits(s, SUM_BITS) or not fits(a, SUM_BITS):
-        out["code"] = "curve.numerical_failure"
-        out["reason"] = "sum accumulator capacity"
-        return out
-    if not fits(q, MOMENT_BITS) or not fits(b, MOMENT_BITS) or not fits(nq, MOMENT_BITS) \
-            or not fits(ss, MOMENT_BITS) or not fits(c, MOMENT_BITS):
-        out["code"] = "curve.numerical_failure"
-        out["reason"] = "moment accumulator capacity"
-        return out
+    exact = {}
+    if "sse" in sel:
+        exact["sse"] = F(accum["B"], 2 ** SQUARE_UNIT)
+    if "mae" in sel:
+        exact["mae"] = F(accum["A"], n * 2 ** SUM_UNIT)
+    if "sst" in sel:
+        exact["sst"] = F(accum["C"], n * 2 ** SQUARE_UNIT)
+    if "r2" in sel:
+        exact["r2"] = (F(accum["C"] - accum["NB"], accum["C"]) if accum["C"] != 0 else None)
+    if "sse" in sel or "r2" in sel:
+        exact["meansq"] = F(accum["B"], n * 2 ** SQUARE_UNIT)
+    out["exact"] = exact
 
     for metric in METRIC_ORDER:
-        if metric not in selection:
+        if metric not in sel:
             out["metrics"][metric] = "not_requested"
             continue
-        if metric == "sst" and c == 0:
+        if metric == "sst" and accum["C"] == 0:
             out["metrics"]["sst"] = "available:0"
             out["publish"]["sst"] = F(0)
             continue
         if metric == "r2":
-            if c == 0:
+            if accum["C"] == 0:
                 out["metrics"]["r2"] = "undefined:analysis.constant_observations"
                 continue
-            num = c - n * b
-            if num > c:
+            num = accum["C"] - accum["NB"]
+            if num > accum["C"]:
                 out["code"] = "curve.numerical_failure"
                 out["reason"] = "r-squared numerator above denominator"
                 return out
-            value, under = publish_ratio(num, c, 0)
+            value, under = publish_ratio(num, accum["C"], 0)
             if value is None:
                 out["code"] = "curve.numerical_failure"
                 out["reason"] = "r-squared rational not representable"
@@ -411,7 +639,8 @@ def _analyze_core(ys, fitted, residuals, selection, tier):
             continue
         unit = SQUARE_UNIT if metric in ("sse", "sst") else SUM_UNIT
         den = 1 if metric == "sse" else n
-        num_int = b if metric == "sse" else (c if metric == "sst" else a)
+        num_int = (accum["B"] if metric == "sse" else
+                   accum["C"] if metric == "sst" else accum["A"])
         value, under = publish_ratio(num_int, den, unit)
         if value is None:
             out["code"] = "curve.numerical_failure"
@@ -426,7 +655,7 @@ def _analyze_core(ys, fitted, residuals, selection, tier):
 
 
 def is_finite(v):
-    return v is not None and abs(v) < DBL_MAX + F(2) ** 971
+    return v is not None and abs(F(v)) < DBL_MAX + F(2) ** 971
 
 
 def expect(name, condition, detail=""):
@@ -441,14 +670,32 @@ def expect(name, condition, detail=""):
         FAILURES.append("%s -- %s" % (name, detail or "condition not met"))
 
 
+def guard(tag, kind, note=""):
+    """Open a guard fixture: a defensive invariant or capacity guard exercised on a
+    synthetic buffer or a reference-model path, never a physical observation."""
+    FIXTURE_COUNT[0] += 1
+    KIND_COUNT[kind] = KIND_COUNT.get(kind, 0) + 1
+    print("=== %s ===  [kind %s]" % (tag, kind))
+    if note:
+        print("  NOTE      %s" % note)
+
+
 def value_list(values):
     return " ; ".join("%s  [bits %s]" % (fmt(v, 25), bits(v)) for v in values)
 
 
-def expected_verdict(tier, selection):
+def expected_verdict(spec, selection):
+    """The verdict a fixture's declared verification inputs predict.  The model
+    derives its own verdict from the objects; the two must agree."""
     if not any(m in selection for m in SOURCE_DEPENDENT):
         return "not_requested"
-    return "verified_by_reference_identity" if tier == "identity" else "consistent_not_verified"
+    if spec["mode"] == "not_requested":
+        return "not_requested"
+    if spec["mode"] in ("identity", "automatic") and spec["retained"] == "same":
+        return "verified_by_reference_identity"
+    if spec["mode"] == "identity" or (spec["mode"] == "automatic" and spec["retained"] == "other"):
+        return "rejected"
+    return "consistent_not_verified"
 
 
 def ulp(v):
@@ -462,42 +709,67 @@ def ulp(v):
     return a - lo
 
 
-def case(tag, ys, fitted, residuals, selection, tier, code, values, warnings, note="", verdict=None):
-    """Run one analysis case, print every figure, assert the predeclared
-    expectation.  `values` maps every metric the selection asks for to the exact
-    expected published binary64 (a Fraction), the literal "rounded-ref" (the
-    published figure must be the correctly rounded exact rational), or
-    "undefined:reason".  `verdict` overrides the expected verdict for the
-    rejection fixtures."""
+def case(tag, ys, fitted, residuals, selection, verification, code, values, warnings,
+         note="", verdict=None, degree=0, kind="public-api", published_bits=None):
+    """Run one analysis case through the object model, print every figure and assert
+    the predeclared expectation.  `verification` is the legacy shorthand ("identity"
+    or "predicate") or an explicit dict of mode, retention, coordinates and units.
+    `kind` separates public-api fixtures (reachable through the accepted public
+    constructors feeding the public Analyze) from synthetic-kernel fixtures (a
+    defensive internal guard or a reference-model path no accepted constructor can
+    produce)."""
     sel = tuple(selection)
-    res = analyze(ys, fitted, residuals, sel, tier)
+    spec = verification_spec(verification, len(ys))
+    obs = ObservationSet(spec["x"], ys, spec["units"][0], spec["units"][1])
+    source = obs
+    if spec["retained"] == "none":
+        source = None
+    elif spec["retained"] == "other":
+        source = ObservationSet(spec["fit_x"], fitted, spec["fit_units"][0], spec["fit_units"][1])
+    fit = CurveFitResult(spec["fit_x"], fitted, residuals, degree,
+                         spec["fit_units"][0], spec["fit_units"][1], source)
+    res = analyze(obs, fit, sel, spec["mode"])
     FIXTURE_COUNT[0] += 1
+    KIND_COUNT[kind] = KIND_COUNT.get(kind, 0) + 1
     n = len(ys)
-    print("=== %s ===" % tag)
+    print("=== %s ===  [kind %s]" % (tag, kind))
     if note:
         print("  NOTE      %s" % note)
-    print("  INPUT     N = %d ; verification tier = %s ; selection = %s"
-          % (n, tier, "+".join(METRIC_NAMES[m] for m in METRIC_ORDER if m in sel) or "None"))
+    print("  INPUT     N = %d ; degree = %d ; verification mode = %s ; retention = %s ; selection = %s"
+          % (n, degree, spec["mode"], spec["retained"],
+             "+".join(METRIC_NAMES[m] for m in METRIC_ORDER if m in sel) or "None"))
+    print("  INPUT     observation units = %s / %s ; fit units = %s / %s"
+          % (spec["units"][0], spec["units"][1], spec["fit_units"][0], spec["fit_units"][1]))
     print("  INPUT     observations y = %s" % value_list(ys))
+    print("  INPUT     observation coordinates = %s" % value_list(spec["x"]))
     print("  INPUT     stored fitted values = %s" % value_list(fitted))
     print("  INPUT     stored residual values = %s" % value_list(residuals))
-    accum = res.get("accum")
-    if accum:
-        for key, unit, limit in (("S", "2^-1074", SUM_BITS), ("A", "2^-1074", SUM_BITS),
-                                 ("Q", "2^-2148", MOMENT_BITS), ("B", "2^-2148", MOMENT_BITS),
-                                 ("NQ", "2^-2148", MOMENT_BITS), ("SS", "2^-2148", MOMENT_BITS),
-                                 ("C", "2^-2148", MOMENT_BITS)):
+    print("  INPUT     fit stored coordinates = %s" % value_list(spec["fit_x"]))
+    v = res.get("verification")
+    if v:
+        print("  VERIFY    identity = %s ; count = %s ; units = %s ; coordinates = %s ; predicate = %s"
+              % (v["identity"], v["count_ok"], v["units_ok"], v["coords_ok"], v["predicate_ok"]))
+    else:
+        print("  VERIFY    not reached (validation precedes verification)")
+    accum = res["accum"]
+    for key, unit, limit in (("S", "2^-1074", SUM_BITS), ("A", "2^-1074", SUM_BITS),
+                             ("Q", "2^-2148", MOMENT_BITS), ("B", "2^-2148", MOMENT_BITS),
+                             ("NQ", "2^-2148", MOMENT_BITS), ("SS", "2^-2148", MOMENT_BITS),
+                             ("C", "2^-2148", MOMENT_BITS), ("NB", "2^-2148", MOMENT_BITS)):
+        if key in accum:
             print("  EXACT-ACCUM  %s (unit %s) = %d  [bit length %d of %d]"
                   % (key, unit, accum[key], bitlen(accum[key]), limit))
-    if res.get("exact"):
-        e = res["exact"]
-        print("  EXACT-RATIO  SSE = %s ; MAE = %s ; SST = %s"
-              % (fmt(mp(e["sse"]), 30), fmt(mp(e["mae"]), 30),
-                 ("undefined (C = 0)" if accum and accum["C"] == 0 else fmt(mp(e["sst"]), 30))))
-        print("  EXACT-RATIO  R2 = %s ; MEANSQ = %s ; RMSE = %s"
-              % ("undefined (C = 0)" if e["r2"] is None else fmt(mp(e["r2"]), 30),
-                 fmt(mp(e["meansq"]), 30),
-                 fmt(mp(e["meansq"]).sqrt(), 30)))
+    e = res["exact"]
+    if e:
+        parts = []
+        for key in ("sse", "mae", "sst", "r2", "meansq"):
+            if key in e:
+                parts.append("%s = %s" % (key.upper(),
+                                          "undefined (C = 0)" if e[key] is None
+                                          else fmt(mp(e[key]), 30)))
+        print("  EXACT-RATIO  %s" % " ; ".join(parts))
+        if "meansq" in e:
+            print("  EXACT-RATIO  RMSE = %s" % fmt(mp(e["meansq"]).sqrt(), 30))
     if res.get("verdict"):
         print("  VERDICT   %s" % res["verdict"])
     print("  CLASSIFICATION %s%s" % (res["code"], ("  ; reason " + res["reason"]) if res.get("reason") else ""))
@@ -509,8 +781,9 @@ def case(tag, ys, fitted, residuals, selection, tier, code, values, warnings, no
     expect("%s code" % tag, res["code"] == code,
            "expected %s, got %s%s" % (code, res["code"], ("  reason " + res["reason"]) if res.get("reason") else ""))
     if "verdict" in res:
-        expect("%s verdict" % tag, res["verdict"] == (verdict or expected_verdict(tier, sel)),
-               "tier %s ; source-dependent %s" % (tier, any(m in sel for m in SOURCE_DEPENDENT)))
+        expect("%s verdict" % tag, res["verdict"] == (verdict or expected_verdict(spec, sel)),
+               "mode %s ; retained %s ; source-dependent %s"
+               % (spec["mode"], spec["retained"], any(m in sel for m in SOURCE_DEPENDENT)))
     else:
         expect("%s verdict not reached" % tag,
                code in ("curve.insufficient_samples", "curve.residual_sequence_misaligned",
@@ -518,11 +791,23 @@ def case(tag, ys, fitted, residuals, selection, tier, code, values, warnings, no
                "validation precedes verification")
     expect("%s warnings" % tag, res["warnings"] == list(warnings),
            "expected %s, got %s" % (list(warnings) or ["(none)"], res["warnings"] or ["(none)"]))
+    on_path = path_accumulators(sel)
     if code != "success":
         expect("%s failure carries no metric figures" % tag,
                res["metrics"] == {} and res["publish"] == {},
                "atomic publication")
+        expect("%s failure computes nothing off-path" % tag,
+               set(res["accum"]) <= on_path,
+               "accumulators %s ; selected path %s" % (sorted(res["accum"]), sorted(on_path)))
         return res
+    for metric in METRIC_ORDER:
+        if metric in sel:
+            continue
+        expect("%s %s not requested" % (tag, METRIC_NAMES[metric]),
+               res["metrics"].get(metric) == "not_requested",
+               "an unselected metric is reported not_requested, never a figure")
+    expect("%s nothing computed off-path" % tag, set(res["accum"]) <= on_path,
+           "accumulators %s ; selected path %s" % (sorted(res["accum"]), sorted(on_path)))
     for metric in METRIC_ORDER:
         if metric not in sel:
             continue
@@ -550,15 +835,33 @@ def case(tag, ys, fitted, residuals, selection, tier, code, values, warnings, no
                    abs(mp(published) - mp(exact)) <= mp(ulp(published)) / 2,
                    "deviation %s <= half an ulp %s"
                    % (fmt(abs(mp(published) - mp(exact)), 12), fmt(mp(ulp(published)) / 2, 12)))
-    if res["code"] == "success" and accum and accum["C"] != 0:
-        expect("%s exact identity R2 = 1 - SSE/SST" % tag,
-               res["exact"]["r2"] == 1 - res["exact"]["sse"] / res["exact"]["sst"],
-               "one exact signed rational, never a quotient of rounded public figures")
-    if res["code"] == "success" and accum:
-        expect("%s nonnegative energy" % tag, accum["B"] >= 0, "B = %d" % accum["B"])
-        if accum["C"] > 0:
-            expect("%s r-squared numerator guard" % tag, accum["C"] - n * accum["B"] <= accum["C"],
-                   "N*B >= 0, so a positive numerator above the denominator is unreachable")
+    if published_bits is not None:
+        expect("%s published zero bit pattern" % tag,
+               bits_of(res["publish"][published_bits]) == 0,
+               "the published zero never carries a sign bit: %s" % bits(res["publish"][published_bits]))
+    if "r2" in sel and res["exact"].get("r2") is not None:
+        c = accum["C"]
+        nb = accum["NB"]
+        num = c - nb
+        pub = res["publish"]["r2"]
+        independent = rnd(F(num, c))
+        expect("%s published R2 is the independently rounded exact quotient" % tag,
+               pub == independent,
+               "rnd((C - N*B)/C) = %s ; published = %s" % (fmt(mp(independent), 25), fmt(mp(pub), 25)))
+        expect("%s R-squared numerator sign matches the published sign" % tag,
+               (num == 0 and pub == 0) or (num > 0 and pub > 0) or (num < 0 and pub < 0)
+               or (num != 0 and pub == 0 and "curve.nonzero_underflow" in res["warnings"]),
+               "C - N*B = %d ; published = %s" % (num, fmt(mp(pub), 25)))
+        if num < 0:
+            expect("%s a negative numerator publishes a negative figure" % tag, pub < 0,
+                   "no clamp to zero and no absolute value")
+        if "sse" in sel and "sst" in sel and res["publish"]["sst"] != 0:
+            naive = bsub(F(1), bdiv(res["publish"]["sse"], res["publish"]["sst"]))
+            print("  NOTE      naive 1 - publishedSSE/publishedSST = %s" % fmt(mp(naive), 25))
+            expect("%s R2 is never the naive public quotient" % tag,
+                   not (naive != independent and pub == naive),
+                   "naive %s ; exact rounded %s ; published %s"
+                   % (fmt(mp(naive), 25), fmt(mp(independent), 25), fmt(mp(pub), 25)))
     return res
 
 
@@ -599,7 +902,8 @@ expect("PERFECT-LINEAR zero MAE publishes zero", r["publish"]["mae"] == 0,
 ys62 = [F(i + 1) for i in range(63)]
 r = case("PERFECT-DEG62", ys62, list(ys62), [F(0)] * 63, ALL, "identity", "success",
          {"sse": F(0), "sst": F(20832), "r2": F(1), "mae": F(0)}, [],
-         "degree 62 needs 63 observations; the metric path is degree-agnostic")
+         "degree 62 needs 63 observations; the metric path is degree-agnostic",
+         degree=62)
 expect("PERFECT-DEG62 exact SST", r["exact"]["sst"] == 20832,
        "C = 1312416 in 2^-2148 units, N = 63, so SST = 20832 exactly")
 expect("PERFECT-DEG62 accumulator headroom", bitlen(r["accum"]["C"]) < MOMENT_BITS,
@@ -607,6 +911,37 @@ expect("PERFECT-DEG62 accumulator headroom", bitlen(r["accum"]["C"]) < MOMENT_BI
 expect("PERFECT-DEG62 degree is not a metric input",
        r["exact"]["sst"] == 20832 and r["publish"]["r2"] == 1,
        "the same observation sequence yields the same figures at any degree")
+
+# ------------------------------------------- degree 62 public path, nonzero fit
+ys63 = [F(i + 1) for i in range(63)]
+fit63 = [F(i + 1) for i in range(62)] + [F(64)]
+res63 = [F(0)] * 62 + [F(-1)]
+r62 = case("DEG62-NONZERO-RESIDUALS", ys63, fit63, res63, ALL,
+           {"mode": "predicate", "retained": "none"}, "success",
+           {"sse": F(1), "sst": F(20832), "r2": "rounded-ref", "mae": "rounded-ref"},
+           ["curve.source_identity_unverified"],
+           "CurveRegressor at degree 62 over 63 observations feeding Analyze",
+           degree=62)
+r62d0 = case("DEG62-NONZERO-RESIDUALS-DEG0", ys63, fit63, res63, ALL,
+             {"mode": "predicate", "retained": "none"}, "success",
+             {"sse": F(1), "sst": F(20832), "r2": "rounded-ref", "mae": "rounded-ref"},
+             ["curve.source_identity_unverified"],
+             "the identical data at degree 0", degree=0)
+r62d1 = case("DEG62-NONZERO-RESIDUALS-DEG1", ys63, fit63, res63, ALL,
+             {"mode": "predicate", "retained": "none"}, "success",
+             {"sse": F(1), "sst": F(20832), "r2": "rounded-ref", "mae": "rounded-ref"},
+             ["curve.source_identity_unverified"],
+             "the identical data at degree 1", degree=1)
+expect("DEG62-NONZERO-RESIDUALS degree independence",
+       r62["publish"] == r62d0["publish"] and r62["publish"] == r62d1["publish"],
+       "every figure is identical at degrees 62, 0 and 1 for the same data")
+expect("DEG62-NONZERO-RESIDUALS the residual sequence is nonzero",
+       r62["accum"]["B"] != 0, "B = 2^2148 in 2^-2148 units")
+expect("DEG62-NONZERO-RESIDUALS N accommodates the degree",
+       len(ys63) >= max(2, 62 + 1), "N = 63 >= degree + 1 = 63")
+expect("DEG62-NONZERO-RESIDUALS the carrier carries the degree",
+       r62["degree"] == 62 and r62d0["degree"] == 0 and r62d1["degree"] == 1,
+       "the CurveFitResult degree is a real input the metric path never reads")
 
 # --------------------------------------------------- nonzero residual sequence
 ys = [F(1), F(2), F(3), F(4)]
@@ -743,12 +1078,13 @@ r = case("EXTREME-MAE-ONLY", ys, fit, res_, ("mae",), "predicate", "success",
 expect("EXTREME-MAE-ONLY MAE is representable",
        r["publish"]["mae"] == rnd(F(2) ** 971 / 3),
        "A = 2^971 in 2^-1074 units, N = 3")
-expect("EXTREME-MAE-ONLY moment accumulator stays inside",
-       bitlen(r["accum"]["C"]) <= MOMENT_BITS,
-       "bit length %d of %d" % (bitlen(r["accum"]["C"]), MOMENT_BITS))
-expect("EXTREME-MAE-ONLY exact SSE is above DBL_MAX",
-       r["exact"]["sse"] == F(2) ** 1942 and r["exact"]["sse"] > DBL_MAX,
-       "SSE = (2^971)^2 = 2^1942, so it cannot be published")
+expect("EXTREME-MAE-ONLY no moment accumulator is built",
+       set(r["accum"]) == {"A"},
+       "accumulators %s: a mae-only selection reads only the residual sequence"
+       % ",".join(sorted(r["accum"])))
+expect("EXTREME-MAE-ONLY no SSE rational is derived",
+       "sse" not in r["exact"] and "sst" not in r["exact"],
+       "the unrepresentable sums are never even computed on this path")
 r = case("EXTREME-SSE-ONLY", ys, fit, res_, SSE_ONLY, "predicate", "curve.numerical_failure",
          {}, [],
          "SSE alone is unrepresentable, so the operation fails")
@@ -821,8 +1157,9 @@ expect("COORD-INDEPENDENCE permuted observations give identical figures",
        r["publish"]["sst"] == 5 and r["publish"]["r2"] == 1,
        "the metric path never reads a coordinate")
 expect("COORD-INDEPENDENCE no coordinate parameter",
-       analyze.__code__.co_varnames[:5] == ("ys", "fitted", "residuals", "selection", "tier"),
-       "the analysis signature has no independent-value or axis parameter")
+       analyze.__code__.co_varnames[:4] == ("obs", "fit", "selection", "mode"),
+       "Analyze takes an ObservationSet, a CurveFitResult, a selection and a "
+       "verification mode: no independent-value, axis, basis or degree parameter")
 expect("COORD-INDEPENDENCE repeated coordinates are not special",
        r["accum"]["C"] == 20 * 2 ** SQUARE_UNIT, "repetition and order of x cannot change C")
 
@@ -857,29 +1194,222 @@ expect("CONSISTENT-NOT-VERIFIED-ALT R2 is exact", r["publish"]["r2"] == F(7, 8),
 expect("CONSISTENT-NOT-VERIFIED-ALT figures match the residual sequence",
        r["exact"]["sse"] == F(1, 4), "the residual sequence is authoritative")
 
+# ------------------------------------------- verification object-model fixtures
+ys = [F(1), F(2), F(3)]
+r = case("SOURCE-RETAINED-IDENTITY", ys, list(ys), [F(0)] * 3, ALL,
+         {"mode": "automatic", "retained": "same"}, "success",
+         {"sse": F(0), "sst": F(2), "r2": F(1), "mae": F(0)}, [],
+         "the fit retains the very ObservationSet the caller supplied")
+expect("SOURCE-RETAINED-IDENTITY no unverified-identity warning", r["warnings"] == [],
+       "identity was established, so no warning is attached")
+expect("SOURCE-RETAINED-IDENTITY the O(N) comparison never ran",
+       r["verification"]["predicate_ok"] is None and r["verification"]["coords_ok"] is None,
+       "an established identity skips the coordinate and predicate comparison")
+r = case("DISTINCT-BUT-CONSISTENT-SOURCES", ys, list(ys), [F(0)] * 3, ALL,
+         {"mode": "predicate", "retained": "other"}, "success",
+         {"sse": F(0), "sst": F(2), "r2": F(1), "mae": F(0)},
+         ["curve.source_identity_unverified"],
+         "a different ObservationSet object holding identical contents")
+expect("DISTINCT-BUT-CONSISTENT-SOURCES identity is not claimed",
+       r["verdict"] == "consistent_not_verified" and r["verification"]["identity"] is False,
+       "two objects with identical contents are still two distinct sources")
+expect("DISTINCT-BUT-CONSISTENT-SOURCES the bitwise predicate ran",
+       r["verification"]["predicate_ok"] is True and r["verification"]["coords_ok"] is True,
+       "consistency comes from the predicate, never from identity")
+r = case("RETAINED-SOURCE-MISMATCH", ys, [F(1), F(2), F(9)], [F(0), F(0), F(0)], ALL,
+         {"mode": "automatic", "retained": "other"}, "curve.source_series_mismatch", {}, [],
+         "automatic mode with a foreign retained source: it rejects, it does not weaken",
+         verdict="rejected")
+expect("RETAINED-SOURCE-MISMATCH automatic rejects a foreign source",
+       r["code"] == "curve.source_series_mismatch",
+       "the predicate is not attempted once a foreign source is retained")
+expect("RETAINED-SOURCE-MISMATCH no identity warning attached", r["warnings"] == [],
+       "a hard rejection is an error, not a warning")
+r = case("IDENTITY-NOT-RETAINED", ys, list(ys), [F(0)] * 3, ALL,
+         {"mode": "identity", "retained": "none"}, "curve.source_series_mismatch", {}, [],
+         "identity was asked for but nothing is retained: no predicate fallback",
+         verdict="rejected")
+expect("IDENTITY-NOT-RETAINED there is no predicate fallback",
+       r["code"] == "curve.source_series_mismatch" and r["verification"]["predicate_ok"] is None,
+       "the consistent predicate would have passed, and is still not consulted")
+r = case("COORDINATE-MISMATCH", ys, list(ys), [F(0)] * 3, ALL,
+         {"mode": "predicate", "retained": "none",
+          "fit_x": [F(0), F(1), F(3)]}, "curve.source_series_mismatch", {}, [],
+         "the fit stored different coordinates at index 2", verdict="rejected")
+expect("COORDINATE-MISMATCH ordered bitwise comparison fails",
+       r["verification"]["coords_ok"] is False,
+       "0,1,3 against 0,1,2: index 2 differs in its 64-bit encoding")
+r = case("COORDINATES-REORDERED", ys, list(ys), [F(0)] * 3, ALL,
+         {"mode": "predicate", "retained": "none",
+          "x": [F(0), F(1), F(2)], "fit_x": [F(2), F(1), F(0)]},
+         "curve.source_series_mismatch", {}, [],
+         "the same multiset of coordinates in a different order", verdict="rejected")
+expect("COORDINATES-REORDERED the comparison is ordered",
+       r["verification"]["coords_ok"] is False,
+       "a permutation is a mismatch, so the comparison is never a set comparison")
+r = case("COORDINATES-REPEATED", [F(4), F(4), F(9)], [F(4), F(4), F(9)], [F(0)] * 3,
+         SOURCE_ONLY, {"mode": "predicate", "retained": "none",
+                      "x": [F(1), F(1), F(2)], "fit_x": [F(1), F(1), F(2)]},
+         "success", {"sst": "rounded-ref", "r2": F(1)}, ["curve.source_identity_unverified"],
+         "repeated coordinates in the same order on both sides")
+expect("COORDINATES-REPEATED repetition is not special",
+       r["code"] == "success" and r["verification"]["coords_ok"] is True,
+       "the ordered comparison is index-wise, so a repeated coordinate is ordinary")
+expect("COORDINATES-REPEATED repeated observations are ordinary too",
+       r["publish"]["sst"] == rnd(F(50, 3)),
+       "Q = 16+16+81 = 113, S = 17, C = 339-289 = 50, so SST = 50/3 rounded once")
+r = case("UNIT-MISMATCH", ys, list(ys), [F(0)] * 3, ALL,
+         {"mode": "predicate", "retained": "none",
+          "fit_units": (NORMALIZED_ABCISSA, "tensorspace.curve-fitting.raw-ordinate.v1")},
+         "curve.source_series_mismatch", {}, [],
+         "the fit's dependent unit differs from the observation's", verdict="rejected")
+expect("UNIT-MISMATCH the unit pair is compared",
+       r["verification"]["units_ok"] is False,
+       "a different dependent unit is a different measurement")
+r = case("UNVERIFIED-SOURCE-DEPENDENT", ys, list(ys), [F(0)] * 3, ("sst",),
+         {"mode": "not_requested"}, "curve.source_verification_required", {}, [],
+         "SST is asked for without a verification request: eager validation-stage failure")
+expect("UNVERIFIED-SOURCE-DEPENDENT nothing is published",
+       r["publish"] == {} and r["metrics"] == {} and r["accum"] == {},
+       "the failure precedes any accumulation")
+expect("UNVERIFIED-SOURCE-DEPENDENT no predicate ran",
+       r["verification"]["predicate_ok"] is None and r["verdict"] == "not_requested",
+       "verification is not performed on behalf of the caller")
+r = case("SIGNED-ZERO-COORDINATES", ys, list(ys), [F(0)] * 3, ALL,
+         {"mode": "predicate", "retained": "none",
+          "x": [float("-0.0"), F(1), F(2)], "fit_x": [F(0), F(1), F(2)]},
+         "curve.source_series_mismatch", {}, [],
+         "observation coordinate -0.0 against fit coordinate +0.0", verdict="rejected")
+expect("SIGNED-ZERO-COORDINATES the sign bit is compared",
+       r["verification"]["coords_ok"] is False,
+       "0x8000000000000000 and 0x0000000000000000 are different encodings")
+r = case("SIGNED-ZERO-RESIDUAL", ys, list(ys), [float("-0.0"), F(0), F(0)], ALL,
+         {"mode": "predicate", "retained": "none"}, "curve.source_series_mismatch", {}, [],
+         "the stored residual is -0.0 while fl(y - yhat) is +0.0", verdict="rejected")
+expect("SIGNED-ZERO-RESIDUAL the predicate is bitwise",
+       r["verification"]["predicate_ok"] is False,
+       "the exact values are equal, the encodings are not")
+r = case("SIGNED-ZERO-RESIDUAL-PUBLISHED", ys, list(ys), [F(0)] * 3, SSE_ONLY,
+         {"mode": "predicate", "retained": "none"}, "success",
+         {"sse": F(0)}, [],
+         "the companion success: the stored residual is +0.0 and SSE publishes +0.0",
+         published_bits="sse")
+expect("SIGNED-ZERO-RESIDUAL-PUBLISHED the published zero is unsigned",
+       bits_of(r["publish"]["sse"]) == 0,
+       "0x0000000000000000: the published zero never carries a sign bit")
+
 # ------------------------------------------------------------- guard fixtures
-expect("GUARD-CAPACITY one bit beyond the moment accumulator is rejected",
-       not fits(2 ** MOMENT_BITS, MOMENT_BITS),
-       "bit length %d of %d" % (bitlen(2 ** MOMENT_BITS), MOMENT_BITS))
-expect("GUARD-CAPACITY the largest admitted accumulator stays inside",
-       fits(int(F(100000) * DBL_MAX ** 2), MOMENT_BITS) and fits(int(F(100000) * DBL_MAX), SUM_BITS),
-       "N = 100000 observations all at DBL_MAX: bit lengths %d and %d"
-       % (bitlen(int(F(100000) * DBL_MAX ** 2)), bitlen(int(F(100000) * DBL_MAX))))
+guard("GUARD-CAPACITY-OBSERVATION-BOUNDS", "synthetic-kernel",
+      "the actual scaled integers the accumulator helpers build from real binary64 "
+      "observations, bounded by the supported observation count: an ObservationSet "
+      "count is an int array length, so N <= 2^31 - 1")
+N_GUARD = 100000
+big = [DBL_MAX] * N_GUARD
+gs = acc_sum(big)
+ga = acc_abs(big)
+gq = acc_square(big)
+gb = acc_square(big)
+u_max = DBL_MAX_SIGNIFICAND * 2 ** 2045
+expect("GUARD-CAPACITY the DBL_MAX unit integer",
+       u_max == int(DBL_MAX / MIN_SUBNORMAL) and u_max.bit_length() == 2098,
+       "u = (2^53-1) * 2^2045 is the 2^-1074-unit integer of DBL_MAX, bit length %d"
+       % u_max.bit_length())
+expect("GUARD-CAPACITY S over %d DBL_MAX observations" % N_GUARD,
+       gs == N_GUARD * u_max and fits(gs, SUM_BITS),
+       "S = %d in 2^-1074 units, bit length %d of %d" % (gs, bitlen(gs), SUM_BITS))
+expect("GUARD-CAPACITY A over the same observations",
+       ga == N_GUARD * u_max and fits(ga, SUM_BITS),
+       "A = %d in 2^-1074 units, bit length %d of %d" % (ga, bitlen(ga), SUM_BITS))
+expect("GUARD-CAPACITY Q over the same observations",
+       gq == N_GUARD * u_max * u_max and fits(gq, MOMENT_BITS),
+       "Q = %d in 2^-2148 units, bit length %d of %d" % (gq, bitlen(gq), MOMENT_BITS))
+expect("GUARD-CAPACITY B over the same observations",
+       gb == N_GUARD * u_max * u_max and fits(gb, MOMENT_BITS),
+       "B = %d in 2^-2148 units, bit length %d of %d" % (gb, bitlen(gb), MOMENT_BITS))
+N_MAX = MAX_OBSERVATION_COUNT
+worst_s = N_MAX * u_max
+worst_q = N_MAX * u_max * u_max
+worst_nq = N_MAX * worst_q
+worst_ss = worst_s * worst_s
+expect("GUARD-CAPACITY worst-case S and A for N = 2^31 - 1",
+       worst_s.bit_length() <= SUM_BITS,
+       "S <= N*u, bit length %d of %d" % (worst_s.bit_length(), SUM_BITS))
+expect("GUARD-CAPACITY worst-case Q and B for N = 2^31 - 1",
+       worst_q.bit_length() <= MOMENT_BITS,
+       "Q <= N*u^2, bit length %d of %d" % (worst_q.bit_length(), MOMENT_BITS))
+expect("GUARD-CAPACITY worst-case N*Q for N = 2^31 - 1",
+       worst_nq.bit_length() <= MOMENT_BITS,
+       "N*Q bit length %d of %d" % (worst_nq.bit_length(), MOMENT_BITS))
+expect("GUARD-CAPACITY worst-case S*S for N = 2^31 - 1",
+       worst_ss.bit_length() <= MOMENT_BITS,
+       "S*S bit length %d of %d" % (worst_ss.bit_length(), MOMENT_BITS))
+expect("GUARD-CAPACITY worst-case C and N*B for N = 2^31 - 1",
+       worst_nq.bit_length() <= MOMENT_BITS and worst_ss.bit_length() <= MOMENT_BITS,
+       "C = N*Q - S*S and N*B are each bounded by N*Q, bit length %d of %d"
+       % (worst_nq.bit_length(), MOMENT_BITS))
 expect("GUARD-CAPACITY the guard is defensive, not reachable",
-       bitlen(int(F(100000) * DBL_MAX ** 2)) < MOMENT_BITS,
-       "no admitted ObservationSet can overflow the moment accumulator")
+       worst_nq.bit_length() < MOMENT_BITS and worst_ss.bit_length() < MOMENT_BITS
+       and worst_s.bit_length() < SUM_BITS,
+       "no admitted ObservationSet can overflow an accumulator: headroom of %d bits"
+       % (MOMENT_BITS - max(worst_nq.bit_length(), worst_ss.bit_length())))
+guard("GUARD-CAPACITY-SYNTHETIC-BUFFER", "synthetic-kernel",
+      "a constructed 2^4288 magnitude: NOT an observation set, since no admitted "
+      "ObservationSet can reach it; it exists only to show the capacity guard fires")
+synthetic = 2 ** 4288
+expect("GUARD-CAPACITY-SYNTHETIC-BUFFER the guard fires on 2^4288",
+       not fits(synthetic, MOMENT_BITS),
+       "bit length %d of %d" % (bitlen(synthetic), MOMENT_BITS))
+expect("GUARD-CAPACITY-SYNTHETIC-BUFFER the boundary is exact",
+       not fits(2 ** MOMENT_BITS, MOMENT_BITS) and fits(2 ** MOMENT_BITS - 1, MOMENT_BITS),
+       "2^%d is rejected, 2^%d - 1 is admitted" % (MOMENT_BITS, MOMENT_BITS))
+guard("GUARD-SQRT-BOUNDARIES", "synthetic-kernel",
+      "the correctly rounded square-root authority at the top of the binary64 range")
+expect("GUARD-SQRT-BOUNDARIES ulp(DBL_MAX) is 2^971",
+       ulp(DBL_MAX) == F(2) ** 971, "the spacing that fixes the overflow midpoint")
+over_mid = DBL_MAX + F(2) ** 970
+below_mid = DBL_MAX + F(2) ** 970 - 1
+expect("GUARD-SQRT-BOUNDARIES the overflow midpoint is half an ulp",
+       over_mid - DBL_MAX == ulp(DBL_MAX) / 2,
+       "DBL_MAX + 2^970, not DBL_MAX + 2^971")
+expect("GUARD-SQRT-BOUNDARIES DBL_MAX^2 roots to DBL_MAX",
+       sqrt_round((DBL_MAX * DBL_MAX).numerator, 1) == DBL_MAX,
+       "the largest finite square is inside the authority")
+expect("GUARD-SQRT-BOUNDARIES (DBL_MAX + 2^970)^2 rounds to infinity",
+       sqrt_round((over_mid * over_mid).numerator, 1) is None,
+       "exactly the overflow midpoint is already past the largest finite value")
+expect("GUARD-SQRT-BOUNDARIES (DBL_MAX + 2^970 - 1)^2 roots to DBL_MAX",
+       sqrt_round((below_mid * below_mid).numerator, 1) == DBL_MAX,
+       "one integer below the midpoint still lands on DBL_MAX")
+guard("GUARD-SQRT-TIE", "synthetic-kernel",
+      "ties-to-even on an exact square-root midpoint: decode()'s odd-trimmed "
+      "significand can never exercise this")
+tie_a = F(3)
+tie_lo = neighbours(tie_a)[0]
+tie_mid = (tie_lo + tie_a) / 2
+tie_value = sqrt_round((tie_mid * tie_mid).numerator, (tie_mid * tie_mid).denominator)
+expect("GUARD-SQRT-TIE the midpoint is exactly halfway",
+       tie_mid * 2 == tie_lo + tie_a and tie_mid != tie_a and tie_mid != tie_lo,
+       "mid = (predecessor(3) + 3)/2 is not itself a binary64 value")
+expect("GUARD-SQRT-TIE the even significand wins", tie_value == tie_a,
+       "sqrt_round(mid^2) = 3.0, whose 53-bit significand 3 * 2^51 is even")
+expect("GUARD-SQRT-TIE the result significand is even", significand_parity(tie_value) == 0,
+       "the 53-bit significand, not decode()'s odd-trimmed one")
+expect("GUARD-SQRT-TIE the predecessor significand is odd", significand_parity(tie_lo) == 1,
+       "predecessor(3) = (3 * 2^51 - 1) * 2^-51 has an odd significand")
 r = case("INSUFFICIENT-OBSERVATIONS", [F(1)], [F(1)], [F(0)], ALL, "identity",
-         "curve.insufficient_samples", {}, [], "N = 1 is below the accepted minimum")
+         "curve.insufficient_samples", {}, [], "N = 1 is below the accepted minimum",
+         kind="synthetic-kernel")
 expect("INSUFFICIENT-OBSERVATIONS precedes verification",
        "verdict" not in r, "validation runs before verification")
 r = case("MISALIGNED-RESIDUALS", [F(1), F(2), F(3)], [F(1), F(2), F(3)], [F(0), F(0)],
          ALL, "identity", "curve.residual_sequence_misaligned", {}, [],
-         "the stored residual sequence has the wrong length")
+         "the stored residual sequence has the wrong length", kind="synthetic-kernel")
 expect("MISALIGNED-RESIDUALS precedes verification", "verdict" not in r,
        "length validation runs before the predicate")
 r = case("NONFINITE-INPUT", [F(1), F(2), F(3)], [F(1), "nan", F(3)], [F(0), F(0), F(0)],
          ALL, "identity", "curve.non_finite_input", {}, [],
-         "a non-finite fitted value is rejected before any accumulation")
+         "a non-finite fitted value is rejected before any accumulation",
+         kind="synthetic-kernel")
 expect("NONFINITE-INPUT precedes verification", "verdict" not in r,
        "finiteness validation runs before the predicate")
 
@@ -909,10 +1439,65 @@ expect("REPRESENTABILITY-SST-R2 independent of the residual magnitude",
        "SST depends only on the observations")
 rmse = sqrt_round(r["accum"]["B"], 3 * 2 ** SQUARE_UNIT)
 print("  NOTE      accepted RMSE authority on the same accumulator = %s" % fmt(mp(rmse), 12))
+exact_meansq = F(r["accum"]["B"], 3 * 2 ** SQUARE_UNIT)
 expect("REPRESENTABILITY RMSE is representable while SSE is not",
        rmse == DBL_MAX, "sqrt_round(B, N * 2^2148) = DBL_MAX exactly")
-expect("REPRESENTABILITY RMSE is never recomputed by T7.4", True,
-       "the design reads CurveFitResult.ResidualRootMeanSquare; the figure above is a consistency check")
+expect("REPRESENTABILITY RMSE squared brackets the exact mean square",
+       rmse is not None and abs(rmse * rmse - exact_meansq) <= ulp(rmse) * rmse,
+       "rmse^2 - mean square = %s ; one ulp of rmse times rmse = %s"
+       % (fmt(mp(abs(rmse * rmse - exact_meansq)), 12), fmt(mp(ulp(rmse) * rmse), 12)))
+expect("REPRESENTABILITY RMSE needs no published SSE",
+       "sse" not in r["publish"],
+       "the accepted owner reads CurveFitResult.ResidualRootMeanSquare; SSE is unpublishable here")
+expect("REPRESENTABILITY RMSE roots the mean square, not the sum",
+       sqrt_round(r["accum"]["B"], 2 ** SQUARE_UNIT) is None,
+       "rooting the SSE accumulator instead of the mean square overflows, so the "
+       "accepted figure cannot be derived from a published SSE")
+
+# ------------------------------- exact moment reuse across sst and r2
+tiny = F(2) ** -537
+ys = [F(0), tiny, 2 * tiny]
+fit = [-DBL_MAX, tiny, 2 * tiny]
+res_ = [DBL_MAX, F(0), F(0)]
+r_sst = case("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST", ys, fit, res_, ("sst",),
+             {"mode": "predicate", "retained": "none"}, "success",
+             {"sst": F(2) ** -1073}, ["curve.source_identity_unverified"],
+             "C = 6 * 2^1074, so SST = 2^-1073 is a representable nonzero subnormal")
+expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST exact C",
+       r_sst["accum"]["C"] == 6 * 2 ** 1074, "C = 6 * 2^1074 in 2^-2148 units")
+expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST SST publishes 2^-1073",
+       r_sst["publish"]["sst"] == F(2) ** -1073 and r_sst["publish"]["sst"] != 0,
+       "a representable subnormal figure, not an underflow")
+expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST no residual accumulator",
+       "B" not in r_sst["accum"] and "NB" not in r_sst["accum"],
+       "an sst-only selection never builds B or N*B")
+expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST no r2 rational",
+       "r2" not in r_sst["exact"], "no signed-rational conversion is attempted")
+r_r2 = case("SST-PUBLISHABLE-R2-UNREPRESENTABLE-R2", ys, fit, res_, ("r2",),
+            {"mode": "predicate", "retained": "none"}, "curve.numerical_failure", {},
+            ["curve.source_identity_unverified"],
+            "the same data: R2 = (C - N*B)/C is about -2^3122, not a finite binary64")
+expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-R2 failure reason",
+       r_r2.get("reason") == "r-squared rational not representable",
+       "the exact rational is finite but far outside the binary64 range")
+expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-R2 exact magnitude",
+       r_r2["exact"]["r2"] is not None and -(F(2) ** 3122) < r_r2["exact"]["r2"] < -(F(2) ** 3120),
+       "B = (2^53-1)^2 * 2^4090, so 1 - N*B/C is about -2^3121")
+expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE the SST-only success is unaffected",
+       r_sst["code"] == "success" and r_r2["code"] == "curve.numerical_failure",
+       "the unrequested R-squared is never guarded or converted on an sst-only path")
+r_nog = case("SELECTION-SST-NO-R2-GUARD", ys, fit, res_, ("sst",),
+             {"mode": "predicate", "retained": "none"}, "success",
+             {"sst": F(2) ** -1073}, ["curve.source_identity_unverified"],
+             "sst selected, r2 unselected: the R-squared machinery never runs")
+expect("SELECTION-SST-NO-R2-GUARD no N*B accumulator",
+       "NB" not in r_nog["accum"], "accumulators %s" % ",".join(sorted(r_nog["accum"])))
+expect("SELECTION-SST-NO-R2-GUARD no r-squared numerator",
+       "r2" not in r_nog["exact"] and "B" not in r_nog["accum"],
+       "no magnitude-plus-sign numerator and no signed-rational conversion exist")
+expect("SELECTION-SST-NO-R2-GUARD C is the only moment figure built",
+       set(r_nog["accum"]) == {"S", "Q", "NQ", "SS", "C"},
+       "the accepted central-moment primitives only")
 
 # --------------------------------------------------------- selection semantics
 ys = [F(1), F(2), F(3)]
@@ -935,6 +1520,8 @@ expect("SELECTION-SST-ONLY verdict", r["verdict"] == "consistent_not_verified",
 # ------------------------------------------------------------------- summary
 print("=== summary ===")
 print("fixtures executed = %d" % FIXTURE_COUNT[0])
+for kind_name in sorted(KIND_COUNT):
+    print("fixtures by kind : %-18s %d" % (kind_name, KIND_COUNT[kind_name]))
 print("mandatory checks executed = %d" % CHECKS)
 if FAILURES:
     print("FAILURES = %d" % len(FAILURES))

@@ -1895,3 +1895,107 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   suite remains the accepted T7.3 suite at `1224` tests per platform. T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including
   T2.6) remain accepted and closed and are not reopened; T8, package publication and release tagging remain
   unauthorized.
+## 2027-01-02 — T7.4-CP0-R1 targeted architectural and numerical contract refinement (F160–F164 resolved, planning artefacts and independent references only, implementation not authorized)
+
+- **Authorization.** The T7.4-CP0 architectural direction is accepted in principle. This round is
+  restricted to planning documents and independent numerical reference artefacts against the
+  reviewed head `4cd13546c9a4e6e8476839dbad35d11393a9f51a`. Production implementation and
+  production unit-test changes are not authorised and none was made.
+
+- **F160 source verification.** `CurveSourceVerificationMode` becomes a four-member enum
+  (`NotRequested`, `ConsistencyPredicate`, `ReferenceIdentity`, `Automatic`) and design §5 now
+  carries a total mode × retention × compatibility decision table. An explicit `ReferenceIdentity`
+  request with missing or foreign retention returns `curve.source_series_mismatch` with no
+  predicate fallback; `Automatic` rejects a retained-but-different source rather than silently
+  weakening the request; `NotRequested` never publishes source-dependent SST or R² and instead fails
+  eagerly with the new `curve.source_verification_required` at validation precedence step 3, ahead
+  of preflight, admission and any scan. Compatibility compares the observation count, both unit
+  strings and the ordered coordinates against `CurveFitResult.IndependentValues` before any
+  observation is read, and the residual predicate uses binary64 bitwise equality, so `+0.0` and
+  `-0.0` are different. Residual-only selection never verifies. Twelve reference fixtures cover
+  retained identity, distinct-but-consistent sources, retained-source mismatch, identity not
+  retained, coordinate mismatch, reordered and repeated coordinates, unit mismatch, attempted
+  unverified source-dependent analysis, and signed-zero coordinates and residuals.
+
+- **F161 numerical authority reconciliation.** N-3 is corrected: SST is the total sum of squared
+  deviations about the observation mean, published as `SST = C / (N * 2^2148)`, with
+  `R² = (C - N*B) / C` unchanged. Signed source accumulation uses the accepted
+  `ExactBinary64Accumulator.TryAdd` (new decision N-1a); no signed accumulator was invented.
+  Design §4.4a separates the execution paths: SSE and MAE over the retained residual sequence,
+  SST-only through the accepted central-moment primitives without ever building `B` or `N*B`,
+  R²-only through `TrendR2Calculator.TryEvaluate`, combined selection reusing one `C`, and `None`
+  reading nothing. An unrequested R² can never make a representable SST-only request fail; the
+  witness observations `0, 2^-537, 2*2^-537` with stored residuals `DBL_MAX, +0, +0` give
+  `C = 6*2^1074`, so `SST = 2^-1073 = 9.881312916824930883531376e-324` publishes as a
+  representable subnormal while `B = (2^53-1)^2 * 2^4090` makes R² about
+  `-3.27051742448969210401928634686e+939`, which is not a finite binary64 value. Negative
+  R² remains `Available` with `curve.r_squared_below_zero`, constant observations remain
+  mathematically undefined, and the accepted RMSE owner is read rather than recomputed.
+
+- **F162 resource and execution inventory.** `AnalysisEstimateVersion = 5` is restated from the
+  actual allocation and execution plan. Unit strings carry a saturating `2·Σlen` charge
+  (`Σlen = 104`, charge `208` in the worked examples) only when a source-dependent metric is
+  selected; the `6·N` stored finiteness scans are gated on any selection and the `3·N`
+  observation scan on source dependency; the `3·N` coordinate comparison and `3·N` residual
+  predicate are charged separately; identity verification is `O(1)` and predicate verification
+  `O(N)` (R-3a); `None` performs no scan at all (R-3b), charging the contract rather than the
+  scan. `N` is always `fit.Count` and compatibility precedes the scan, so a large caller
+  sequence is rejected at an integer comparison and never scanned under a fit-count estimate.
+  Six named checkpoints with 4096-element bounded-interval execution checks, phase order,
+  failure precedence and final publication checking are fixed, and up to three warning objects
+  with their immutable publication storage are itemised. The boundary table is recalculated to
+  a ceiling of `6064` bytes, admitted at `MaxMemoryMegabytes = 1`; versions 2, 3 and 4 are
+  byte-identical.
+
+- **F163 independent reference integrity.** `scripts/t7-4-cp0-numerical-reference.py` was rewritten
+  rather than patched. The transcript now prints a `VERIFY` line per fixture recording the
+  individual `identity`, `count`, `units`, `coordinates` and `predicate` decisions actually
+  attempted (`None` where a mode never attempts one), together with both unit pairs and the
+  observation and fit-stored coordinates with bit patterns. Signed zero is preserved in
+  bitwise comparison and in publication. Capacity fixtures use the actual scaled integers `N*Q`
+  and `S²` with `u = (2^53-1)*2^2045`, bounded by the supported observation-count range:
+  at `N = 2^31 - 1` the worst-case operands occupy 4258 of the 4288 moment bits, leaving 30
+  bits of headroom, so the accumulator guards are defensive rather than reachable. The
+  square-root overflow midpoint is corrected to `DBL_MAX + 2^970` (half of `ulp(DBL_MAX) = 2^971`)
+  and the tie-breaking parity is read from the 53-bit binary64 significand rather than from
+  `decode()`'s odd-trimmed value. Always-true assertions were removed, unrequested metrics and
+  atomic failure publication are asserted explicitly, and every fixture is labelled
+  `public-api` or `synthetic-kernel`. Degree-62 compatibility is exercised on the public path
+  by `DEG62-NONZERO-RESIDUALS` and its degree-0 and degree-1 companions. Actual counts are
+  `50` fixtures (`43` public-api, `7` synthetic-kernel) and `574` mandatory checks with `0`
+  failures; the CP0 counts of `28` fixtures and `331` checks are superseded and appear nowhere
+  in the committed artefacts. The regenerated transcript is `338887` bytes over `1585` CRLF
+  lines, ASCII only, SHA-256 `77d31fdc49e45fecd910e1aa7890447ee141cdda6f35ef9ff6b365660a413c79`,
+  byte-identical across the two runs made in this round.
+
+- **F164 API and validation consistency.** One policy is selected for the invalid enum and the
+  invalid mask: the accepted eager `ArgumentOutOfRangeException` at construction (P-1a). `CurveFitQualitySelection`
+  is declared with `[Flags]` and `All = (1 << 4) - 1`. Every options accessor is `{ get; }`, with
+  values supplied as constructor parameters, so no `init;` accessor exists. The public surface is
+  exactly `Analyze(CurveFitResult, ObservationSet, CurveFitQualityOptions, NumericContext) ->
+  NumericResult<CurveFitQualityResult>` and no other call form is documented. Warning order and
+  failure-warning publication are fixed, so a verification warning raised before a metric failure
+  is published with the failure. `INSUFFICIENT-OBSERVATIONS`, `MISALIGNED-RESIDUALS` and
+  `NONFINITE-INPUT` are reclassified `synthetic-kernel`: the accepted `CurveFitResult` constructor
+  is `internal`, enforces `count >= max(2, degree + 1)` and one-to-one alignment, and does not
+  validate finiteness of the fitted or residual arrays, so those states are unreachable through
+  the public entry point and are tested against internal primitives only. The final T7.4 package
+  consumer must exercise the new public diagnostics, including an explicit selection narrower
+  than `All`, `ReferenceIdentity` and `ConsistencyPredicate` on a fit that retains its source.
+
+- **Artefact reconciliation.** `docs/T7.4-CP0-R1-REVIEW-REFINEMENT.md` records the F160–F164
+  dispositions. `docs/T7.4-CP0-DESIGN.md`, `docs/T7.4-NUMERICAL-REFERENCES.md` and
+  `docs/T7.4-IMPLEMENTATION-PLAN.md`, the generator and the committed transcript are reconciled
+  in full; the CP0 transcript was replaced rather than appended to.
+
+- **Restrictions preserved.** No production source or production test change, no reopening of
+  T0–T7.3, no mathematical scope expansion, no dependency, package-version, licensing or
+  serialization change, no T8 authorization and no package publication. The recommendation to
+  transition TensorSpace into a stable foundational-library maintenance phase after final T7
+  acceptance is preserved unchanged.
+
+- **Status.** **T7.4-CP0-R1 is delivered for independent architectural review; it is not accepted
+  and no production implementation is authorized or begun.** No production source and no test
+  changed in this delivery, so the hosted suite remains the accepted T7.3 suite at `1224` tests
+  per platform. T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed
+  and are not reopened; T8, package publication and release tagging remain unauthorized.
