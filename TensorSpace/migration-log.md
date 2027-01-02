@@ -2248,7 +2248,11 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   step `success` (setup, restore, build, test, pack, scientific smoothing consumer, external NuGet consumer). Each job reports
   a Release build with zero warnings and zero errors, 1,320 tests per platform (Core 34, SignalProcessing 1,262,
   Serialization.Json 24) with zero failures and zero skips, three `net10.0` version 1.0.0 packages, and the T7.4
-  goodness-of-fit consumer line followed by `External package consumer passed using package references only.`
+  goodness-of-fit consumer line followed by `External package consumer passed using package references only.` The
+  evidence-recording commit `08eb5d7a40695f430f295faef2b623403e44cfe0` is itself green on the same workflow at
+  [TensorSpace CI #188](https://github.com/MarbleTree/TensorSpace/actions/runs/53307866593), Windows job
+  [165088107437](https://github.com/MarbleTree/TensorSpace/actions/runs/53307866593/job/165088107437) and Ubuntu job
+  [165088107707](https://github.com/MarbleTree/TensorSpace/actions/runs/53307866593/job/165088107707).
 
 - **Status.** **T7.4 is delivered as an implementation candidate for architectural and implementation review; neither T7.4
   nor the T7 architecture as a whole is recorded as accepted.** T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6)
