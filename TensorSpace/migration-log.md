@@ -2173,3 +2173,76 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   implementation is authorised or begun.** T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6) remain accepted and closed
   and are not reopened; U-7 (source fingerprinting), U-8 (adjusted R² and other inference statistics) and U-9 (batch goodness-of-fit
   analysis and other model families) remain deferred; T8, package publication and release tagging remain unauthorized.
+
+## 2027-01-05 — T7.4 goodness-of-fit diagnostics implementation (production implementation, tests, references and validation)
+
+- **Authorization.** T7.4-CP0-R3 is architecturally accepted subject to binding implementation conditions A, B and C, and
+  production implementation is authorized from the reviewed baseline `24535ccdf6afd9092813676d236e2c931c34c466`, verified
+  green on hosted [TensorSpace CI #186](https://github.com/MarbleTree/TensorSpace/actions/runs/53198327894) at 1,224 tests
+  per platform with zero failures, skips, warnings or errors. No additional CP0 planning round was required.
+
+- **Delivered surface.** `CurveFitQualitySelection` (flags with `None`, the four metrics and `All`, plus the internal
+  conversion order `SSE → SST → R² → MAE`), `CurveFitQualityOptions` (sealed record over the selection and the
+  verification mode, with eager `ArgumentOutOfRangeException` validation), `CurveSourceVerificationMode`,
+  `CurveSourceVerificationVerdict`, `CurveFitQualityResult` (closed immutable carrier with the copied RMSE authority and
+  the fit's own diagnostics) and `CurveFitQualityAnalyzer` (preflight, conflict probe, fit invariants, compatibility
+  validation, finiteness validation, verification, accumulation, conversion, publication). Five additive
+  `CurveModelErrorCodes` members were introduced; `CurveResourceEstimator.AnalysisEstimateVersion` is now 5 with
+  `AnalysisWorkUnits` and `AnalysisMemoryBytes`. `TrendR2Calculator`, `ExactBinary64Accumulator`, `FixedBinary64Math`,
+  the accepted fit path, the RMSE authority, source-retention semantics and estimator versions 2, 3 and 4 are unchanged.
+
+- **Condition A (numerical authority).** The conversion and failure order is `SSE → SST → R² → MAE` and the first
+  unrepresentable selected metric aborts publication with no partial result. The accepted R3 combined SST/R² sequence is
+  used verbatim, with `C = N·Q − S²` formed once by the SST conversion and again inside the accepted owner, and that
+  recomputation is charged as a second `4623`-unit composition. Negative-zero publication is preserved
+  (`0x8000000000000000` for the exact figure −2⁻²¹⁴⁹) and the canonical P-17c warning order
+  `curve.source_identity_unverified`, `curve.r_squared_below_zero`, `curve.nonzero_underflow` is asserted on success and
+  failure alike. Validation-stage failures publish no warnings.
+
+- **Condition B (reference and public-path integrity).** The eight new suites separate public-path evidence from
+  synthetic-kernel evidence: `CurveFitQualityOptionsTests`, `CurveFitQualityMetricTests`,
+  `CurveFitQualityVerificationTests`, `CurveFitQualityAdmissionTests` and `CurveFitQualityExecutionTests` consume
+  `CurveRegressor` output and pass `fit.Source` wherever the identity tier is under test, while
+  `CurveFitQualityExtremeTests` and `CurveFitQualityKernelTests` construct carriers through the internal constructor and
+  state why they are internal numerical evidence. The reference generator machine-derives each fixture's carrier
+  classification (27 `public-api`, 37 `synthetic-kernel`) and fails on an unreachable `public-api` fixture, so
+  constructor-shape compatibility is never treated as reachability. The PERFECT-LINEAR fixture's degree and construction
+  evidence are recorded and a new `LS-DEG1-NONZERO-RESIDUALS` public-path witness supplies genuinely non-zero solver
+  residuals; no test requires a degree-62 fit to succeed against the accepted rank and conditioning policy. The four
+  F169 denominator witnesses are reproduced directly, including MAE with different caller and fit counts and `None`
+  selection with a singleton caller, and an explicit `ConsistencyPredicate` request performs the declared verification
+  path even when the retained source is the supplied object, publishing `ConsistentNotVerified` with
+  `curve.source_identity_unverified`.
+
+- **Condition C (version-5 resource reconciliation).** The per-element signed source-moment charge is the accepted
+  helpers' bounded work, `ExactBinary64Accumulator.TryAdd` 141 plus `FixedBinary64Math.TryAddSquare` 69, giving `210·N`
+  instead of the CP0-R3 `104·N`. The rational conversion charges are derived from the converter's bounded search,
+  comparison and limb-processing operations (`63·141 + 140 = 9023` unsigned, `63·137 + 136 = 8767` signed) rather than
+  from the 68-limb workspace length. The signed source-moment memory row now accounts for both potentially simultaneous
+  34-limb `ExactBinary64Accumulator.Update` stack buffers (`536 + 272 + 544 + 16 = 1368` bytes), and the itemized rows
+  are residual-square `552`, source-moment `1368`, central-moment scratch `1072`, R² scratch `1072`, absolute-deviation
+  `280` and conversion workspace `568`. The recomputed published rows are `77899/6672`, `78499/6672`, `66326/6672`,
+  `29154/3160`, `36462/4768`, `27759/4768`, `14495/6392`, `9281/2880` and `96/736`; the version-5 memory ceiling is
+  6,672 bytes, below the smallest legal one-megabyte budget, so the memory arm is defensive while the work arm is
+  boundary-exact and exercised at `47046` for the five-observation all-four identity request. Saturating arithmetic and
+  the distinction between estimator-only and executable admission evidence are preserved, and versions 2, 3 and 4 are
+  untouched.
+
+- **Validation evidence.** 960 new cases were added across the eight planned suites without weakening or removing any
+  accepted regression test. Local Release validation reports 1,320 tests (Core 34, SignalProcessing 1,262,
+  Serialization.Json 24) with zero failures, zero skips and a build with zero warnings and zero errors. The independent
+  reference `scripts/t7-4-cp0-numerical-reference.py` was regenerated after the implementation refinements and re-run
+  byte-identically: 64 fixtures, 866 mandatory checks, 475,595 bytes, SHA-256
+  `e3b0556e3d99bbf9386a975734bc59a42c4d5cfc870269e4add2dc063e2010d9`. The plan's step-6 byte-identity requirement against
+  the CP0-R3 artefact is superseded by the new fixtures, the classification audit and the recomputed rows, and the
+  supersession is recorded in `docs/T7.4-NUMERICAL-REFERENCES.md` section 9. `scripts/validate-external-consumer.ps1`
+  now exercises the new public analysis API from packed packages only, in an isolated package cache, with a narrower-than-`All`
+  residual pair, the identity tier and the predicate tier. `docs/T7.4-VALIDATION.md` records the dispositions of conditions
+  A–C, the test inventory, the reference reconciliation and the implementation decisions (no `AlgorithmDescriptor`;
+  defensive guards proven through the accepted carrier).
+
+- **Status.** **T7.4 is delivered as an implementation candidate for architectural and implementation review; neither T7.4
+  nor the T7 architecture as a whole is recorded as accepted.** T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6)
+  remain accepted and closed and are not reopened; U-7, U-8 and U-9 remain deferred; T8, package publication and release
+  tagging remain unauthorized; package version 1.0.0, Apache-2.0 licensing and the `Copyright (c) 2026 Sang Lee` header are
+  unchanged.

@@ -497,6 +497,105 @@ CANONICAL_WARNINGS = ("curve.source_identity_unverified",
                       "curve.r_squared_below_zero", "curve.nonzero_underflow")
 
 
+def minimal_polynomial_degree(values):
+    """The exact minimal degree of a polynomial in the stored (equally spaced) coordinates
+    that reproduces the stored fitted sequence, computed with integer forward differences.
+    A vanishing m-th difference sequence means the values are a polynomial of degree m - 1."""
+    diffs = list(values)
+    if all(d == 0 for d in diffs) or all(d == diffs[0] for d in diffs):
+        return 0
+    for order in range(1, len(values)):
+        diffs = [diffs[i + 1] - diffs[i] for i in range(len(diffs) - 1)]
+        if all(d == 0 for d in diffs):
+            return order - 1
+    return len(values) - 1
+
+
+def derived_fitted_degree(fitted):
+    """The minimal polynomial degree of the stored fitted sequence, or None when the sequence
+    carries a non-numeric sentinel the audit cannot evaluate."""
+    values = []
+    for v in fitted:
+        if isinstance(v, F):
+            values.append(v)
+        elif isinstance(v, (int, float)):
+            values.append(F(v))
+        else:
+            return None
+    return minimal_polynomial_degree(values)
+
+
+def reachability(ys, fitted, residuals, degree):
+    """Condition-B classification audit.  Constructor shape is necessary but is not proof
+    that the carrier can be accepted-regressor output, because the accepted CurveFitResult
+    constructor is internal and the only public source of a fit is the regressor itself.  Two
+    facts about the carrier are therefore checked exactly: the stored fitted sequence is a
+    polynomial of degree at most the declared degree in the stored coordinates, and the stored
+    residual sequence is orthogonal to that polynomial space, which is the accepted least-squares
+    optimality condition for the fit's own implied observations.  The third fact, whether the
+    supplied observations agree with the stored residuals, is the verification predicate's subject
+    and is printed rather than required: a mismatch fixture is public-path evidence precisely
+    because its carrier is sound and its observations are not.  The check is necessary, not
+    sufficient: the accepted rank and conditioning policy may still decline to produce such
+    a fit, which is why the degree-62 shapes stay synthetic-kernel evidence."""
+    n = len(residuals)
+    def as_fraction(v):
+        if isinstance(v, F):
+            return v
+        if isinstance(v, (int, float)):
+            return F(v)
+        return None
+    fit_f = [as_fraction(v) for v in fitted]
+    res_f = [as_fraction(v) for v in residuals]
+    if None in fit_f or None in res_f:
+        return False, -1, False
+    ys_f = [as_fraction(v) for v in ys]
+    consistent_ok = (len(ys) == len(fitted) == len(residuals)
+                     and all(v is not None and res_f[i] == v - fit_f[i]
+                             for i, v in enumerate(ys_f)))
+    dmin = derived_fitted_degree(fitted)
+    if dmin is None:
+        return consistent_ok, -1, False
+    optimal_ok = dmin <= degree and all(
+        sum(res_f[i] * (i ** k) for i in range(n)) == 0
+        for k in range(degree + 1))
+    return consistent_ok, dmin, optimal_ok
+
+
+def least_squares_model(ys, degree):
+    """The exact least-squares polynomial model of degree at most ``degree`` for the observations
+    ``ys`` at the coordinates range(len(ys)), solved from the normal equations with exact rationals.
+    The returned fitted and residual sequences are consistent by construction with an accepted
+    least-squares model, which is what the public-api classification requires: the carrier is
+    not merely constructor-shaped, it is the model the accepted regressor would publish."""
+    n = len(ys)
+    m = degree + 1
+    a = [[sum(F(i) ** (r + c) for i in range(n)) for c in range(m)] for r in range(m)]
+    b = [sum(ys[i] * (F(i) ** r) for i in range(n)) for r in range(m)]
+    for col in range(m):
+        pivot = None
+        for row in range(col, m):
+            if a[row][col] != 0:
+                pivot = row
+                break
+        if pivot is None:
+            raise ValueError("singular normal-equation matrix")
+        a[col], a[pivot] = a[pivot], a[col]
+        b[col], b[pivot] = b[pivot], b[col]
+        for row in range(m):
+            if row == col:
+                continue
+            if a[row][col] != 0:
+                factor = a[row][col] / a[col][col]
+                for k in range(col, m):
+                    a[row][k] -= factor * a[col][k]
+                b[row] -= factor * b[col]
+    coeffs = [b[i] / a[i][i] for i in range(m)]
+    fitted = [sum(coeffs[k] * (F(i) ** k) for k in range(m)) for i in range(n)]
+    residuals = [ys[i] - fitted[i] for i in range(n)]
+    return fitted, residuals
+
+
 def canonical_warnings(codes):
     """P-17: the published warning set, deduplicated and in table order.
 
@@ -831,7 +930,7 @@ def ulp(v):
 
 
 def case(tag, ys, fitted, residuals, selection, verification, code, values, warnings,
-         note="", verdict=None, degree=0, kind="public-api", published_bits=None,
+         note="", verdict=None, degree=None, kind="public-api", published_bits=None,
          count=None):
     """Run one analysis case through the object model, print every figure and assert
     the predeclared expectation.  `verification` is the legacy shorthand ("identity"
@@ -839,9 +938,15 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
     `kind` separates public-api fixtures (reachable through the accepted public
     constructors feeding the public Analyze) from synthetic-kernel fixtures (a
     defensive internal guard or a reference-model path no accepted constructor can
-    produce)."""
+    produce).  `degree` defaults to None, which means the degree is derived from the
+    stored fitted sequence rather than asserted: the degree a fixture carries is
+    construction evidence, not a free-form claim (F170, condition B)."""
     sel = tuple(selection)
     spec = verification_spec(verification, len(ys))
+    declared_degree = degree
+    derived_degree = derived_fitted_degree(fitted)
+    if degree is None:
+        degree = derived_degree if derived_degree is not None else 0
     obs = ObservationSet(spec["x"], ys, spec["units"][0], spec["units"][1])
     source = obs
     if spec["retained"] == "none":
@@ -862,6 +967,9 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
     print("  INPUT     N = %d ; degree = %d ; verification mode = %s ; retention = %s ; selection = %s"
           % (n, degree, spec["mode"], spec["retained"],
              "+".join(METRIC_NAMES[m] for m in METRIC_ORDER if m in sel) or "None"))
+    print("  DEGREE    declared = %s ; minimal degree of the stored fitted sequence = %s"
+          % (declared_degree if declared_degree is not None else "(derived)",
+             derived_degree if derived_degree is not None else "(not evaluated)"))
     print("  INPUT     observation units = %s / %s ; fit units = %s / %s"
           % (spec["units"][0], spec["units"][1], spec["fit_units"][0], spec["fit_units"][1]))
     print("  INPUT     observations y = %s" % value_list(ys))
@@ -874,6 +982,11 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
     carrier_ok = fit.constructor_accepted()
     print("  CARRIER     accepted by the accepted constructor = %s"
           % ("yes" if carrier_ok else "no"))
+    residual_ok, dmin, optimal_ok = reachability(ys, fitted, residuals, degree)
+    print("  REACHABLE   observations agree with stored residuals = %s ; minimal fitted degree = %d of "
+          "declared %d ; stored model is least-squares optimal = %s"
+          % ("yes" if residual_ok else "no", dmin, degree,
+             "yes" if optimal_ok else "no"))
     v = res.get("verification")
     if v:
         print("  VERIFY    identity = %s ; count = %s ; units = %s ; coordinates = %s ; predicate = %s"
@@ -923,6 +1036,12 @@ def case(tag, ys, fitted, residuals, selection, verification, code, values, warn
             "the stored independent, fitted and residual sequences")
            if kind == "public-api" else
            "a synthetic-kernel fixture must state why it is not public-path evidence")
+    expect("%s carrier reachability" % tag,
+           (carrier_ok and optimal_ok) if kind == "public-api" else bool(note),
+           ("constructor shape is necessary but not sufficient: a public-api carrier must also be "
+            "consistent with an accepted least-squares model, so the stored fitted sequence is a "
+            "polynomial of degree at most the declared degree and the stored residual sequence is "
+            "orthogonal to that space"))
     if "verdict" in res:
         expect("%s verdict" % tag, res["verdict"] == (verdict or expected_verdict(spec, sel)),
                "mode %s ; retained %s ; source-dependent %s"
@@ -1108,13 +1227,39 @@ res_ = [F(0), F(0), F(0), F(-1)]
 r = case("NONZERO-RESIDUALS", ys, fit, res_, ALL, "predicate", "success",
          {"sse": F(1), "sst": F(5), "r2": "rounded-ref", "mae": F(1, 4)},
          ["curve.source_identity_unverified"],
-         "one unit residual; every figure is exactly representable")
+         "one unit residual; every figure is exactly representable.  Synthetic-kernel: the "
+         "stored model is not the least-squares model of its own implied observations, so this "
+         "is diagnostic-kernel evidence for the arithmetic of the analysis path, not evidence "
+         "of accepted-regressor output",
+         kind="synthetic-kernel")
 expect("NONZERO-RESIDUALS R2 is the exact signed rational", r["publish"]["r2"] == rnd(F(4, 5)),
        "C = 20, B = 4 in 2^-2148 units, N = 4, so R2 = (20 - 16) / 20 = 4/5")
 expect("NONZERO-RESIDUALS predicate holds", r["verdict"] == "consistent_not_verified",
        "fl(y - yhat) == r at every index, but identity is not claimed")
 expect("NONZERO-RESIDUALS MAE is exact", r["publish"]["mae"] == F(1, 4),
-       "A = 1 in 2^-1074 units, N = 4, so MAE = 1/4 exactly")
+        "A = 1 in 2^-1074 units, N = 4, so MAE = 1/4 exactly")
+
+# ------------------------------- least-squares model on the public path (condition B)
+ys = [F(3, 2), F(3, 2), F(5, 2), F(9, 2)]
+ls_fit, ls_res = least_squares_model(ys, 1)
+r_ls = case("LS-DEG1-NONZERO-RESIDUALS", ys, ls_fit, ls_res, ALL, "predicate", "success",
+            {"sse": F(1), "sst": F(6), "r2": rnd(F(5, 6)), "mae": F(1, 2)},
+            ["curve.source_identity_unverified"],
+            "public-api evidence: the stored model is the exact least-squares line of these "
+            "observations, so the carrier is consistent with accepted-regressor output rather "
+            "than merely constructor-shaped", degree=1)
+expect("LS-DEG1-NONZERO-RESIDUALS the residual sequence is orthogonal to the model space",
+        sum(ls_res) == 0 and sum(ls_res[i] * i for i in range(len(ls_res))) == 0,
+        "the exact least-squares condition: sum r = 0 and sum r*x = 0 for a degree-1 model")
+expect("LS-DEG1-NONZERO-RESIDUALS the model is not the interpolant",
+        ls_res != [F(0)] * len(ls_res),
+        "a degree-1 model over four observations leaves a nonzero residual sequence")
+expect("LS-DEG1-NONZERO-RESIDUALS every stored value is a binary64 value",
+        all(v.denominator & (v.denominator - 1) == 0 for v in ls_fit + ls_res + ys),
+        "the carrier stays inside the accepted value model, so the accumulators decode it exactly")
+expect("LS-DEG1-NONZERO-RESIDUALS R2 is the exact signed rational",
+        r_ls["exact"]["r2"] == F(5, 6),
+        "C = 24 and N*B = 4 in 2^-2148 units, so R2 = (24 - 4) / 24 = 5/6")
 
 # ------------------------------------------------------ constant observations
 ys = [F(7), F(7), F(7)]
@@ -1139,7 +1284,11 @@ r2 = case("CONSTANT-OBSERVATIONS-NONZERO-RESIDUAL", ys, [F(7), F(7), F(8)],
           {"sse": F(1), "sst": F(0),
            "r2": "undefined:analysis.constant_observations", "mae": rnd(F(1, 3))},
           ["curve.source_identity_unverified"],
-          "constant observations with a nonzero residual: R2 stays undefined")
+          "constant observations with a nonzero residual: R2 stays undefined.  Synthetic-kernel: "
+          "the stored model is not the least-squares model of its own implied observations, so "
+          "this is diagnostic-kernel evidence for the arithmetic, not evidence of accepted-regressor "
+          "output",
+          kind="synthetic-kernel")
 expect("CONSTANT-OBSERVATIONS-NONZERO-RESIDUAL undefined despite nonzero SSE",
        r2["metrics"]["r2"] == "undefined:analysis.constant_observations",
        "the undefined state is a property of C, never of the residual energy")
@@ -1162,7 +1311,10 @@ res_ = [F(10), F(-10), F(10)]
 r = case("NEGATIVE-R2", ys, fit, res_, ALL, "predicate", "success",
          {"sse": F(300), "sst": F(2), "r2": F(-149), "mae": F(10)},
          ["curve.source_identity_unverified", "curve.r_squared_below_zero"],
-         "the fit is worse than the mean; R2 is far below zero and retained")
+         "the fit is worse than the mean; R2 is far below zero and retained.  Synthetic-kernel: the "
+         "stored model is not the least-squares model of its own implied observations, so this is "
+         "diagnostic-kernel evidence for the arithmetic, not evidence of accepted-regressor output",
+         kind="synthetic-kernel")
 expect("NEGATIVE-R2 negative figure is retained", r["publish"]["r2"] == F(-149),
        "C = 6 and N*B = 900 in 2^-2148 units, so R2 = (6 - 900) / 6 = -149 exactly")
 expect("NEGATIVE-R2 no clamp", r["publish"]["r2"] < 0,
@@ -1180,7 +1332,11 @@ res_ = [F(1), F(1), F(1, 2 ** 26), F(0)]
 r = case("ROUNDED-QUOTIENT-DIVERGES", ys, fit, res_, ALL, "predicate", "success",
          {"sse": "rounded-ref", "sst": F(3), "r2": "rounded-ref",
           "mae": F(2 ** 27 + 1, 2 ** 28)}, ["curve.source_identity_unverified"],
-         "SSE and SST are each correctly rounded, but 1 - N*SSE/SST is a different figure")
+         "SSE and SST are each correctly rounded, but 1 - N*SSE/SST is a different figure.  "
+         "Synthetic-kernel: the stored model is not the least-squares model of its own implied "
+         "observations, so this is diagnostic-kernel evidence for the arithmetic, not evidence of "
+         "accepted-regressor output",
+         kind="synthetic-kernel")
 naive = bsub(F(1), bdiv(r["publish"]["sse"], r["publish"]["sst"]))
 exact_r2 = r["exact"]["r2"]
 published_r2 = r["publish"]["r2"]
@@ -1209,7 +1365,10 @@ res_ = [F(1), F(-1), F(0)]
 r = case("LARGE-OFFSET", ys, fit, res_, ALL, "predicate", "success",
          {"sse": F(2), "sst": F(2), "r2": F(0), "mae": "rounded-ref"},
          ["curve.source_identity_unverified"],
-         "observations near 1e15 with unit residuals: naive binary64 SST collapses")
+         "observations near 1e15 with unit residuals: naive binary64 SST collapses.  Synthetic-kernel: "
+         "the stored model is not the least-squares model of its own implied observations, so this is "
+         "diagnostic-kernel evidence for the arithmetic, not evidence of accepted-regressor output",
+         kind="synthetic-kernel")
 naive_q = badd(badd(bmul(y0, y0), bmul(y1, y1)), bmul(y2, y2))
 naive_s = badd(badd(y0, y1), y2)
 naive_c = bsub(bmul(naive_q, F(3)), bmul(naive_s, naive_s))
@@ -1232,7 +1391,10 @@ fit = [F(M) * F(2) ** 971, F(M - 1) * F(2) ** 971, -F(M) * F(2) ** 971]
 res_ = [F(0), F(2) ** 971, F(0)]
 r = case("EXTREME-MAE-ONLY", ys, fit, res_, ("mae",), "predicate", "success",
          {"mae": "rounded-ref"}, [],
-         "observations at DBL_MAX: MAE is representable, SSE and SST are not")
+         "observations at DBL_MAX: MAE is representable, SSE and SST are not.  Synthetic-kernel: the "
+         "extreme-value carriers are constructed, not accepted-regressor output, so they are internal "
+         "numerical evidence only",
+         kind="synthetic-kernel")
 expect("EXTREME-MAE-ONLY MAE is representable",
        r["publish"]["mae"] == rnd(F(2) ** 971 / 3),
        "A = 2^971 in 2^-1074 units, N = 3")
@@ -1244,20 +1406,29 @@ expect("EXTREME-MAE-ONLY no SSE rational is derived",
        "sse" not in r["exact"] and "sst" not in r["exact"],
        "the unrepresentable sums are never even computed on this path")
 r = case("EXTREME-SSE-ONLY", ys, fit, res_, SSE_ONLY, "predicate", "curve.numerical_failure",
-         {}, [],
-         "SSE alone is unrepresentable, so the operation fails")
+          {}, [],
+          "SSE alone is unrepresentable, so the operation fails.  Synthetic-kernel: the extreme-value "
+          "carrier is constructed, not accepted-regressor output, so it is internal numerical evidence "
+          "only",
+          kind="synthetic-kernel")
 expect("EXTREME-SSE-ONLY failure reason", r.get("reason") == "sse not representable",
        "the publication guard rejects the figure")
 expect("EXTREME-SSE-ONLY exact SSE retained internally", r["exact"]["sse"] == F(2) ** 1942,
        "the guard rejects publication, not computation")
 r = case("EXTREME-SST-ONLY", ys, fit, res_, ("sst",), "predicate", "curve.numerical_failure",
          {}, ["curve.source_identity_unverified"],
-         "SST = (8/3) * (2^53-1)^2 * 2^1942 is above DBL_MAX")
+         "SST = (8/3) * (2^53-1)^2 * 2^1942 is above DBL_MAX.  Synthetic-kernel: the extreme-value "
+         "carrier is constructed, not accepted-regressor output, so it is internal numerical evidence "
+         "only",
+         kind="synthetic-kernel")
 expect("EXTREME-SST-ONLY failure reason", r.get("reason") == "sst not representable",
        "the exact SST is retained but unpublishable")
 r = case("EXTREME-R2-ONLY", ys, fit, res_, ("r2",), "predicate", "success",
-         {"r2": F(1)}, ["curve.source_identity_unverified"],
-         "R2 is a ratio of same-unit quantities, so it is publishable here")
+          {"r2": F(1)}, ["curve.source_identity_unverified"],
+          "R2 is a ratio of same-unit quantities, so it is publishable here.  Synthetic-kernel: the "
+          "extreme-value carrier is constructed, not accepted-regressor output, so it is internal "
+          "numerical evidence only",
+          kind="synthetic-kernel")
 expect("EXTREME-R2-ONLY exact R2 is below one",
        r["exact"]["r2"] == 1 - F(3) / (8 * M * M),
        "R2 = 1 - N*B/C = 1 - 3/(8*(2^53-1)^2), a difference of about 2^-109")
@@ -1267,8 +1438,11 @@ expect("EXTREME-R2-ONLY R2 is publishable while SSE and SST are not",
        r["publish"]["r2"] == 1,
        "independent representability: the ratio survives, the two sums do not")
 r = case("EXTREME-ALL", ys, fit, res_, ALL, "predicate", "curve.numerical_failure",
-         {}, ["curve.source_identity_unverified"],
-         "the first unrepresentable metric aborts the whole publication")
+          {}, ["curve.source_identity_unverified"],
+          "the first unrepresentable metric aborts the whole publication.  Synthetic-kernel: the extreme-"
+          "value carrier is constructed, not accepted-regressor output, so it is internal numerical "
+          "evidence only",
+          kind="synthetic-kernel")
 expect("EXTREME-ALL failure reason", r.get("reason") == "sse not representable",
        "metric order sse, sst, r2, mae; sse fails first")
 expect("EXTREME-ALL nothing published", r["publish"] == {},
@@ -1291,7 +1465,10 @@ r = case("SUBNORMAL-RESIDUALS", ys, fit, res_, ALL, "predicate", "success",
          {"sse": F(0), "sst": F(0), "r2": F(-3, 2), "mae": MIN_SUBNORMAL},
          ["curve.source_identity_unverified", "curve.r_squared_below_zero",
           "curve.nonzero_underflow"],
-         "every observation is a minimum subnormal multiple; SSE and SST underflow, R2 does not")
+         "every observation is a minimum subnormal multiple; SSE and SST underflow, R2 does not.  "
+         "Synthetic-kernel: the subnormal carrier is constructed, not accepted-regressor output, so it "
+         "is internal numerical evidence only",
+         kind="synthetic-kernel")
 expect("SUBNORMAL-RESIDUALS exact SSE is nonzero", r["exact"]["sse"] == F(5) * F(2) ** -2148,
        "B = 5 in 2^-2148 units")
 expect("SUBNORMAL-RESIDUALS published SSE is zero", r["publish"]["sse"] == 0,
@@ -1351,7 +1528,10 @@ r = case("CONSISTENT-NOT-VERIFIED-ALT", ys, [F(1, 2), F(2), F(3)], [F(1, 2), F(0
          ALL, "predicate", "success",
          {"sse": F(1, 4), "sst": F(2), "r2": F(7, 8), "mae": "rounded-ref"},
          ["curve.source_identity_unverified"],
-         "a residual sequence consistent with different fitted values")
+         "a residual sequence consistent with different fitted values.  Synthetic-kernel: the stored "
+         "model is not the least-squares model of its own implied observations, so this is diagnostic-"
+         "kernel evidence for the arithmetic, not evidence of accepted-regressor output",
+         kind="synthetic-kernel")
 expect("CONSISTENT-NOT-VERIFIED-ALT R2 is exact", r["publish"]["r2"] == F(7, 8),
        "C = 6, B = 1/4, so R2 = (6 - 3/4) / 6 = 7/8")
 expect("CONSISTENT-NOT-VERIFIED-ALT figures match the residual sequence",
@@ -1473,8 +1653,11 @@ r_sz = case("SIGNED-ZERO-R2-UNDERFLOW", ys, fit, res_, ALL,
             ["curve.source_identity_unverified", "curve.r_squared_below_zero",
              "curve.nonzero_underflow"],
             "the mandatory witness: exact R2 = -2^-2149 is nonzero and negative, so the "
-            "published zero keeps the sign bit",
-            published_bits=("r2", 0x8000000000000000))
+            "published zero keeps the sign bit.  Synthetic-kernel: the carrier is constructed at a "
+            "scale no accepted fit produces, so it is diagnostic-kernel evidence for the signed-zero "
+            "publication rule, not evidence of accepted-regressor output",
+            published_bits=("r2", 0x8000000000000000),
+            kind="synthetic-kernel")
 expect("SIGNED-ZERO-R2-UNDERFLOW exact R2 is -2^-2149",
        r_sz["exact"]["r2"] == -(F(2) ** -2149),
        "C = 6 * 2^2148 and N*B = 6 * 2^2148 + 3, so the numerator is -3")
@@ -1549,7 +1732,10 @@ res_ = [bsub(y, f) for y, f in zip(ys, fit)]
 r_both = case("SST-AND-R2-BOTH-UNREPRESENTABLE", ys, fit, res_, SOURCE_ONLY,
               {"mode": "predicate", "retained": "none"}, "curve.numerical_failure", {},
               ["curve.source_identity_unverified"],
-              "SST = 2^1025 is above DBL_MAX and R2 = 1 - N*B/C is about -2^1026")
+              "SST = 2^1025 is above DBL_MAX and R2 = 1 - N*B/C is about -2^1026.  Synthetic-kernel: "
+              "the extreme-value carrier is constructed, not accepted-regressor output, so it is internal "
+              "numerical evidence only",
+              kind="synthetic-kernel")
 expect("SST-AND-R2-BOTH-UNREPRESENTABLE SST is unrepresentable",
        publish_ratio(r_both["accum"]["C"], 3, SQUARE_UNIT)[0] is None,
        "SST = 2^1025, above the finite binary64 range")
@@ -1579,7 +1765,10 @@ res_ = [F(2) ** 511, F(2) ** 511, F(2) ** 511]
 r_wo = case("WARNING-ORDER-ON-FAILURE", ys, fit, res_, ALL,
             {"mode": "predicate", "retained": "none"}, "curve.numerical_failure", {},
             ["curve.source_identity_unverified", "curve.nonzero_underflow"],
-            "SSE publishes, SST underflows to zero with a warning, then R2 is unrepresentable")
+            "SSE publishes, SST underflows to zero with a warning, then R2 is unrepresentable.  "
+            "Synthetic-kernel: the carrier is constructed at a scale no accepted fit produces, so it is "
+            "diagnostic-kernel evidence for the warning order, not evidence of accepted-regressor output",
+            kind="synthetic-kernel")
 expect("WARNING-ORDER-ON-FAILURE SST underflow warning precedes the failure",
        r_wo["warnings"] == ["curve.source_identity_unverified", "curve.nonzero_underflow"],
        "verification warning first, then the metric warning in metric order")
@@ -1796,7 +1985,10 @@ fit = [-DBL_MAX] * 3
 res_ = [DBL_MAX] * 3
 r = case("REPRESENTABILITY-SSE-ONLY", ys, fit, res_, SSE_ONLY, "predicate",
          "curve.numerical_failure", {}, [],
-         "SSE = 3 * DBL_MAX^2 is above DBL_MAX, so the SSE selection fails")
+         "SSE = 3 * DBL_MAX^2 is above DBL_MAX, so the SSE selection fails.  Synthetic-kernel: the "
+         "extreme-value carrier is constructed, not accepted-regressor output, so it is internal "
+         "numerical evidence only",
+         kind="synthetic-kernel")
 expect("REPRESENTABILITY-SSE-ONLY accumulator stays inside the moment capacity",
        bitlen(r["accum"]["B"]) <= MOMENT_BITS,
        "bit length %d of %d" % (bitlen(r["accum"]["B"]), MOMENT_BITS))
@@ -1804,13 +1996,19 @@ expect("REPRESENTABILITY-SSE-ONLY publication guard fires", r.get("reason") == "
        "the exact value is retained internally but cannot be published")
 r = case("REPRESENTABILITY-MAE-ONLY", ys, fit, res_, ("mae",), "predicate", "success",
          {"mae": DBL_MAX}, [],
-         "the same data publishes MAE, because MAE is representable")
+         "the same data publishes MAE, because MAE is representable.  Synthetic-kernel: the extreme-"
+         "value carrier is constructed, not accepted-regressor output, so it is internal numerical "
+         "evidence only",
+         kind="synthetic-kernel")
 expect("REPRESENTABILITY-MAE-ONLY succeeds where SSE fails",
        r["publish"]["mae"] == DBL_MAX, "A = 3 * DBL_MAX in 2^-1074 units, N = 3")
 r = case("REPRESENTABILITY-SST-R2", ys, fit, res_, SOURCE_ONLY, "predicate", "success",
          {"sst": F(0), "r2": "undefined:analysis.constant_observations"},
          ["curve.source_identity_unverified"],
-         "constant zero observations: SST is zero and R2 is undefined")
+         "constant zero observations: SST is zero and R2 is undefined.  Synthetic-kernel: the extreme-"
+         "value carrier is constructed, not accepted-regressor output, so it is internal numerical "
+         "evidence only",
+         kind="synthetic-kernel")
 expect("REPRESENTABILITY-SST-R2 independent of the residual magnitude",
        r["publish"]["sst"] == 0 and r["metrics"]["r2"].startswith("undefined"),
        "SST depends only on the observations")
@@ -1839,7 +2037,10 @@ res_ = [DBL_MAX, F(0), F(0)]
 r_sst = case("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST", ys, fit, res_, ("sst",),
              {"mode": "predicate", "retained": "none"}, "success",
              {"sst": F(2) ** -1073}, ["curve.source_identity_unverified"],
-             "C = 6 * 2^1074, so SST = 2^-1073 is a representable nonzero subnormal")
+             "C = 6 * 2^1074, so SST = 2^-1073 is a representable nonzero subnormal.  Synthetic-kernel: "
+             "the carrier mixes DBL_MAX residuals with subnormal observations at a scale no accepted fit "
+             "produces, so it is diagnostic-kernel evidence, not evidence of accepted-regressor output",
+             kind="synthetic-kernel")
 expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST exact C",
        r_sst["accum"]["C"] == 6 * 2 ** 1074, "C = 6 * 2^1074 in 2^-2148 units")
 expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST SST publishes 2^-1073",
@@ -1853,7 +2054,10 @@ expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-SST no r2 rational",
 r_r2 = case("SST-PUBLISHABLE-R2-UNREPRESENTABLE-R2", ys, fit, res_, ("r2",),
             {"mode": "predicate", "retained": "none"}, "curve.numerical_failure", {},
             ["curve.source_identity_unverified"],
-            "the same data: R2 = (C - N*B)/C is about -2^3122, not a finite binary64")
+            "the same data: R2 = (C - N*B)/C is about -2^3122, not a finite binary64.  Synthetic-kernel: "
+            "the carrier mixes DBL_MAX residuals with subnormal observations at a scale no accepted fit "
+            "produces, so it is diagnostic-kernel evidence, not evidence of accepted-regressor output",
+            kind="synthetic-kernel")
 expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE-R2 failure reason",
        r_r2.get("reason") == "r-squared rational not representable",
        "the exact rational is finite but far outside the binary64 range")
@@ -1866,7 +2070,10 @@ expect("SST-PUBLISHABLE-R2-UNREPRESENTABLE the SST-only success is unaffected",
 r_nog = case("SELECTION-SST-NO-R2-GUARD", ys, fit, res_, ("sst",),
              {"mode": "predicate", "retained": "none"}, "success",
              {"sst": F(2) ** -1073}, ["curve.source_identity_unverified"],
-             "sst selected, r2 unselected: the R-squared machinery never runs")
+             "sst selected, r2 unselected: the R-squared machinery never runs.  Synthetic-kernel: the "
+             "carrier mixes DBL_MAX residuals with subnormal observations at a scale no accepted fit "
+             "produces, so it is diagnostic-kernel evidence, not evidence of accepted-regressor output",
+             kind="synthetic-kernel")
 expect("SELECTION-SST-NO-R2-GUARD no N*B accumulator",
        "NB" not in r_nog["accum"], "accumulators %s" % ",".join(sorted(r_nog["accum"])))
 expect("SELECTION-SST-NO-R2-GUARD no r-squared numerator",
@@ -1905,12 +2112,13 @@ def analysis_work(n, sel, tier, unit_len_sum):
 
     ``tier`` is ``predicate`` when the ordered coordinate comparison and the
     residual predicate run and ``identity`` when object identity subsumes them.
-    The source-moment term is 104 per element: one decode plus 34-limb
-    accumulation for S and one decode plus one mantissa square plus 67-limb
-    accumulation for Q, which are two accepted calls per element.  The central-
-    moment composition is charged once for SST or R-squared and a second time
-    when both are selected, because the accepted R-squared owner recomputes C
-    internally (F168).
+    The source-moment term is 210 per element and each rational conversion is
+    charged from the bounded search, comparison and limb-processing operations of
+    the accepted converter, never from the 68-limb workspace length; both charges
+    are the condition-C reconciliation of the CP0-R3 inventory and are machine-
+    derived by the guards below.  The central-moment composition is charged once
+    for SST or R-squared and a second time when both are selected, because the
+    accepted R-squared owner recomputes C internally (F168).
     """
     src_dep = any(m in SOURCE_DEPENDENT for m in sel)
     w = 96
@@ -1923,41 +2131,48 @@ def analysis_work(n, sel, tier, unit_len_sum):
     if "sse" in sel or "r2" in sel:
         w += 69 * n
     if "sst" in sel or "r2" in sel:
-        w += 104 * n
+        w += 210 * n
     if "mae" in sel:
         w += 35 * n
     if "r2" in sel:
-        w += 201
+        w += 201 + 8767
     if "sst" in sel and "r2" in sel:
         w += 4623
-    return w + 68 * len(sel)
+    w += 9023 * sum(1 for m in ("sse", "sst", "mae") if m in sel)
+    return w
 
 
 def analysis_memory(sel):
-    """The version-5 memory closed form, in bytes."""
+    """The version-5 memory closed form, in bytes.
+
+    Each accumulator row carries the scratch the accepted helper stackallocates
+    inside the call, and the signed source-moment row carries BOTH potentially
+    simultaneous 34-limb buffers inside ExactBinary64Accumulator.Update, which
+    the CP0-R3 inventory omitted (condition C).
+    """
     m = 480 + 256
     if sel:
-        m += 1024 + 544
+        m += 1024 + 568
     if "sse" in sel or "r2" in sel:
-        m += 536
+        m += 552
     if "sst" in sel or "r2" in sel:
-        m += 808 + 1072
+        m += 1368 + 1072
     if "r2" in sel:
         m += 1072
     if "mae" in sel:
-        m += 272
+        m += 280
     return m
 
 
 UNIT_SUM = 104
-ROWS = (("all four, identity tier", ALL, "identity", 100, 31735, 6064),
-        ("all four, predicate tier", ALL, "predicate", 100, 32335, 6064),
-        ("all four, degree-62 shape, predicate tier", ALL, "predicate", 63, 24084, 6064),
-        ("SSE + MAE", RESIDUAL_ONLY, "identity", 100, 11244, 3112),
-        ("SST only, predicate tier", ("sst",), "predicate", 100, 16907, 4184),
-        ("SST only, identity tier", ("sst",), "identity", 63, 12126, 4184),
-        ("R-squared only, predicate tier", ("r2",), "predicate", 2, 5584, 5792),
-        ("SSE only", SSE_ONLY, "identity", 2, 326, 2840),
+ROWS = (("all four, identity tier", ALL, "identity", 100, 77899, 6672),
+        ("all four, predicate tier", ALL, "predicate", 100, 78499, 6672),
+        ("all four, degree-62 shape, predicate tier", ALL, "predicate", 63, 66326, 6672),
+        ("SSE + MAE", RESIDUAL_ONLY, "identity", 100, 29154, 3160),
+        ("SST only, predicate tier", ("sst",), "predicate", 100, 36462, 4768),
+        ("SST only, identity tier", ("sst",), "identity", 63, 27759, 4768),
+        ("R-squared only, predicate tier", ("r2",), "predicate", 2, 14495, 6392),
+        ("SSE only", SSE_ONLY, "identity", 2, 9281, 2880),
         ("None", NONE, "identity", 100, 96, 736))
 for label, sel_row, tier_row, n_row, w_row, m_row in ROWS:
     w = analysis_work(n_row, sel_row, tier_row, UNIT_SUM)
@@ -1966,21 +2181,38 @@ for label, sel_row, tier_row, n_row, w_row, m_row in ROWS:
            w == w_row, "%d computed, %d published" % (w, w_row))
     expect("GUARD-RESOURCE-ESTIMATOR-V5 %s memory literal" % label,
            m == m_row, "%d bytes computed, %d published" % (m, m_row))
-expect("GUARD-RESOURCE-ESTIMATOR-V5 the source-moment charge is two accepted calls",
-       (1 + 34) + (1 + 1 + 67) == 104,
-       "TryAdd decodes and accumulates 34 limbs; TryAddSquare decodes, squares and "
-       "accumulates 67 limbs, so the per-element charge is 104, not 103")
-expect("GUARD-RESOURCE-ESTIMATOR-V5 the combined path charges the recomposition",
-       analysis_work(8, SOURCE_ONLY, "predicate", UNIT_SUM)
-       == (96 + 2 * UNIT_SUM + 3 * 8 + 4623 + 6 * 8 + 12 + 6 * 8
-           + 104 * 8 + 69 * 8 + 201 + 4623 + 68 * 2),
-       "one composition for the SST conversion plus one inside the accepted owner")
+expect("GUARD-RESOURCE-ESTIMATOR-V5 the source-moment charge is the accepted helpers' bounded work",
+        (1 + 34 + 2 + 1 + (34 + 34 + 34) + 1) + (1 + 1 + 67) == 210,
+        "ExactBinary64Accumulator.TryAdd costs one decode, 34 term-buffer zeroings and 2 term-limb "
+        "writes, one sign decode and negate, the worst-case opposite-sign arm (34 magnitude comparisons, "
+        "34 subtractions and 34 copies) and one loop step, which is 141; FixedBinary64Math.TryAddSquare "
+        "decodes, squares the mantissa and accumulates 67 limbs, which is 69. The per-element charge is "
+        "therefore 210, not the CP0-R3 figure of 104, which counted limb lengths only")
+expect("GUARD-RESOURCE-ESTIMATOR-V5 the rational conversion charge is the converter's bounded search",
+        (63 * (1 + 3 + 68 + 68 + 1) + (1 + 3 + 68 + 68)) == 9023
+        and (63 * (1 + 67 + 68 + 1) + (1 + 67 + 68)) == 8767,
+        "FindRationalFloor runs at most 63 iterations over [0, MaximumFiniteBits], each costing one "
+        "component decode, three MultiplyUInt128ByUInt64 limb writes, 68 SetShiftedWords writes, 68 "
+        "CompareMagnitude reads and one loop step (141), and CompareRationalWithUpperMidpoint adds 140 more, "
+        "which is 9023 per unsigned conversion; the signed path used for R-squared is 63 * 137 + 136 = 8767. "
+        "Neither charge is the 68-limb workspace length")
+expect("GUARD-RESOURCE-ESTIMATOR-V5 the combined path charges the recomposition and both conversions",
+        analysis_work(8, SOURCE_ONLY, "predicate", UNIT_SUM)
+        == (96 + 2 * UNIT_SUM + 3 * 8 + 4623 + 6 * 8 + 12 + 6 * 8
+            + 210 * 8 + 69 * 8 + 201 + 8767 + 4623 + 9023),
+        "one composition for the SST conversion plus one inside the accepted owner, the unsigned "
+        "conversion charged for SST and the signed conversion for R-squared")
 expect("GUARD-RESOURCE-ESTIMATOR-V5 the memory ceiling stays below one megabyte",
-       max(row[5] for row in ROWS) < 1048576,
-       "the ceiling is 6064 bytes, so MaxMemoryMegabytes = 1 admits every row")
+        max(row[5] for row in ROWS) < 1048576,
+        "the ceiling is 6672 bytes, so MaxMemoryMegabytes = 1 admits every row")
 expect("GUARD-RESOURCE-ESTIMATOR-V5 SST-only is no longer over-charged",
-       analysis_memory(("sst",)) == 4184 and analysis_memory(ALL) == 6064,
-       "the R-squared scratch is charged only when R-squared is selected")
+        analysis_memory(("sst",)) == 4768 and analysis_memory(ALL) == 6672,
+        "the R-squared scratch is charged only when R-squared is selected")
+expect("GUARD-RESOURCE-ESTIMATOR-V5 helper scratch is inside the accumulator rows",
+        (536 + 16) == 552 and (536 + 272 + 544 + 16) == 1368 and (272 + 8) == 280 and (544 + 24) == 568,
+        "TryAddSquare stackallocates ulong[2], TryAddAbsoluteValue stackallocates ulong[1], the converter "
+        "stackallocates ulong[3] and ExactBinary64Accumulator.Update holds two potentially simultaneous "
+        "34-limb buffers, 544 bytes together")
 
 # ------------------------------------------------------------------- summary
 print("=== summary ===")

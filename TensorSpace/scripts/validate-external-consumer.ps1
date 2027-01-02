@@ -164,6 +164,7 @@ using TensorSpace.SignalProcessing.Spectral;
 using TensorSpace.SignalProcessing.Windows;
 using TensorSpace.SignalProcessing.Analysis;
 using System.Numerics;
+using CurveFitting = TensorSpace.SignalProcessing.CurveFitting;
 using TensorSpace.SignalProcessing.FourierTransforms;
 
 const int count = 64;
@@ -856,6 +857,44 @@ HarmonicModelSnapshot compositionModel = composed.ToModelSnapshot();
 double compositionEvaluation = Require(new HarmonicModelEvaluator().Evaluate(compositionModel, 6.5d, extendedContext));
 Console.WriteLine($"T2.6.3 composition: identity -> trailing SMA(3) -> harmonic fit -> goodness of fit -> residual description; transformed count={transformed.Count}; source identity verified for the transformed series; SST={compositionQuality.TotalSumOfSquares.Value}; R-squared={compositionQuality.CoefficientOfDetermination.Value}; SSE={compositionDescription.Energy.Value}; RMS={compositionDescription.Statistics.RootMeanSquare.Value}; MAE={compositionDescription.Statistics.MeanAbsoluteValue.Value}; portable evaluation at 6.5={compositionEvaluation:R}");
 
+// T7.4: the goodness-of-fit diagnostics surface on the curve-fitting subsystem, exercised through the
+// published package only. A narrower-than-All residual pair, the identity tier, and the predicate tier
+// are each requested explicitly against a source-retaining fit. The curve-fitting namespace is aliased
+// because IllConditioningPolicy is published by both the curve-fitting and harmonic subsystems.
+CurveFitting.ObservationSet qualityObservations = new([0d, 1d, 2d, 3d, 4d], [1.5d, 1.5d, 2.5d, 4.5d, 5d], "sample", "unit");
+CurveFitting.CurveFitResult curveFit = Require(new CurveFitting.CurveRegressor().Fit(qualityObservations, new CurveFitting.CurveFitOptions(degree: 1, retainSource: true), extendedContext));
+if (curveFit.Source != qualityObservations)
+{
+	throw new InvalidOperationException("T7.4 fit did not retain the consumed observation set.");
+}
+CurveFitting.CurveFitQualityOptions residualPair = new(CurveFitting.CurveFitQualitySelection.SumOfResidualSquares | CurveFitting.CurveFitQualitySelection.MeanAbsoluteError, CurveFitting.CurveSourceVerificationMode.NotRequested);
+CurveFitting.CurveFitQualityResult pairQuality = Require(new CurveFitting.CurveFitQualityAnalyzer().Analyze(curveFit, curveFit.Source!, residualPair, extendedContext));
+if (pairQuality.SourceVerification != CurveFitting.CurveSourceVerificationVerdict.NotRequested
+	|| pairQuality.TotalSumOfSquares.State != AnalysisMetricState.NotRequested
+	|| pairQuality.CoefficientOfDetermination.State != AnalysisMetricState.NotRequested)
+{
+	throw new InvalidOperationException("T7.4 residual-only selection did not publish the declared metric states.");
+}
+CurveFitting.CurveFitQualityOptions curveIdentitySelection = new(CurveFitting.CurveFitQualitySelection.All, CurveFitting.CurveSourceVerificationMode.ReferenceIdentity);
+CurveFitting.CurveFitQualityResult identityQuality = Require(new CurveFitting.CurveFitQualityAnalyzer().Analyze(curveFit, curveFit.Source!, curveIdentitySelection, extendedContext));
+if (identityQuality.SourceVerification != CurveFitting.CurveSourceVerificationVerdict.VerifiedByRetention
+	|| identityQuality.ObservationCount != 5
+	|| identityQuality.Degree != 1
+	|| identityQuality.ResidualRootMeanSquare != curveFit.ResidualRootMeanSquare)
+{
+	throw new InvalidOperationException("T7.4 identity-tier verification or the copied RMSE authority mismatched.");
+}
+CurveFitting.CurveFitQualityOptions curvePredicateSelection = new(CurveFitting.CurveFitQualitySelection.TotalSumOfSquares, CurveFitting.CurveSourceVerificationMode.ConsistencyPredicate);
+CurveFitting.CurveFitQualityResult predicateQuality = Require(new CurveFitting.CurveFitQualityAnalyzer().Analyze(
+	curveFit,
+	new CurveFitting.ObservationSet([0d, 1d, 2d, 3d, 4d], [1.5d, 1.5d, 2.5d, 4.5d, 5d], "sample", "unit"),
+	curvePredicateSelection,
+	extendedContext));
+if (predicateQuality.SourceVerification != CurveFitting.CurveSourceVerificationVerdict.ConsistentNotVerified)
+{
+	throw new InvalidOperationException("T7.4 predicate-tier verification did not report the weakened verdict.");
+}
+Console.WriteLine($"T7.4 goodness-of-fit: residual pair SSE={pairQuality.SumOfResidualSquares.Value:R} MAE={pairQuality.MeanAbsoluteError.Value:R}; identity tier verdict={identityQuality.SourceVerification} SST={identityQuality.TotalSumOfSquares.Value:R} R2={identityQuality.CoefficientOfDetermination.Value:R} RMS={identityQuality.ResidualRootMeanSquare:R}; predicate tier verdict={predicateQuality.SourceVerification}");
 Console.WriteLine("External package consumer passed using package references only.");
 static T Require<T>(NumericResult<T> result)
 {
