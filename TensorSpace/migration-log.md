@@ -2241,6 +2241,15 @@ Date / milestone / commit / change / tests / deviations / decisions / next steps
   A–C, the test inventory, the reference reconciliation and the implementation decisions (no `AlgorithmDescriptor`;
   defensive guards proven through the accepted carrier).
 
+- **Hosted gate evidence.** The implementation candidate head `d68c80bb6c3653ed748b9ac7facbef4eafe91a0a` was pushed on the
+  normal push trigger and passed hosted [TensorSpace CI #187](https://github.com/MarbleTree/TensorSpace/actions/runs/53302958562):
+  Windows job [165072723483](https://github.com/MarbleTree/TensorSpace/actions/runs/53302958562/job/165072723483) and Ubuntu job
+  [165072723716](https://github.com/MarbleTree/TensorSpace/actions/runs/53302958562/job/165072723716) both `success` with every
+  step `success` (setup, restore, build, test, pack, scientific smoothing consumer, external NuGet consumer). Each job reports
+  a Release build with zero warnings and zero errors, 1,320 tests per platform (Core 34, SignalProcessing 1,262,
+  Serialization.Json 24) with zero failures and zero skips, three `net10.0` version 1.0.0 packages, and the T7.4
+  goodness-of-fit consumer line followed by `External package consumer passed using package references only.`
+
 - **Status.** **T7.4 is delivered as an implementation candidate for architectural and implementation review; neither T7.4
   nor the T7 architecture as a whole is recorded as accepted.** T7.3, T7.2, T7.1, T7.0-R3 and T0–T6 (including T2.6)
   remain accepted and closed and are not reopened; U-7, U-8 and U-9 remain deferred; T8, package publication and release
